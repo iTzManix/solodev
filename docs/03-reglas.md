@@ -1,6 +1,6 @@
 # Reglas del proyecto
 
-> **Obligatorias** para mí y para cualquier agente de IA que trabaje en `SoloDev`. Si algo choca con una necesidad nueva, primero se actualiza este documento (en un commit propio) y después el código.
+> **Obligatorias** para mí y para cualquier agente de IA que trabaje en `solodev`. Si algo choca con una necesidad nueva, primero se actualiza este documento (en un commit propio) y después el código.
 >
 > Palabras clave: **DEBE** / **NO DEBE** = obligatorio. **DEBERÍA** = salvo excepción documentada en un ADR (`docs/adr/`).
 
@@ -10,7 +10,7 @@
 2. La verificación de sesión **DEBE** ejecutarse en el servidor (middleware de Next.js + validación explícita en cada route handler y Server Action). Ocultar UI en cliente **no** es seguridad.
 3. El registro público **DEBE** desactivarse tras crear mi cuenta principal. Usuarios nuevos solo vía CLI (`aws amplifygen3 backend user create`).
 4. **NO DEBE** existir ningún `grant` al rol `anon` en tablas o funciones con datos.
-5. **Todas** las tablas en `public` **DEBEN** tener RLS activo y políticas `owner_id = auth.uid()` para `select`, `insert`, `update` y `delete`.
+5. **Todas** las tablas en `public` **DEBEN** tener RLS activo y políticas `owner_id = (select auth.uid())` para `select`, `insert`, `update` y `delete`.
 6. Cada migración que crea una tabla **DEBE** incluir en el mismo archivo: tabla + constraints + índices + `grant` a `authenticated` + políticas RLS + trigger `updated_at`.
 7. Acceso privilegiado (`service_role` con firma SigV4): **solo** en código de servidor o Lambda Go cuando sea estrictamente necesario.
 8. Funciones `security definer`: **DEBEN** vivir en el esquema `private`, fijar `set search_path = ''` y calificar tablas (`public.tasks`).
@@ -20,7 +20,7 @@
 ## 2. Secretos y configuración
 
 1. **NO DEBE** haber secretos en código, `amplify.jsonc`, commits ni variables `NEXT_PUBLIC_*`.
-2. Secretos (API key de USDA, OpenRouter, claves privadas VAPID) **DEBEN** guardarse con `aws amplifygen3 var set` (y SSM/Secrets Manager para Lambdas Go).
+2. Secretos (API key de USDA, OpenRouter, claves privadas VAPID) **DEBEN** guardarse con `aws amplifygen3 var set <NOMBRE> --secret` (y SSM/Secrets Manager para Lambdas Go).
 3. **NO DEBEN** commitearse: `.env*` (salvo `.env.example` vacío), `.secrets/`, `amplify.local.json`, `.amplify/`, credenciales de AWS.
 4. Variables de entorno **DEBEN** validarse al inicio con Zod (`shared/config/env.ts`). Si falta una requerida, falla rápido.
 5. Nunca pegar Access Keys / Secret Keys de AWS: autenticación únicamente vía `aws login`.
@@ -57,7 +57,8 @@
 
 1. **Bun** es el gestor de paquetes (`bun.lock`), runner local (`bun dev`, `bun run`) y test runner (`bun test`).
 2. Como el SSR de Next.js en Amplify corre sobre **Node.js 24** (`@aws-amplifygen3/adapter-nextjs`), **NO DEBE** usarse ninguna API exclusiva de Bun (`Bun.file`, `Bun.serve`, `Bun.sql`, `bun:sqlite`, etc.) dentro de `apps/web/src/**`. Solo se permiten en scripts locales (`scripts/`) o tests (`*.test.ts`).
-3. El proyecto **DEBE** mantenerse fuera de OneDrive (`C:\dev\SoloDev`).
+3. El proyecto **DEBE** mantenerse fuera de OneDrive (`C:\dev\solodev`).
+4. **Región única del proyecto AWS:** todos los recursos regionales (Amplify, Lambda, EventBridge Scheduler, DynamoDB, S3) **DEBEN** crearse exclusivamente en la región seleccionada del proyecto (`us-east-2`).
 
 ## 5. Validación de entradas y archivos
 
@@ -67,8 +68,8 @@
 4. Imágenes:
    - MIME permitidos: `image/jpeg`, `image/png`, `image/webp` (verificar magic bytes / content-type).
    - **Fotos normales** (comidas, recibos, portadas): máx. **5 MB**, compresión ligera en cliente antes de subir.
-   - **Capturas desplazadas de entrenamiento**: máx. **15 MB**; **NO** reducir a 1024 px de alto (destruye la legibilidad). Se cortan en franjas verticales (ancho ≤ 1080 px, alto ~1600 px, 15 % solapamiento) antes de enviar a Vision/OCR.
-   - Subida siempre mediante URL firmada de S3 con expiración ≤ 5 min; bucket **privado** siempre.
+   - **Capturas desplazadas de entrenamiento**: máx. **15 MB**; **NO** reducir a 1024 px de alto (destruye la legibilidad). Se cortan en franjas verticales (ancho ≤ 1080 px, alto ~1600 px, 15 % solapamiento) y se procesan **únicamente en memoria** para extraer JSON — **no se guardan en S3 ni en PostgreSQL** y se descartan al finalizar la extracción.
+   - Si en fases futuras se suben fotos de comidas o recibos a S3: siempre mediante URL firmada con expiración ≤ 5 min y bucket **privado**.
 5. Importación CSV: vista previa obligatoria antes de insertar; máx. 1 000 filas.
 
 ## 6. Nutrición y APIs externas
@@ -90,7 +91,7 @@
 
 ## 8. Seguridad HTTP
 
-1. **CSP estricta con nonce:** `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + backend Amplify + S3; `img-src 'self' data: blob:` + S3; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
+1. **CSP estricta con nonce** configurada en Next.js (`headers()` / middleware, ya que `amplify.jsonc` no define cabeceras): `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + `AMPLIFY_BACKEND_URL` (+ S3 solo si se habilita); `img-src 'self' data: blob:`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
 2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras).
 3. Mutaciones en route handlers: solo `POST`/`PATCH`/`DELETE`, validando sesión y cabecera `Origin`.
 4. Auditoría de dependencias: `bun audit` y `govulncheck` en CI + Dependabot en GitHub.

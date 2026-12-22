@@ -16,8 +16,8 @@ flowchart LR
         D["Data API (PostgREST)"]
         DB[("PostgreSQL 17 + RLS")]
     end
-    subgraph AWS["AWS (capa gratuita)"]
-        S3[("S3: capturas, fotos, backups")]
+    subgraph AWS["AWS (us-east-2, capa gratuita)"]
+        S3[("S3 (opcional): comidas, recibos, backups")]
         EB["EventBridge Scheduler"]
         L["Lambda en Go: jobs"]
         DY[("DynamoDB: suscripciones push")]
@@ -48,7 +48,7 @@ flowchart LR
 | --- | --- | --- |
 | CRUD y lecturas de usuario | **Cliente → Data API** (con RLS) | Crear/editar tareas, hábitos, gastos, bloques, comidas, sesiones |
 | Integridad y agregaciones | **PostgreSQL 17** (constraints, triggers, vistas, RPC) | `local_date`, punteo diario, rachas, balances financieros, carga muscular |
-| Lógica con secretos / APIs externas | **Route Handlers de Next.js** (`app/api/**`) | Parseo de capturas desplazadas (tiling + OpenRouter), búsqueda USDA/OFF, URLs firmadas S3, gestión de EventBridge |
+| Lógica con secretos / APIs externas | **Route Handlers de Next.js** (`app/api/**`) | Parseo transitorio de capturas desplazadas (tiling + OpenRouter), búsqueda USDA/OFF, URLs firmadas S3 (opcional), gestión de EventBridge |
 | Tareas programadas | **Go en AWS Lambda + EventBridge Scheduler** | Envío de Web Push puntual (sin despertar Postgres), resumen diario 21:00, backup semanal S3 |
 
 ### Bun + Next.js en AWS Amplify
@@ -75,7 +75,7 @@ Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. El adaptad
 Cada funcionalidad es un módulo autocontenido con la misma anatomía en TypeScript y en Go.
 
 ```text
-C:\dev\SoloDev\
+C:\dev\solodev\
 ├── AGENTS.md                        # Contexto y reglas para agentes de IA
 ├── README.md
 ├── package.json                     # Workspaces Bun
@@ -195,7 +195,7 @@ flowchart TD
 
 - `public`: tablas, vistas y funciones RPC con `grant` explícito a `authenticated`. **Cero grants a `anon`.**
 - `private`: triggers y helpers `security definer` con `set search_path = ''`.
-- Toda tabla en `public` tiene `enable row level security` + política `using (owner_id = auth.uid()) with check (owner_id = auth.uid())`.
+- Toda tabla en `public` tiene `enable row level security` + política `using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()))` (subconsulta escalar para evaluar `auth.uid()` una sola vez por consulta).
 
 ## 4. Modelo de datos por módulo
 
@@ -237,7 +237,7 @@ Modelado directamente a partir de la captura real de tu app de entrenamiento:
 
 | Tabla | Columnas clave | Notas |
 | --- | --- | --- |
-| `workout_sessions` | `kind` (`strength_app` \| `dance` \| `mma` \| `calisthenics` \| `cardio` \| `walk` \| `other`), `title` ("Push", "Torso A", "Clase de Baile Social"), `started_at`, `ended_at`, `local_date`, `duration_s integer`, `total_volume_kg numeric(10,2)`, `total_sets smallint`, `records_count smallint`, `feeling` (`terrible` \| `bad` \| `ok` \| `good` \| `great`), `effort_rpe smallint` (1–10), `calories integer`, `muscle_load jsonb`, `source` (`screenshot_ai` \| `text_parse` \| `manual`), `raw_summary text`, `screenshot_key text`, `parser_version text`, `details jsonb`, `notes` | `muscle_load`: `{"chest": 47, "triceps": 33, "front_delts": 11, "side_delts": 5, "forearms": 2, "rear_delts": 1, "upper_back": 1}` |
+| `workout_sessions` | `kind` (`strength_app` \| `dance` \| `mma` \| `calisthenics` \| `cardio` \| `walk` \| `other`), `title` ("Push", "Torso A", "Clase de Baile Social"), `started_at`, `ended_at`, `local_date`, `duration_s integer`, `total_volume_kg numeric(10,2)`, `total_sets smallint`, `records_count smallint`, `feeling` (`terrible` \| `bad` \| `ok` \| `good` \| `great`), `effort_rpe smallint` (1–10), `calories integer`, `muscle_load jsonb`, `source` (`screenshot_ai` \| `text_parse` \| `manual`), `raw_summary text`, `parser_version text`, `details jsonb`, `notes` | `muscle_load`: `{"chest": 47, "triceps": 33, "front_delts": 11, "side_delts": 5, "forearms": 2, "rear_delts": 1, "upper_back": 1}`. No se almacena la imagen de la captura |
 | `exercises` | `name` ("Incline Bench Press"), `name_es`, `muscle_primary`, `muscles_secondary text[]`, `equipment`, `aliases text[]` | Normaliza nombres en inglés/español de tu app |
 | `workout_sets` | `session_id`, `exercise_id`, `exercise_order smallint`, `set_number smallint`, `set_type` (`normal` \| `failure` \| `warmup` \| `dropset`), `weight_kg numeric(6,2)`, `reps smallint`, `duration_s integer`, `distance_m numeric(8,2)`, `is_pr boolean` | **Una fila por serie individual** (soporta `1, 2, 3, F` exacto como tu app) |
 | `fitness_goals` | `metric` (`sessions_per_week`, `volume_per_week`, `exercise_1rm`, `minutes_per_week`), `exercise_id`, `target_value`, `deadline` | Metas de fuerza y constancia |
@@ -248,15 +248,14 @@ Modelado directamente a partir de la captura real de tu app de entrenamiento:
 - `mma`: `{ discipline, rounds, round_min, sparring: bool, techniques: string[] }`
 - `cardio` / `walk`: `{ activity, distance_km, elevation_m, avg_hr, route }`
 
-#### Pipeline para capturas desplazadas (*scrolling screenshots*)
+#### Pipeline transitorio para capturas desplazadas (*scrolling screenshots*)
 
-Una captura desplazada puede medir por ejemplo `1080 × 12000 px` (o más). Enviar la imagen completa reducida destruye la legibilidad de los números (`30`, `10`, `F`). El pipeline funciona así:
+Una captura desplazada puede medir por ejemplo `1080 × 12000 px`. Enviar la imagen completa reducida destruye la legibilidad de los números (`30`, `10`, `F`). Además, **no necesitamos guardar la imagen**: solo se procesa en memoria para extraer los datos estructurados y luego se descarta.
 
 ```mermaid
 sequenceDiagram
     actor Yo
     participant UI as Cliente Android/PC
-    participant S3 as Amazon S3
     participant API as POST /api/fitness/parse-screenshot
     participant IA as OpenRouter Vision (:free)
     participant DB as Data API
@@ -264,17 +263,16 @@ sequenceDiagram
     Yo->>UI: Selecciono captura desplazada (hasta 15 MB)
     UI->>UI: Detecta relación de aspecto (alto / ancho > 2.2)
     UI->>UI: Corta en Canvas en franjas verticales (ancho ≤ 1080px, alto 1600px, solapamiento 15%)
-    UI->>S3: Sube original (URL firmada) para archivo/referencia
-    UI->>API: Envía franjas (tile 0 = cabecera + KPIs + mapa muscular; tiles 1..N = ejercicios)
+    UI->>API: Envía franjas en memoria (tile 0 = cabecera + KPIs + mapa muscular; tiles 1..N = ejercicios)
     API->>IA: Extrae JSON de cada franja (esquema estricto)
-    API->>API: Fusiona franjas, deduplica ejercicios en solapamiento
+    API->>API: Fusiona franjas, deduplica ejercicios en solapamiento (descarta imágenes en memoria)
     API->>API: Validación cruzada (suma de series == total_sets? suma kg*reps ≈ total_volume_kg?)
     API-->>UI: Borrador estructurado + alertas en campos con discrepancia
     Yo->>UI: Reviso, corrijo si hace falta y pulso "Guardar sesión"
     UI->>DB: insert workout_sessions + workout_sets
 ```
 
-- Si OpenRouter falla o no hay IA activa: la captura igual se guarda en S3 y se abre el formulario rápido con autocompletado de ejercicios previos ("Repetir última sesión Push").
+- Si OpenRouter falla o no hay IA activa: la imagen se descarta igual y se abre el formulario rápido con autocompletado de ejercicios previos ("Repetir última sesión Push").
 
 ### 4.4 `nutrition`: tabla canónica para USDA + Open Food Facts (F6)
 

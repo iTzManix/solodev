@@ -126,7 +126,7 @@ En `apps/web/src/app/layout.tsx`:
 | --- | --- |
 | Gráficas (Recharts), Calendario DnD, Editor Markdown, Mapa de carga muscular | `next/dynamic(..., { ssr: false, loading: () => <Skeleton /> })` — no inflan el bundle inicial de `Hoy` |
 | Listas largas (movimientos financieros, historial de entrenamientos, catálogo de alimentos) | Virtualización con `@tanstack/react-virtual` + paginación cursor/offset (límite 1,000 filas de Data API) |
-| Imágenes (capturas de rutina, fotos de comidas, portadas de libros) | `loading="lazy"`, `decoding="async"`, `aspect-ratio` reservado (CLS = 0), miniaturas ligeras en listados |
+| Imágenes (fotos de comidas, portadas de libros si las hay) | `loading="lazy"`, `decoding="async"`, `aspect-ratio` reservado (CLS = 0), miniaturas ligeras en listados |
 | Rutas | `loading.tsx` con skeletons exactos por pantalla + prefetch en enlaces visibles |
 
 ### 3.3 Animaciones de carga y feedback
@@ -193,7 +193,7 @@ Todas lazy-loaded y con paleta derivada de tokens:
 
 ```text
 ┌──────────────┬───────────────────────────────────────┬───────────────────────┐
-│ SoloDev   ⌘K │ Martes, 22 dic · Día 14/60            │ Horario de hoy  [Día] │
+│ solodev   ⌘K │ Martes, 22 dic · Día 14/60            │ Horario de hoy  [Día] │
 │              │ Punteo hoy: 74 / 100   [████████░░]   │ ───────────────────── │
 │ ● Hoy        ├───────────────────────────────────────┤ 07:00 ▓ Gym Torso A   │
 │ ◫ Planner    │ Hábitos (5/8)          Check 20:45 ▸  │ 09:00 ▓ Deep Work #1  │

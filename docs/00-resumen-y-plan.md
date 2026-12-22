@@ -1,7 +1,7 @@
-# SoloDev: resumen y plan
+# solodev: resumen y plan
 
 > Estado: **planificación v2** (sin código todavía). Última revisión: 2026-12-22.
-> Ubicación del repositorio: `C:\dev\SoloDev` (fuera de OneDrive).
+> Ubicación del repositorio: `C:\dev\solodev` (fuera de OneDrive).
 > Dispositivos objetivo: **Android (PWA)** + **PC (navegador)**.
 > Zona horaria por defecto: `America/La_Paz` (UTC−4). Moneda principal: **BOB** (con soporte opcional para USD).
 
@@ -28,9 +28,9 @@ Usuario: **solo yo**, pero construido con aislamiento por usuario (`owner_id` + 
 | Moneda | **BOB** principal (+ USD opcional) | Gastos diarios en bolivianos; suscripciones/herramientas tech pueden venir en USD |
 | Runtime / paquetes | **Bun + Next.js** | Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. En producción el SSR de Amplify corre sobre Node 24 vía `@aws-amplifygen3/adapter-nextjs`, por lo que el código server de Next.js evita APIs exclusivas de `Bun.*` |
 | Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Binario ligero, cold start mínimo, lenguaje preferido para backend |
-| Ubicación | **`C:\dev\SoloDev`** | Fuera de OneDrive para evitar bloqueos y lentitud con `node_modules` y `.git` |
+| Ubicación | **`C:\dev\solodev`** | Fuera de OneDrive para evitar bloqueos y lentitud con `node_modules` y `.git` |
 | Horario | **Precisión al minuto + Drag & Drop** | Sin limitarse a bloques de 30 min (eso solo era por facilidad en Excel); arrastrar para mover y estirar bordes para cambiar duración |
-| Captura de ejercicio | **Pipeline para capturas desplazadas** | Corte vertical en franjas con solapamiento (~15 %) para no perder nitidez al extraer cada serie (`1, 2, 3, F`), mapa muscular y totales |
+| Captura de ejercicio | **Procesamiento transitorio (sin guardar imagen)** | Corte vertical en franjas con solapamiento (~15 %) en memoria para extraer series (`1, 2, 3, F`), mapa muscular y totales; la imagen se descarta tras confirmar y solo se guardan los datos estructurados |
 | Estética | **Notion / Vercel / Linear (anti-slop)** | Orden, dark/light 100 % tokenizado, íconos con color semántico, gráficas limpias, skeletons y lazy loading |
 
 ## 3. Análisis de APIs de nutrición (¿cuál conviene?)
@@ -88,7 +88,7 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | Validación | **Zod** | Compartida en cliente y servidor + constraints en SQL |
 | Base de datos & Auth | **AWS Amplify Backend** (PostgreSQL 17 + Better Auth + Data API) | Plan Basic \$0/mes |
 | Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Recordatorios (Web Push), resumen diario, backup semanal |
-| Almacenamiento | **Amazon S3** (integración de Amplify) | Capturas de rutina, fotos de comidas, recibos, backups |
+| Almacenamiento | **Amazon S3** (opcional, fases futuras) | Solo si se habilitan fotos de comidas, recibos o backups semanales (NO se guardan imágenes de capturas de ejercicio) |
 | Nutrición APIs | **USDA FoodData Central + Open Food Facts** | Detrás de `FoodProvider` en servidor |
 | IA (opcional) | **OpenRouter** (modelos `:free`, incluido Vision) | Parseo de capturas de rutina, sugerencias |
 
@@ -101,18 +101,19 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 | **F0. Fundaciones** | Monorepo con Bun, Next.js + `interactive-widget=resizes-content`, tokens dark/light (Notion/Vercel), PWA Android, Amplify app + backend + login, perfil (`America/La_Paz`, `BOB`) | Entro desde Android, instalo la PWA, inicio sesión y cambio entre dark/light |
 | **F1. Hoy + Planner + Horario DnD** | Calendario semanal/diario con horas al minuto y drag-and-drop, importador del `horario_60_dias.csv` (agrupando bloques contiguos), Kanban de tareas, hábitos (construir + eliminar), ciclo de 60 días (Top 3), **punteo diario (0–100)** y check-in 20:45 | Planifico y uso mi día real una semana entera desde Android |
 | **F2. Recordatorios y Compras** | Web Push en Android (Go Lambda + EventBridge + DynamoDB), recordatorios enlazados a bloques/hábitos, listas de compras | Recibo notificaciones puntuales en Android a hora de La Paz |
-| **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** con corte en franjas y borrador editable (sets `1,2,3,F`, volumen, carga muscular, sentimiento), rachas y gráficas | Subo una captura desplazada real y queda guardada en < 30 s |
+| **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** procesada en memoria por franjas (sin guardar la imagen) con borrador editable (sets `1,2,3,F`, volumen, carga muscular, sentimiento), rachas y gráficas | Subo una captura desplazada real y los datos quedan guardados en < 30 s |
 | **F4. Dinero y Negocios** | Cuentas (BOB/USD), gastos rápidos (< 10 s), categorías, presupuestos, suscripciones con aviso, **Regla 48 h**, vista Startup, gráficas diario/semanal/mensual | Registro mis gastos un mes completo |
 | **F5. Mente** | Libros Kanban + cola ordenada de 60 días, cronómetro de lectura (páginas/min), notas, diario, meditación | Veo mi ritmo real de lectura y constancia |
 | **F6. Nutrición** | Buscador USDA + escáner código de barras Open Food Facts, alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
 | **F7. IA y Pulido** | Sugerencias de recetas/alternativas con OpenRouter, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup S3, passkeys | Todo funciona incluso si OpenRouter está caído |
 
-## 8. Pendiente antes de F0
+## 8. Estado previo a F0
 
-1. Confirmar si estás de acuerdo con **USDA + Open Food Facts** (descartando FatSecret Basic por IP whitelist y caché 24 h).
-2. Instalar **Bun** en tu Windows (si aún no está instalado) y hacer `aws login` (región `us-east-2`) eligiendo un nombre de perfil (ej. `solodev` o `personal`).
-3. Crear alerta de presupuesto de **\$1** en AWS Budgets.
-4. Cuando crees el repo en GitHub, conectamos `origin`.
+- ✅ **Bun 1.5.0** instalado.
+- ✅ **AWS CLI v2.44.6** + **`aws login`** autenticado (perfil `default`, región seleccionada `us-east-2`).
+- ✅ **AWS Agent Toolkit** + **26 skills** (incluido `aws-amplify`) + **AWS MCP Server** configurados.
+- ⏳ Crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).
+- ⏳ Conectar el repositorio remoto en GitHub (`git remote add origin ...`) cuando lo crees.
 
 ## 9. Índice de documentos
 
