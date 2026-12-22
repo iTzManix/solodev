@@ -1,126 +1,151 @@
 # Arquitectura y modelo de datos
 
-> Complemento de [00-resumen-y-plan.md](00-resumen-y-plan.md). Las reglas obligatorias están en [03-reglas.md](03-reglas.md).
+> Complemento de [00-resumen-y-plan.md](00-resumen-y-plan.md). Reglas obligatorias en [03-reglas.md](03-reglas.md).
 
 ## 1. Vista general
 
 ```mermaid
 flowchart LR
     subgraph Dispositivos
-        M["Celular (PWA)"]
+        M["Android (PWA Chrome)"]
         P["PC (navegador)"]
     end
-    subgraph Amplify["AWS Amplify (plan Basic)"]
-        W["Next.js: páginas + route handlers"]
+    subgraph Amplify["AWS Amplify (plan Basic - $0)"]
+        W["Next.js 16.2+ (SSR + Route Handlers)"]
         A["Auth (Better Auth)"]
         D["Data API (PostgREST)"]
         DB[("PostgreSQL 17 + RLS")]
     end
     subgraph AWS["AWS (capa gratuita)"]
-        S3[("S3: imágenes")]
+        S3[("S3: capturas, fotos, backups")]
         EB["EventBridge Scheduler"]
         L["Lambda en Go: jobs"]
         DY[("DynamoDB: suscripciones push")]
     end
-    OR["OpenRouter (IA opcional)"]
+    subgraph Externos["APIs externas (solo desde servidor)"]
+        USDA["USDA FoodData Central"]
+        OFF["Open Food Facts"]
+        OR["OpenRouter (IA / Vision opcional)"]
+    end
 
     M & P --> W
-    M & P -- "token del usuario" --> D
+    M & P -- "JWT usuario" --> D
     W --> A
     D --> DB
     A --> DB
-    W -- "IA, importaciones" --> OR
+    W --> USDA & OFF & OR
     W -- "URL firmada" --> S3
-    W -- "crea/borra schedules" --> EB
+    W -- "schedules" --> EB
     EB --> L
-    L -- "Web Push" --> M
-    L -. "solo si hace falta" .-> D
+    L -- "Web Push (Android/PC)" --> M & P
     L --> DY
+    L -. "1 vez/día o semana" .-> D
 ```
 
-### Dónde vive cada tipo de lógica
+### Dónde vive cada responsabilidad
 
-| Tipo de lógica | Dónde | Ejemplos |
+| Capa | Dónde corre | Qué hace |
 | --- | --- | --- |
-| CRUD simple | **Cliente → Data API**, protegido por RLS | Crear tarea, registrar gasto |
-| Reglas de datos (integridad, cálculos) | **PostgreSQL**: restricciones, triggers, vistas, funciones RPC | `local_date`, rachas, resúmenes financieros |
-| Lógica con secretos o terceros | **Route handlers de Next.js** (`app/api/...`) | IA, crear schedules, suscripción push, URL firmada S3 |
-| Tareas programadas | **Go en Lambda + EventBridge Scheduler** | Enviar recordatorio, resumen diario, aviso de suscripción |
+| CRUD y lecturas de usuario | **Cliente → Data API** (con RLS) | Crear/editar tareas, hábitos, gastos, bloques, comidas, sesiones |
+| Integridad y agregaciones | **PostgreSQL 17** (constraints, triggers, vistas, RPC) | `local_date`, punteo diario, rachas, balances financieros, carga muscular |
+| Lógica con secretos / APIs externas | **Route Handlers de Next.js** (`app/api/**`) | Parseo de capturas desplazadas (tiling + OpenRouter), búsqueda USDA/OFF, URLs firmadas S3, gestión de EventBridge |
+| Tareas programadas | **Go en AWS Lambda + EventBridge Scheduler** | Envío de Web Push puntual (sin despertar Postgres), resumen diario 21:00, backup semanal S3 |
 
-> **Regla de costo:** cada vez que algo toca Postgres, el backend despierta y queda activo ~5 minutos (consume BCU-hora). Los jobs **no** deben consultar la base cada pocos minutos. Los recordatorios se programan como schedules individuales con todo su contenido dentro del mensaje, así el envío no despierta la base.
+### Bun + Next.js en AWS Amplify
 
-## 2. Estructura del repositorio (monorepo)
+Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. El adaptador `@aws-amplifygen3/adapter-nextjs` empaqueta Next.js para el runtime SSR de Amplify (Node.js 24):
 
-Inspirada en NestJS: **cada funcionalidad es un módulo con la misma forma**, en el frontend y en Go.
+```jsonc
+// apps/web/amplify.jsonc (base prevista)
+{
+  "name": "solodev",
+  "deploy": {
+    "install": "bun install --frozen-lockfile",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  }
+}
+```
+
+- **Local:** `bun install`, `bun dev`, `bun test`, `bun run lint`, `bun run typecheck`.
+- **Compatibilidad:** dentro de `apps/web/src/**` se usan solo APIs estándar Web/Node (nunca `Bun.file`, `Bun.sql`, etc.).
+
+## 2. Estructura del repositorio (modular estilo NestJS)
+
+Cada funcionalidad es un módulo autocontenido con la misma anatomía en TypeScript y en Go.
 
 ```text
-SoloDev/
-├── AGENTS.md                      # Reglas para agentes de IA (apunta a docs/)
+C:\dev\SoloDev\
+├── AGENTS.md                        # Contexto y reglas para agentes de IA
 ├── README.md
-├── docs/                          # Estos documentos + docs/adr/ (decisiones)
+├── package.json                     # Workspaces Bun
+├── bun.lock
+├── docs/                            # Plan, arquitectura, diseño, reglas + docs/adr/
 ├── apps/
-│   └── web/                       # App Next.js (PWA) = app de Amplify
-│       ├── amplify.jsonc          # Configuración de Amplify (se commitea)
-│       ├── migrations/            # Migraciones SQL (se commitean)
-│       ├── public/                # manifest, íconos, service worker
+│   └── web/                         # App Next.js (PWA) desplegada en Amplify
+│       ├── amplify.jsonc            # Config Amplify (commiteado)
+│       ├── migrations/              # Migraciones SQL secuenciales (commiteadas)
+│       ├── public/                  # manifest.webmanifest, icons/, sw.js
 │       └── src/
-│           ├── app/               # Rutas: SOLO composición, sin lógica
+│           ├── app/                 # SOLO rutas y layouts (composición, cero lógica)
+│           │   ├── layout.tsx       # Viewport interactive-widget=resizes-content, tema, fuentes
 │           │   ├── (auth)/login/
-│           │   ├── (app)/hoy/
-│           │   ├── (app)/planner/
-│           │   ├── (app)/ejercicio/
-│           │   ├── (app)/nutricion/
-│           │   ├── (app)/mente/
-│           │   ├── (app)/dinero/
-│           │   ├── (app)/ajustes/
-│           │   └── api/           # Route handlers (equivalente a edge functions)
-│           ├── modules/           # Un directorio por módulo (ver 2.1)
+│           │   ├── (app)/
+│           │   │   ├── layout.tsx   # Shell (sidebar PC / bottom nav Android / botón +)
+│           │   │   ├── hoy/
+│           │   │   ├── planner/     # Calendario DnD, Kanban, Hábitos, Ciclos, Compras
+│           │   │   ├── ejercicio/
+│           │   │   ├── nutricion/
+│           │   │   ├── mente/
+│           │   │   ├── dinero/
+│           │   │   └── ajustes/
+│           │   └── api/             # Route handlers (edge/server functions)
+│           ├── modules/             # Un directorio por dominio (ver 2.1)
+│           │   ├── core/
+│           │   ├── dashboard/
+│           │   ├── planner/
+│           │   ├── fitness/
+│           │   ├── nutrition/
+│           │   ├── mind/
+│           │   ├── money/
+│           │   ├── notifications/
+│           │   └── ai/
 │           ├── shared/
-│           │   ├── ui/            # Componentes base (Button, Sheet, Card...)
-│           │   ├── lib/           # Cliente de backend, fechas, dinero, logger
-│           │   ├── config/        # Variables de entorno validadas con Zod
+│           │   ├── ui/              # Design system tokenizado (Button, Sheet, Skeleton, Chart...)
+│           │   ├── lib/             # Cliente Amplify, fechas (La Paz), dinero (centavos), logger
+│           │   ├── config/          # Env validado con Zod
 │           │   └── hooks/
 │           └── styles/
-│               ├── tokens.css     # Tokens de diseño (claro/oscuro)
-│               └── globals.css
+│               ├── tokens.css       # Primitivos + semánticos dark/light + categorías
+│               └── globals.css      # Tailwind v4 @theme inline + utilidades base
 └── services/
-    └── jobs/                      # Go: funciones Lambda
+    └── jobs/                        # Go: AWS Lambda (SAM)
         ├── go.mod
-        ├── template.yaml          # AWS SAM
-        ├── cmd/                   # Un main.go por Lambda
+        ├── template.yaml
+        ├── cmd/
         │   ├── reminder-dispatcher/
         │   ├── daily-digest/
         │   └── weekly-backup/
         └── internal/
-            ├── modules/           # Mismo patrón modular
-            │   └── reminders/
-            │       ├── handler.go     # Entrada (evento Lambda)
-            │       ├── service.go     # Lógica de negocio
-            │       ├── repository.go  # Acceso a datos
-            │       ├── model.go       # Tipos del dominio
-            │       └── service_test.go
-            └── platform/          # Infraestructura compartida
-                ├── amplifyapi/    # Cliente Data API firmado (SigV4)
-                ├── webpush/
-                ├── clock/         # Hora en America/La_Paz, inyectable en tests
-                └── config/
+            ├── modules/
+            │   ├── reminders/       # handler.go, service.go, repository.go, model.go, *_test.go
+            │   ├── digest/
+            │   └── backup/
+            └── platform/            # amplifyapi (SigV4), webpush, clock (La Paz), config
 ```
 
-### 2.1 Anatomía de un módulo frontend
-
-Todo módulo nuevo **copia esta forma**. Si una carpeta no se usa, no se crea.
+### 2.1 Anatomía fija de un módulo (`apps/web/src/modules/<nombre>`)
 
 ```text
 src/modules/<modulo>/
-├── index.ts            # API pública: lo único que otros módulos pueden importar
-├── types.ts            # Tipos del dominio (generados de la DB + propios)
-├── schemas.ts          # Esquemas Zod (formularios y validación de servidor)
-├── services/           # Acceso a la Data API (queries/mutations), sin UI
-│   └── <entidad>.service.ts
-├── hooks/              # Estado y datos para la UI (usan services)
-├── components/         # Componentes del módulo
-├── server/             # Código que SOLO corre en servidor (route handlers lo usan)
-└── __tests__/
+├── index.ts              # Única puerta de exportación pública (barril)
+├── types.ts              # Tipos del dominio (DB + DTOs)
+├── schemas.ts            # Esquemas Zod (cliente y servidor)
+├── services/             # Acceso a Data API (queries/mutations)
+├── hooks/                # Hooks de datos y estado optimista
+├── components/           # UI del módulo (pesados marcados para lazy load)
+├── server/               # Lógica exclusiva de servidor (usada por app/api/*)
+└── __tests__/            # Pruebas unitarias (bun test)
 ```
 
 Reglas de dependencia:
@@ -129,279 +154,203 @@ Reglas de dependencia:
 flowchart TD
     app["app/ (rutas)"] --> mod["modules/*/index.ts"]
     mod --> shared["shared/*"]
-    mod -. "prohibido" .-x other["modules/otro/(interno)"]
+    mod -. "prohibido" .-x internal["modules/otro/(interno)"]
     shared -. "prohibido" .-x mod
 ```
 
-- `app/` compone módulos; no contiene lógica.
-- Un módulo solo importa de otro módulo a través de su `index.ts`.
-- `shared/` nunca importa de `modules/`.
+### 2.2 Checklist para agregar un módulo o feature
 
-### 2.2 Checklist para crear un módulo nuevo
+1. Migración SQL: tabla(s) + índices + `grant` a `authenticated` + políticas RLS + trigger `updated_at`.
+2. Regenerar tipos TS desde la DB (`aws amplifygen3` / generador).
+3. Definir `schemas.ts` (Zod) + lógica pura en `services/` o `server/`.
+4. Crear `hooks/` + `components/` (usando solo tokens + lazy load si pesa > 30 KB gzip).
+5. Conectar ruta en `app/(app)/<modulo>/` y `loading.tsx` (skeleton).
+6. Probar en local con `aws amplifygen3 local run`, incluyendo test de aislamiento RLS (usuario B no ve filas de usuario A).
+7. Actualizar este documento si hubo cambios de esquema.
 
-1. Migración SQL: tablas + `grant` + políticas RLS + índices (`aws amplifygen3 local migration create --description "..."`).
-2. Regenerar tipos TypeScript desde la base.
-3. `schemas.ts` (Zod) alineado con las restricciones SQL.
-4. `services/` → `hooks/` → `components/`.
-5. Ruta en `app/(app)/<modulo>/` y entrada en la navegación.
-6. Probar en local (`aws amplifygen3 local run`), incluyendo que **otro usuario no ve mis filas**.
-7. Actualizar este documento (sección 4) y abrir PR.
+## 3. Convenciones de base de datos
 
-## 3. Convenciones de datos
-
-### 3.1 Columnas comunes (todas las tablas de usuario)
+### 3.1 Columnas estándar (toda tabla de usuario)
 
 | Columna | Tipo | Regla |
 | --- | --- | --- |
-| `id` | `uuid` | `default gen_random_uuid()` |
-| `owner_id` | `text` | `not null default auth.uid()`; `auth.uid()` devuelve `text` |
+| `id` | `uuid` | `primary key default gen_random_uuid()` |
+| `owner_id` | `text` | `not null default auth.uid()` |
 | `created_at` | `timestamptz` | `not null default now()` |
-| `updated_at` | `timestamptz` | Trigger `private.touch_updated_at()` |
-| `archived_at` | `timestamptz` | `null` = activo. Archivar en lugar de borrar cuando hay historial |
+| `updated_at` | `timestamptz` | Actualizado por trigger `private.touch_updated_at()` |
+| `archived_at` | `timestamptz` | `null` = activo; archivar antes que borrar si hay historial |
 
-### 3.2 Fechas y zona horaria
+### 3.2 Tiempo y zona horaria
 
-- Se guarda **siempre** `timestamptz` (UTC interno).
-- La zona del usuario vive en `profiles.timezone` (por defecto `America/La_Paz`).
-- Las tablas con registros diarios tienen `local_date date`, calculada por el trigger `private.set_local_date()` con la zona del perfil. Todas las rachas y resúmenes agrupan por `local_date`, **nunca** por la fecha UTC (a las 21:00 en La Paz ya es el día siguiente en UTC).
-- Horas sin fecha (horario semanal, hora de un hábito) se guardan como `time` + la zona del perfil.
-- Recurrencias: regla `RRULE` (RFC 5545) en texto, por ejemplo `FREQ=WEEKLY;BYDAY=MO,WE,FR`.
+- Eventos con fecha y hora: siempre `timestamptz`.
+- Días lógicos: columna `local_date date` derivada usando `profiles.timezone` (`America/La_Paz` por defecto). Rachas, punteo diario y resúmenes agrupan **siempre** por `local_date`.
+- Horarios recurrentes: `start_time time` y `end_time time` con **precisión al minuto** (ej. `06:12` a `07:48`; cero restricción a múltiplos de 30 min).
 
 ### 3.3 Dinero
 
-- `numeric(14,2)` + `currency char(3)` (`BOB`, `USD`). **Nunca** `float`.
-- En TypeScript se maneja en centavos (`bigint`/entero) o con una librería decimal; nunca sumas con `number` flotante.
+- `numeric(14,2)` + `currency char(3)` (`BOB` por defecto, `USD` opcional). Nunca `float`.
+- En cliente/servidor: aritmética en centavos (`integer`/`bigint`) o decimal exacto.
 
-### 3.4 Esquemas de Postgres
+### 3.4 Esquemas y RLS
 
-| Esquema | Uso | ¿Expuesto en la Data API? |
-| --- | --- | --- |
-| `public` | Tablas, vistas y funciones RPC que la app usa | Sí (solo lo que tenga `grant`) |
-| `private` | Triggers, helpers, funciones `security definer` | No |
+- `public`: tablas, vistas y funciones RPC con `grant` explícito a `authenticated`. **Cero grants a `anon`.**
+- `private`: triggers y helpers `security definer` con `set search_path = ''`.
+- Toda tabla en `public` tiene `enable row level security` + política `using (owner_id = auth.uid()) with check (owner_id = auth.uid())`.
 
-### 3.5 Plantilla de tabla con RLS
+## 4. Modelo de datos por módulo
 
-```sql
-create table public.tasks (
-  id           uuid primary key default gen_random_uuid(),
-  owner_id     text not null default auth.uid(),
-  title        text not null check (char_length(title) between 1 and 200),
-  -- ...
-  created_at   timestamptz not null default now(),
-  updated_at   timestamptz not null default now()
-);
-
-create index tasks_owner_idx on public.tasks (owner_id);
-
--- Amplify activa RLS en tablas nuevas, pero lo declaramos explícito.
-alter table public.tasks enable row level security;
-
-grant select, insert, update, delete on public.tasks to authenticated;
--- Nunca: grant ... to anon;
-
-create policy tasks_owner_all on public.tasks
-  for all to authenticated
-  using (owner_id = auth.uid())
-  with check (owner_id = auth.uid());
-
-create trigger tasks_touch before update on public.tasks
-  for each row execute function private.touch_updated_at();
-```
-
-## 4. Módulos y tablas
-
-Leyenda: 🟢 fase en la que se crea (ver hoja de ruta).
-
-### 4.1 `core`: perfil y ajustes (F0)
-
-| Tabla | Columnas clave |
-| --- | --- |
-| `profiles` | `owner_id` (PK), `display_name`, `timezone` (`America/La_Paz`), `locale` (`es-BO`), `currency` (`BOB`), `week_starts_on` (1 = lunes), `theme` (`system`/`light`/`dark`) |
-| `areas` | Catálogo fijo: `planner`, `fitness`, `nutrition`, `mind`, `money`, `learning`, `personal`. Lo usan tareas, hábitos y bloques del horario para colorear y filtrar |
-
-### 4.2 `planner`: tareas, hábitos, horario (F1) y recordatorios, compras (F2)
+### 4.1 `core`: perfil y categorías globales (F0)
 
 | Tabla | Columnas clave | Notas |
 | --- | --- | --- |
-| `boards` | `name`, `area`, `position` | Un tablero por contexto: "Personal", "Startup", "Inglés" |
-| `board_columns` | `board_id`, `name`, `position`, `is_done` | Por defecto: Por hacer / Haciendo / Hecho |
-| `tasks` | `board_id`, `column_id`, `title`, `notes`, `priority` (1-4), `area`, `due_at`, `planned_date`, `estimate_min`, `position`, `completed_at`, `rrule` | `planned_date` = "lo hago hoy" (aparece en Hoy) |
+| `profiles` | `owner_id` (PK), `display_name`, `timezone` (`America/La_Paz`), `locale` (`es-BO`), `currency` (`BOB`), `week_starts_on` (`1` = lunes), `theme` (`dark`/`light`/`system`), `checkin_time` (`20:45`), `ai_enabled` (`boolean`) | Config global del usuario |
+| `life_categories` | `slug`, `name`, `icon` (Lucide), `color_token` (`indigo`/`cyan`/`emerald`/`amber`/`blue`/`violet`/`rose`/`zinc`), `position` | Semilla basada en tu horario: `sleep`, `routine`, `fitness`, `nutrition`, `deep_work`, `study`, `leisure`, `money` |
+
+### 4.2 `planner`: horario DnD, Kanban, hábitos, ciclos, punteo, recordatorios y compras (F1–F2)
+
+| Tabla | Columnas clave | Notas |
+| --- | --- | --- |
+| `cycles` | `name` ("Plan 60 Días"), `starts_on`, `ends_on`, `status` (`active`/`completed`/`archived`) | Ciclos de enfoque (60 días, trimestre, etc.) |
+| `cycle_goals` | `cycle_id`, `title`, `category_id`, `priority` (1..3), `progress_pct`, `notes` | Top 3 Profesional (Startup MVP Go, Empleo Backend, Inglés B2→C1) |
+| `schedule_blocks` | `title`, `category_id`, `weekdays smallint[]` (1=Lun..7=Dom), `start_time time`, `end_time time`, `notes`, `location`, `valid_from`, `valid_until`, `remind_min_before smallint`, `is_flexible boolean`, `position` | **Cualquier hora y duración** (`check (end_time > start_time)` o cruza medianoche con `crosses_midnight boolean` para Sueño 22:00–05:30). Soporta drag-and-drop |
+| `schedule_exceptions` | `block_id`, `local_date`, `kind` (`skip` \| `override`), `override_start time`, `override_end time`, `override_title`, `override_date date`, `completed_at` | Al arrastrar/redimensionar un bloque **solo para hoy**, se guarda aquí sin dañar la rutina semanal |
+| `boards` | `name`, `category_id`, `position` | "Personal", "Startup MVP", "Empleo Backend", "Inglés" |
+| `board_columns` | `board_id`, `name`, `position`, `is_done boolean` | Por hacer / En progreso / Hecho |
+| `tasks` | `board_id`, `column_id`, `cycle_goal_id`, `title`, `notes_md`, `priority` (1–4), `category_id`, `due_at`, `planned_date`, `estimate_min`, `position numeric`, `completed_at`, `rrule` | `position numeric` (fractional indexing para DnD sin reescribir toda la columna) |
 | `checklist_items` | `task_id`, `text`, `done`, `position` | Subtareas |
-| `habits` | `name`, `area`, `kind` (`check`/`count`/`duration`), `target_value`, `unit`, `rrule`, `remind_at time`, `start_date` | Ej.: "Leer 20 min", "Tomar 2 L de agua" |
-| `habit_logs` | `habit_id`, `local_date`, `value`, `note` | `unique (habit_id, local_date)` |
-| `schedule_blocks` | `title`, `area`, `weekdays smallint[]`, `start_time`, `end_time`, `location`, `valid_from`, `valid_until` | El horario del Excel (clases de inglés, trabajo) |
-| `schedule_exceptions` | `block_id`, `local_date`, `kind` (`skip`/`move`), `new_start`, `new_end` | Feriados, clases canceladas |
-| `reminders` | `title`, `body`, `remind_at`, `rrule`, `source_type`, `source_id`, `status`, `scheduler_name` | `source_*` enlaza a tarea/hábito/suscripción |
-| `shopping_lists` | `name`, `area` | "Supermercado", "Farmacia" |
-| `shopping_items` | `list_id`, `name`, `quantity`, `unit`, `category`, `est_price`, `checked_at`, `recipe_id` | Al marcar como comprado se puede crear un gasto |
+| `habits` | `name`, `category_id`, `polarity` (`build` \| `avoid`), `kind` (`check` \| `count` \| `duration`), `target_value`, `unit`, `rrule`, `remind_at time`, `points_weight smallint` (1–5), `start_date` | `build` = construir (Agua 3 L, Skincare, Lectura 45 m); `avoid` = **hábito a eliminar** (0 Shorts/TikTok/Porn, 0 masas, 0 comida rápida, celular fuera de cama 21:45) |
+| `habit_logs` | `habit_id`, `local_date`, `status` (`done` \| `skipped` \| `relapsed`), `value`, `note` | `unique (habit_id, local_date)`. Para `avoid`: `done` = día limpio, `relapsed` = recaída (sin perder historial) |
+| `daily_checkins` | `local_date` (unique por dueño), `score smallint` (0–100), `mood` (1–5), `energy` (1–5), `sleep_hours numeric(3,1)`, `wins_note`, `improve_note`, `checked_in_at` | Check-in nocturno (20:45) + puntaje consolidado del día |
+| `reminders` | `title`, `body`, `remind_at`, `rrule`, `source_type`, `source_id`, `status`, `scheduler_name` | Vinculado a EventBridge Scheduler |
+| `shopping_lists` | `name`, `category_id` | Supermercado, Farmacia, Casa |
+| `shopping_items` | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `checked_at`, `recipe_id` | Opción "Pasar a gasto" al comprar |
 
 Funciones RPC:
+- `agenda_range(from_date, to_date)`: expande `schedule_blocks` + `schedule_exceptions` + `tasks(planned_date)` + `reminders`.
+- `move_schedule_block(block_id, scope, local_date, new_weekday, new_start, new_end)`: maneja el drop/resize del calendario tanto para **solo este día** (`override`) como para **toda la serie** (`series`).
+- `daily_score_breakdown(local_date)`: calcula el **punteo 0–100** ponderando hábitos `build`, anti-hábitos `avoid`, bloques clave completados, entrenamiento y comidas limpias.
+- `habit_streaks()`: racha actual, mejor racha y % últimos 30/60 días.
 
-- `complete_task(task_id)`: mueve a la columna `is_done`, marca `completed_at`, crea la siguiente ocurrencia si tiene `rrule`.
-- `log_habit(habit_id, local_date, value)`: *upsert* en `habit_logs`.
-- `habit_streaks()`: racha actual y mejor racha por hábito (vista o función).
-- `agenda(from_date, to_date)`: une bloques del horario + tareas planificadas + recordatorios, ya expandidos según `rrule` y excepciones.
+### 4.3 `fitness`: capturas desplazadas, series individuales, baile/MMA y progreso (F3)
 
-### 4.3 `fitness`: ejercicio (F3)
+Modelado directamente a partir de la captura real de tu app de entrenamiento:
 
 | Tabla | Columnas clave | Notas |
 | --- | --- | --- |
-| `workout_sessions` | `kind` (`strength_app`/`dance`/`mma`/`cardio`/`other`), `started_at`, `local_date`, `duration_min`, `effort` (1-10), `calories`, `source` (`app_summary`/`manual`/`ai`), `raw_summary`, `parser_version`, `details jsonb`, `notes` | `raw_summary` guarda el texto original de la app |
-| `exercises` | `name`, `muscle_group`, `equipment`, `aliases text[]` | Catálogo; `aliases` ayuda a mapear nombres del resumen |
-| `workout_sets` | `session_id`, `exercise_id`, `position`, `sets`, `reps`, `weight_kg`, `duration_s`, `distance_m` | Solo para `strength_app`/`cardio` |
-| `fitness_goals` | `metric` (`sessions_per_week`, `minutes_per_week`, `exercise_max_weight`...), `target`, `exercise_id`, `period`, `deadline` | |
-| `body_metrics` | `local_date`, `weight_kg`, `waist_cm`, `body_fat_pct` | Compartida con Nutrición |
+| `workout_sessions` | `kind` (`strength_app` \| `dance` \| `mma` \| `calisthenics` \| `cardio` \| `walk` \| `other`), `title` ("Push", "Torso A", "Clase de Baile Social"), `started_at`, `ended_at`, `local_date`, `duration_s integer`, `total_volume_kg numeric(10,2)`, `total_sets smallint`, `records_count smallint`, `feeling` (`terrible` \| `bad` \| `ok` \| `good` \| `great`), `effort_rpe smallint` (1–10), `calories integer`, `muscle_load jsonb`, `source` (`screenshot_ai` \| `text_parse` \| `manual`), `raw_summary text`, `screenshot_key text`, `parser_version text`, `details jsonb`, `notes` | `muscle_load`: `{"chest": 47, "triceps": 33, "front_delts": 11, "side_delts": 5, "forearms": 2, "rear_delts": 1, "upper_back": 1}` |
+| `exercises` | `name` ("Incline Bench Press"), `name_es`, `muscle_primary`, `muscles_secondary text[]`, `equipment`, `aliases text[]` | Normaliza nombres en inglés/español de tu app |
+| `workout_sets` | `session_id`, `exercise_id`, `exercise_order smallint`, `set_number smallint`, `set_type` (`normal` \| `failure` \| `warmup` \| `dropset`), `weight_kg numeric(6,2)`, `reps smallint`, `duration_s integer`, `distance_m numeric(8,2)`, `is_pr boolean` | **Una fila por serie individual** (soporta `1, 2, 3, F` exacto como tu app) |
+| `fitness_goals` | `metric` (`sessions_per_week`, `volume_per_week`, `exercise_1rm`, `minutes_per_week`), `exercise_id`, `target_value`, `deadline` | Metas de fuerza y constancia |
+| `body_metrics` | `local_date`, `weight_kg`, `waist_cm`, `body_fat_pct`, `note` | Compartida con Nutrición |
 
-`details` por tipo (validado con Zod y un `check` en SQL sobre las claves mínimas):
+`details` validado con Zod según `kind`:
+- `dance`: `{ style, academy, partner_work: bool, focus, moves_learned: string[] }`
+- `mma`: `{ discipline, rounds, round_min, sparring: bool, techniques: string[] }`
+- `cardio` / `walk`: `{ activity, distance_km, elevation_m, avg_hr, route }`
 
-| `kind` | `details` |
-| --- | --- |
-| `dance` | `style`, `instructor`, `focus` (técnica, coreografía), `routines_learned[]` |
-| `mma` | `discipline` (BJJ, muay thai, boxeo...), `rounds`, `sparring` (bool), `techniques[]` |
-| `cardio` | `activity`, `avg_hr`, `pace` |
+#### Pipeline para capturas desplazadas (*scrolling screenshots*)
 
-Flujo del resumen de la app:
+Una captura desplazada puede medir por ejemplo `1080 × 12000 px` (o más). Enviar la imagen completa reducida destruye la legibilidad de los números (`30`, `10`, `F`). El pipeline funciona así:
 
 ```mermaid
 sequenceDiagram
     actor Yo
-    participant UI as App (Ejercicio)
-    participant API as Route handler /api/fitness/parse
-    participant IA as OpenRouter (opcional)
+    participant UI as Cliente Android/PC
+    participant S3 as Amazon S3
+    participant API as POST /api/fitness/parse-screenshot
+    participant IA as OpenRouter Vision (:free)
     participant DB as Data API
-    Yo->>UI: Pego el resumen o subo la captura
-    UI->>API: texto
-    API->>API: Parser por reglas (v1)
-    alt El parser no entiende el formato y la IA está activa
-        API->>IA: texto (sin datos personales)
-        IA-->>API: JSON
-    end
-    API->>API: Validar con Zod
-    API-->>UI: Borrador de sesión
-    Yo->>UI: Reviso y corrijo
+
+    Yo->>UI: Selecciono captura desplazada (hasta 15 MB)
+    UI->>UI: Detecta relación de aspecto (alto / ancho > 2.2)
+    UI->>UI: Corta en Canvas en franjas verticales (ancho ≤ 1080px, alto 1600px, solapamiento 15%)
+    UI->>S3: Sube original (URL firmada) para archivo/referencia
+    UI->>API: Envía franjas (tile 0 = cabecera + KPIs + mapa muscular; tiles 1..N = ejercicios)
+    API->>IA: Extrae JSON de cada franja (esquema estricto)
+    API->>API: Fusiona franjas, deduplica ejercicios en solapamiento
+    API->>API: Validación cruzada (suma de series == total_sets? suma kg*reps ≈ total_volume_kg?)
+    API-->>UI: Borrador estructurado + alertas en campos con discrepancia
+    Yo->>UI: Reviso, corrijo si hace falta y pulso "Guardar sesión"
     UI->>DB: insert workout_sessions + workout_sets
 ```
 
-Vistas: `fitness_weekly` (sesiones, minutos, volumen por semana), `fitness_streak`, `exercise_progress` (máximo por ejercicio en el tiempo).
+- Si OpenRouter falla o no hay IA activa: la captura igual se guarda en S3 y se abre el formulario rápido con autocompletado de ejercicios previos ("Repetir última sesión Push").
 
-### 4.4 `nutrition`: nutrición (F6)
+### 4.4 `nutrition`: tabla canónica para USDA + Open Food Facts (F6)
 
-| Tabla | Columnas clave | Notas |
-| --- | --- | --- |
-| `diet_plans` | `name`, `kcal_target`, `protein_g`, `carbs_g`, `fat_g`, `active_from`, `active_until`, `rules jsonb` | `rules`: alimentos a evitar, comidas por día |
-| `foods` | `name`, `brand`, `barcode`, `kcal_100g`, `protein_100g`, `carbs_100g`, `fat_100g`, `fiber_100g`, `source` (`custom`/`off`), `tags text[]` | `off` = Open Food Facts |
-| `recipes` | `title`, `instructions_md`, `servings`, `prep_min`, `tags text[]`, `image_key` | Macros calculados por vista |
-| `recipe_ingredients` | `recipe_id`, `food_id`, `grams`, `note` | |
-| `meal_plan_entries` | `local_date`, `slot` (`breakfast`/`lunch`/`dinner`/`snack`), `recipe_id`, `servings` | Plan semanal |
-| `meal_logs` | `eaten_at`, `local_date`, `slot`, `recipe_id` o `food_id`, `grams`/`servings`, `kcal`, `protein_g`, `carbs_g`, `fat_g`, `photo_key` | Macros copiados al registrar (si cambia la receta, el historial no cambia) |
-| `food_swaps` | `food_id`, `alternative_food_id`, `reason` | Alternativas manuales |
-
-Funciones: `recipe_macros` (vista), `daily_nutrition(local_date)` (consumido vs. objetivo), `suggest_alternatives(food_id)` (por similitud de macros + `food_swaps`), `shopping_from_plan(from, to)` (genera items de compras desde el plan de comidas).
-
-### 4.5 `mind`: mente (F5)
+Diseñada para ser **100 % compatible con USDA FoodData Central y Open Food Facts** (y preparada con `cached_until` por si alguna vez se conecta una API con TTL de caché como FatSecret):
 
 | Tabla | Columnas clave | Notas |
 | --- | --- | --- |
-| `books` | `title`, `author`, `total_pages`, `status` (`to_read`/`reading`/`finished`/`dropped`), `position`, `started_on`, `finished_on`, `rating`, `cover_key` | `status` + `position` = Kanban |
-| `reading_sessions` | `book_id`, `started_at`, `local_date`, `minutes`, `page_from`, `page_to` | `pages = page_to - page_from` (columna generada) |
-| `book_notes` | `book_id`, `section`, `page`, `kind` (`quote`/`idea`/`summary`), `content_md` | |
-| `journal_entries` | `local_date`, `title`, `content_md`, `mood` (1-5), `energy` (1-5), `tags text[]` | |
+| `diet_plans` | `name`, `kcal_target`, `protein_g`, `carbs_g`, `fat_g`, `fiber_g`, `water_ml_target` (`3000`), `active_from`, `active_until`, `rules jsonb` | `rules`: `{ "clean_meals_target": 3, "rule_one_third": true, "avoid_pastries": true, "avoid_fast_food": true }` |
+| `foods` | `external_source` (`usda` \| `openfoodfacts` \| `fatsecret` \| `custom`), `external_id text`, `barcode text`, `name text`, `name_es text`, `brand text`, `category text`, `kcal_100g numeric(7,2)`, `protein_100g numeric(6,2)`, `carbs_100g numeric(6,2)`, `fat_100g numeric(6,2)`, `fiber_100g numeric(6,2)`, `sugar_100g numeric(6,2)`, `sodium_mg_100g numeric(8,2)`, `nutriscore char(1)`, `is_clean boolean`, `tags text[]`, `raw_meta jsonb`, `cached_until timestamptz` | `unique (owner_id, external_source, external_id)` cuando no es `custom`. Los datos USDA (CC0) y OFF (ODbL) tienen `cached_until = null` (permanentes en tu catálogo local) |
+| `food_servings` | `food_id`, `external_serving_id text`, `label text` ("1 huevo grande", "1 taza cocida", "1 scoop"), `grams numeric(8,2)`, `is_default boolean` | Permite registrar por unidad/porción natural, no solo en gramos |
+| `recipes` | `title`, `instructions_md`, `servings numeric(4,1)`, `prep_min`, `meal_slot` (`breakfast`/`lunch`/`dinner`/`snack`), `is_clean boolean`, `tags text[]`, `image_key` | Macros calculados por vista `recipe_macros` |
+| `recipe_ingredients` | `recipe_id`, `food_id`, `serving_id`, `quantity numeric(8,2)`, `grams numeric(8,2)`, `note` | |
+| `meal_plan_entries` | `local_date`, `slot`, `recipe_id`, `food_id`, `servings`, `notes` | Plan semanal / meal-prep |
+| `meal_logs` | `eaten_at`, `local_date`, `slot`, `recipe_id`, `food_id`, `serving_id`, `quantity`, `grams`, `kcal`, `protein_g`, `carbs_g`, `fat_g`, `is_clean_meal boolean`, `photo_key` | Snapshot de macros al registrar; `is_clean_meal` alimenta el hábito diario "3 Comidas limpias" |
+| `food_swaps` | `food_id`, `alternative_food_id`, `reason` | Alternativas (ej. pan/masas → fruta + maní / avena) |
+
+Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
+- `UsdaProvider`: busca en USDA FoodData Central (`Foundation` + `SR Legacy` prioritarios sobre `Branded`) y normaliza nutrientes + `foodPortions` a `foods` + `food_servings`.
+- `OpenFoodFactsProvider`: busca en español (`lc=es`, `cc=bo`) y consulta directa por código de barras (`/api/v2/product/{barcode}`).
+- `CompositeFoodProvider`: consulta primero tu tabla local `foods` (0 ms, 0 cuota) y luego USDA + OFF en paralelo.
+
+### 4.5 `mind`: libros Kanban, cola 60 días, lectura, diario y meditación (F5)
+
+| Tabla | Columnas clave | Notas |
+| --- | --- | --- |
+| `books` | `title`, `author`, `total_pages`, `current_page`, `status` (`to_read` \| `reading` \| `finished` \| `dropped`), `position numeric`, `reading_order smallint`, `cycle_id`, `started_on`, `finished_on`, `rating smallint`, `cover_key` | `status` + `position` = Kanban; `reading_order` = cola de lectura del ciclo |
+| `reading_sessions` | `book_id`, `started_at`, `local_date`, `minutes smallint`, `page_from smallint`, `page_to smallint`, `pages_read` (generada) | Calcula `páginas / minuto` y alimenta el hábito de lectura |
+| `book_notes` | `book_id`, `chapter`, `page`, `kind` (`quote` \| `idea` \| `summary`), `content_md` | |
+| `journal_entries` | `local_date`, `title`, `content_md`, `mood` (1–5), `energy` (1–5), `tags text[]` | |
 | `meditation_sessions` | `started_at`, `local_date`, `minutes`, `technique`, `note` | |
 
-Vistas: `reading_stats` (páginas/min por libro y por semana, minutos leídos, progreso %), `mind_weekly`.
-
-### 4.6 `money`: dinero y negocios (F4)
+### 4.6 `money`: finanzas en BOB/USD, presupuestos, suscripciones, Regla 48 h y Startup (F4)
 
 | Tabla | Columnas clave | Notas |
 | --- | --- | --- |
-| `accounts` | `name`, `kind` (`cash`/`bank`/`card`/`wallet`), `currency`, `opening_balance` | |
-| `categories` | `name`, `kind` (`income`/`expense`), `parent_id`, `icon` | Semilla: Pasajes, Comida, Vivienda, Salud, Educación, Suscripciones, Startup... |
-| `transactions` | `account_id`, `category_id`, `kind` (`income`/`expense`/`transfer`), `amount`, `currency`, `occurred_at`, `local_date`, `description`, `merchant`, `receipt_key`, `subscription_id`, `transfer_account_id`, `venture_id` | `amount > 0` siempre; el signo lo da `kind` |
-| `budgets` | `category_id`, `period` (`weekly`/`monthly`), `amount`, `currency`, `starts_on` | |
-| `subscriptions` | `name`, `amount`, `currency`, `cycle` (`monthly`/`yearly`/...), `next_charge_on`, `category_id`, `account_id`, `remind_days_before` | Crea recordatorio antes del cobro |
-| `ventures` | `name`, `stage` (`idea`/`validating`/`building`/`launched`/`paused`), `description` | Startup(s). Sus tareas usan un `board` del Planner |
-
-Funciones: `money_summary(from, to, group_by)` (`day`/`week`/`month` × categoría), `budget_progress(period_start)`, `account_balances()`, `upcoming_charges(days)`.
+| `accounts` | `name`, `kind` (`cash` \| `bank` \| `card` \| `wallet`), `currency` (`BOB` \| `USD`), `opening_balance numeric(14,2)` | Efectivo, banco, QR/billetera, tarjeta |
+| `money_categories` | `name`, `kind` (`income` \| `expense`), `parent_id`, `icon`, `color_token` | Pasajes, Alimentación, Gym/Salud, Vivienda, Educación, Suscripciones, Ocio, Startup |
+| `transactions` | `account_id`, `category_id`, `kind` (`income` \| `expense` \| `transfer`), `amount numeric(14,2)`, `currency`, `exchange_rate numeric(10,4)`, `amount_bob numeric(14,2)`, `occurred_at`, `local_date`, `description`, `merchant`, `receipt_key`, `subscription_id`, `transfer_account_id`, `venture_id` | `amount > 0` siempre; `amount_bob` normaliza totales en BOB cuando un gasto está en USD |
+| `budgets` | `category_id`, `period` (`weekly` \| `monthly`), `amount_bob numeric(14,2)`, `starts_on` | Alertas visuales al 80 % y 100 % |
+| `subscriptions` | `name`, `amount`, `currency`, `cycle` (`monthly` \| `yearly` \| `weekly`), `next_charge_on`, `category_id`, `account_id`, `remind_days_before` | Crea recordatorio antes del cobro |
+| `purchase_cooldowns` | `item_name`, `est_amount_bob numeric(14,2)`, `reason`, `unlocks_at timestamptz` (`now() + interval '48 hours'`), `decision` (`waiting` \| `bought` \| `skipped`), `decided_at`, `transaction_id` | **Regla 48 h** contra gastos impulsivos: mide cuánto dinero ahorraste al decir "no" |
+| `ventures` | `name`, `stage` (`idea` \| `validating` \| `building` \| `launched` \| `paused`), `description`, `board_id` | Startup MVP en Go + finanzas asociadas |
 
 ### 4.7 `notifications` (F2)
 
-| Dónde | Qué |
-| --- | --- |
-| Postgres `push_devices` | `endpoint`, `user_agent`, `created_at`, `last_seen_at` (para mostrar y revocar dispositivos) |
-| DynamoDB `push_subscriptions` | Copia de `endpoint` + claves `p256dh`/`auth`, por usuario. La lee la Lambda sin despertar Postgres |
-| Postgres `notification_log` | Qué se envió y cuándo (se escribe en lote, no por cada envío) |
-
-Flujo de un recordatorio:
-
-```mermaid
-sequenceDiagram
-    actor Yo
-    participant UI as App
-    participant API as Route handler /api/reminders
-    participant DB as Postgres
-    participant EB as EventBridge Scheduler
-    participant L as Lambda Go reminder-dispatcher
-    participant DY as DynamoDB
-    Yo->>UI: Crear recordatorio "Clase de inglés 18:30"
-    UI->>API: POST
-    API->>DB: insert reminders
-    API->>EB: Crear schedule (at/cron, zona America/La_Paz, payload con título y texto)
-    Note over EB: A la hora indicada
-    EB->>L: payload
-    L->>DY: Leer suscripciones del usuario
-    L-->>Yo: Web Push al celular y la PC
-```
+- Postgres `push_devices`: listado y revocación de dispositivos (Android, PC).
+- DynamoDB `push_subscriptions`: `endpoint`, `p256dh`, `auth` por usuario — la Lambda en Go lo lee **sin despertar Postgres**.
+- Flujo: `POST /api/reminders` guarda en Postgres y programa el schedule en EventBridge (`America/La_Paz`) con payload autocontenido → a la hora exacta, EventBridge dispara la Lambda Go `reminder-dispatcher` → envía Web Push al Android.
 
 ### 4.8 `ai` (F7, opcional)
 
-| Tabla | Columnas clave |
-| --- | --- |
-| `ai_requests` | `feature` (`parse_workout`/`suggest_recipe`/`weekly_review`), `model`, `input_tokens`, `output_tokens`, `status`, `latency_ms`, `created_at` |
+- Tabla `ai_requests`: `feature`, `model`, `input_tokens`, `output_tokens`, `status`, `latency_ms`, `created_at` (sin guardar el prompt).
+- Interfaz `AiProvider` (`OpenRouterProvider` + `NullProvider`).
 
-No se guarda el prompt completo (puede tener datos sensibles). Interfaz en `modules/ai/server/provider.ts`:
+### 4.9 `dashboard`: Hoy (F1)
 
-```ts
-interface AiProvider {
-  completeJson<T>(opts: { feature: AiFeature; system: string; input: string; schema: ZodType<T> }): Promise<T>;
-}
-```
+Sin tablas propias. RPC `today_overview(local_date)` devuelve en **una sola consulta**: punteo del día, bloque horario actual y siguiente, hábitos del día (`build` y `avoid`), tareas planificadas, sesión de ejercicio, comidas limpias/macros, minutos leídos y gasto del día en BOB.
 
-Implementaciones: `OpenRouterProvider` (modelos `:free`) y `NullProvider` (IA desactivada: la UI ofrece el formulario manual).
+## 5. Route Handlers (`apps/web/src/app/api`)
 
-### 4.9 `dashboard`: Hoy (F1, crece con cada fase)
-
-No tiene tablas. Una función `today_overview(local_date)` devuelve en **una sola llamada**: bloques del horario, tareas planificadas, hábitos pendientes, recordatorios, sesión de ejercicio, comidas vs. objetivo, minutos leídos y gasto del día. Una sola llamada = menos despertares del backend.
-
-## 5. Route handlers (`apps/web/src/app/api`)
-
-| Ruta | Método | Módulo | Qué hace |
+| Ruta | Métodos | Módulo | Función |
 | --- | --- | --- | --- |
-| `/api/push/subscribe` | POST/DELETE | notifications | Guarda/borra la suscripción (Postgres + DynamoDB) |
-| `/api/reminders` | POST/PATCH/DELETE | planner | CRUD + crea/actualiza/borra el schedule en EventBridge |
-| `/api/uploads/sign` | POST | shared | URL firmada de S3 (tipo y tamaño validados) |
-| `/api/fitness/parse` | POST | fitness | Texto del resumen → borrador de sesión |
-| `/api/planner/import-schedule` | POST | planner | CSV del horario → `schedule_blocks` (con vista previa) |
-| `/api/nutrition/off-lookup` | GET | nutrition | Busca un código de barras en Open Food Facts |
-| `/api/ai/*` | POST | ai | Sugerencias y revisión semanal |
-
-Todas: verifican sesión, validan con Zod, responden errores con forma `{ error: { code, message } }`.
+| `/api/planner/import-schedule` | POST | planner | Importa CSV del horario agrupando franjas contiguas iguales en bloques de duración real (con vista previa) |
+| `/api/planner/reminders` | POST/PATCH/DELETE | planner | CRUD + sincronización con EventBridge Scheduler |
+| `/api/push/subscribe` | POST/DELETE | notifications | Registra/elimina suscripción Web Push (Postgres + DynamoDB) |
+| `/api/uploads/sign` | POST | shared | URL firmada de S3 con validación de MIME y tamaño |
+| `/api/fitness/parse-screenshot` | POST | fitness | Recibe franjas de captura desplazada → Vision/OCR → fusión + validación cruzada |
+| `/api/fitness/parse-text` | POST | fitness | Parsea resumen en texto plano |
+| `/api/nutrition/search` | GET | nutrition | Búsqueda unificada (Local → USDA + Open Food Facts) |
+| `/api/nutrition/barcode/[code]` | GET | nutrition | Consulta código de barras en Open Food Facts |
+| `/api/ai/[feature]` | POST | ai | Alternativas de comidas, revisión semanal (con rate limit) |
 
 ## 6. Jobs en Go (`services/jobs`)
 
-| Lambda | Disparador | Qué hace | ¿Toca Postgres? |
-| --- | --- | --- | --- |
-| `reminder-dispatcher` | Schedule por recordatorio (`at(...)` o `cron(...)` con zona `America/La_Paz`) | Envía Web Push | No (payload autocontenido + DynamoDB) |
-| `daily-digest` | `cron(0 21 * * ? *)` La Paz | Resumen del día + avisos de suscripciones próximas | Sí, una vez al día |
-| `weekly-backup` | Domingo 03:00 La Paz | Exporta las tablas a S3 (JSON/CSV) | Sí, una vez por semana |
-
-Despliegue con AWS SAM (`template.yaml`), un entorno por ambiente (`preview`, `production`).
-
-## 7. Entornos
-
-| Entorno | Uso | Datos |
+| Lambda | Disparador | ¿Toca Postgres? |
 | --- | --- | --- |
-| local | `aws amplifygen3 local run` (Docker) | Semillas de prueba |
-| `preview` | Despliegue por defecto de cada cambio | Datos de prueba |
-| `production` | Mi uso real. Solo se despliega con confirmación explícita | Datos reales |
-
-El plan Basic permite 2 entornos por app y 2 backends: justo `preview` + `production`.
+| `reminder-dispatcher` | EventBridge Scheduler por recordatorio (`America/La_Paz`) | **No** (solo DynamoDB + Web Push) |
+| `daily-digest` | `cron(45 20 * * ? *)` La Paz (20:45 check-in) | Sí, 1 vez al día |
+| `weekly-backup` | Domingo 03:00 La Paz | Sí, 1 vez por semana → S3 |

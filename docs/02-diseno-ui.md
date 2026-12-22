@@ -1,257 +1,253 @@
 # Diseño e interfaz
 
-> Todo color, tamaño, radio, sombra y duración sale de un **token**. Prohibido escribir valores sueltos (`#fff`, `13px`, `bg-blue-500`) en componentes. Ver [03-reglas.md](03-reglas.md).
+> Dirección visual: **productividad moderna y precisa** (referentes: **Notion**, **Vercel**, **Linear**).
+> Cero *AI slop*. **Dark mode de primera clase** + **Light mode igual de nítido**, 100 % tokenizados.
+> Regla absoluta: ningún color, radio, tamaño, sombra ni duración puede escribirse suelto en componentes; todo viene de `tokens.css` (ver [03-reglas.md](03-reglas.md)).
 
-## 1. Idea visual: "Altiplano"
+## 1. Filosofía visual (Anti-AI-Slop)
 
-- **Qué es:** mi bitácora personal diaria. La abro varias veces al día, casi siempre en el celular, para registrar algo en segundos o ver qué me toca.
-- **Inspiración:** La Paz. El azul profundo del cielo de altura, la nieve del Illimani como fondo claro, y los colores del **aguayo** como acentos de cada área de mi vida.
-- **Lo memorable (una sola cosa):** la **franja aguayo** en la pantalla Hoy: una banda tejida con una raya por área, que se va llenando a medida que cumplo lo del día. Todo lo demás es tranquilo y sobrio.
-- **Principios:**
-  1. **Registrar primero.** La acción principal de cada pantalla está al alcance del pulgar.
-  2. **Los números mandan.** Rachas, minutos, montos: grandes, con cifras tabulares, sin decoración alrededor.
-  3. **El color significa área.** Los acentos aguayo solo se usan para identificar áreas (Ejercicio, Mente...), nunca como adorno.
-  4. **Calma.** Sin animaciones automáticas; el movimiento solo responde a lo que yo hago (completar, abrir, arrastrar).
+1. **Orden y densidad justa.** Mucha información real (horario, hábitos, entrenamiento, gastos, libros), presentada con jerarquía clara: tipografía limpia, bordes finos de `1px`, alineación estricta y aire donde corresponde.
+2. **Monocromo como base, color como significado.** Las superficies y botones principales son neutros de alto contraste (estilo Vercel/Notion). El color aparece **solo** en:
+   - **Íconos con color semántico** por categoría/módulo (estilo Notion).
+   - **Gráficas** y **barras de progreso/carga**.
+   - **Estados** (completado, alerta, exceso, recaída) y foco de teclado.
+3. **Qué está explícitamente prohibido (anti-slop):**
+   - Gradientes decorativos de fondo, *glassmorphism* gratuito, resplandores neón.
+   - Sombras blandas pesadas repetidas en todas las tarjetas (en dark mode la jerarquía se logra con **superficies y bordes de `1px`**, no con sombras).
+   - Etiquetas en `MAYÚSCULAS CON TRACKING` encima de cada título.
+   - Animaciones de entrada automáticas (fade-up en cascada) cada vez que abres una página.
+   - Relleno visual inútil: cada píxel informa o ejecuta una acción.
+4. **Mobile-first real para Android + potencia en PC.** En el celular se opera con una mano y el teclado nunca tapa los inputs; en PC se aprovecha el espacio con vistas divididas (calendario semanal + panel lateral de detalle).
 
-## 2. Paleta
+## 2. Sistema de tokens (Dark & Light)
 
-### 2.1 Base
-
-| Nombre | Claro | Oscuro | Uso |
-| --- | --- | --- | --- |
-| Nieve / Noche altiplánica | `#F2F5F8` | `#0E1522` | Fondo de la app |
-| Superficie | `#FFFFFF` | `#161F30` | Tarjetas, hojas, menús |
-| Superficie elevada | `#FFFFFF` | `#1E2940` | Modales, popovers |
-| Pizarra (texto) | `#1A2330` | `#E6ECF3` | Texto principal |
-| Texto secundario | `#566273` | `#9BA8BA` | Etiquetas, ayudas |
-| Borde | `#D7DEE6` | `#2A3652` | Separadores, inputs |
-| Cielo andino (primario) | `#2445B5` | `#86A2FF` | Acciones principales, foco, enlaces |
-| Sobre primario | `#FFFFFF` | `#0E1522` | Texto sobre botones primarios |
-
-### 2.2 Acentos por área (aguayo)
-
-Cada área tiene 3 tokens: `fill` (rayas, puntos, gráficos), `fg` (texto/ícono sobre superficie, contraste ≥ 4.5:1) y `soft` (fondo suave).
-
-| Área | Fill claro | Fill oscuro | `fg` claro | `fg` oscuro |
-| --- | --- | --- | --- | --- |
-| Planner (lago) | `#00838F` | `#4DD0E1` | `#006570` | `#7FE0EC` |
-| Ejercicio (magenta) | `#C2185B` | `#F06292` | `#A3134C` | `#F48FB1` |
-| Nutrición (verde) | `#2E7D32` | `#66BB6A` | `#256628` | `#8ED18F` |
-| Mente (violeta) | `#6A3FB5` | `#B39DFF` | `#5A33A0` | `#C8B8FF` |
-| Dinero (oro) | `#C08A1E` | `#F2C14E` | `#8A5F0E` | `#F5D27E` |
-| Personal / compras (naranja) | `#D84315` | `#FF8A65` | `#B3360F` | `#FFAB91` |
-
-`soft` = `color-mix(in oklab, var(--area-X-fill) 14%, var(--color-surface))`.
-
-### 2.3 Estados
-
-| Token | Claro | Oscuro |
-| --- | --- | --- |
-| `success` | `#1E7F4F` | `#5CCB8F` |
-| `warning` | `#A86200` | `#F0B35A` |
-| `danger` | `#C62828` | `#FF7B7B` |
-| `info` | = primario | = primario |
-
-> Los valores de contraste se verifican con una herramienta (p. ej. el inspector de accesibilidad del navegador) al implementar F0; si algún par no llega a WCAG AA, se ajusta el token, no el componente.
-
-## 3. Tipografía
-
-| Rol | Fuente | Por qué |
-| --- | --- | --- |
-| Títulos y números grandes | **Bricolage Grotesque** (600-700) | Carácter propio, buena en tamaños grandes, cifras con personalidad |
-| Texto e interfaz | **Atkinson Hyperlegible Next** (400-700) | Diseñada para máxima legibilidad: ideal para leer rápido en el celular |
-
-- Fuentes **auto-hospedadas** con `next/font` (sin peticiones a Google en tiempo de ejecución, compatible con la CSP).
-- Números de datos: `font-variant-numeric: tabular-nums`.
-- Escala (razón 1.25, base 16 px): `12 · 14 · 16 · 20 · 25 · 31 · 39`.
-- Interlineado: 1.5 para texto, 1.15 para títulos. Ancho de lectura máx. ~70 caracteres (diario, notas de libros).
-- Texto en minúscula normal (sentence case). **Sin etiquetas en mayúsculas sostenidas.**
-
-## 4. Tokens
-
-### 4.1 Capas
+### 2.1 Capas de tokens
 
 ```mermaid
 flowchart LR
-    P["Primitivos: --nieve-50, --cielo-600, --aguayo-magenta..."] --> S["Semánticos: --color-bg, --color-text, --color-primary, --area-fitness-fill..."]
-    S --> C["Componentes: Button, Card, StreakBadge..."]
+    P["1. Primitivos (--zinc-950, --blue-500, --emerald-500...)"] --> S["2. Semánticos (--bg-canvas, --surface-1, --text-primary, --cat-fitness-icon...)"]
+    S --> T["3. Tailwind v4 (@theme inline) + Componentes"]
 ```
 
-- **Primitivos:** la paleta cruda. Solo se usan dentro de `tokens.css`.
-- **Semánticos:** lo que usan los componentes. Cambian entre claro y oscuro.
-- **Componentes:** nunca definen colores; consumen semánticos.
+- Los **primitivos** solo se referencian dentro de `src/styles/tokens.css`.
+- Los componentes solo consumen **tokens semánticos**.
 
-### 4.2 Lista de tokens semánticos
+### 2.2 Superficies, texto y bordes (estilo Vercel / Notion)
 
-| Grupo | Tokens |
+| Token semántico | Dark mode (por defecto) | Light mode | Uso |
+| --- | --- | --- | --- |
+| `--bg-canvas` | `#0A0A0A` | `#FFFFFF` | Fondo principal de la app |
+| `--bg-subtle` | `#111111` | `#FAFAFA` | Sidebar, cabeceras fijas, columnas Kanban |
+| `--surface-1` | `#141414` | `#FFFFFF` | Tarjetas, contenedores, bloques base |
+| `--surface-2` | `#1C1C1C` | `#F4F4F5` | Hover de fila, inputs, controles secundarios |
+| `--surface-3` | `#242424` | `#E4E4E7` | Elemento activo, popover elevado |
+| `--border-subtle` | `#222222` | `#EBEBEF` | Divisiones internas, líneas de calendario |
+| `--border-default` | `#2E2E2E` | `#D4D4D8` | Bordes de tarjetas, inputs, botones |
+| `--border-strong` | `#424242` | `#A1A1AA` | Hover de inputs, bordes activos |
+| `--text-primary` | `#EDEDED` | `#171717` | Títulos, contenido principal, cifras |
+| `--text-secondary` | `#A1A1AA` | `#52525B` | Metadatos, subtítulos, etiquetas |
+| `--text-muted` | `#71717A` | `#71717A` | Placeholders, horas secundarias |
+| `--action-primary-bg` | `#FAFAFA` | `#171717` | Botón primario (alto contraste estilo Vercel) |
+| `--action-primary-fg` | `#0A0A0A` | `#FFFFFF` | Texto sobre botón primario |
+| `--action-primary-hover` | `#E4E4E7` | `#27272A` | Hover botón primario |
+| `--accent-focus` | `#3B82F6` | `#2563EB` | Anillo de foco, selección de calendario, enlaces |
+| `--overlay` | `rgb(0 0 0 / 0.72)` | `rgb(9 9 11 / 0.45)` | Fondo de modales / bottom sheets |
+
+### 2.3 Íconos con color por categoría (estilo Notion)
+
+Cada categoría tiene 3 tokens: `--cat-<slug>-icon` (ícono y texto acentuado con contraste AA), `--cat-<slug>-bg` (fondo tintado suave para badge/bloque de calendario) y `--cat-<slug>-border` (borde izquierdo/contorno de bloques).
+
+| Categoría | Ícono (Lucide) | `--cat-*-icon` (Dark) | `--cat-*-icon` (Light) | Uso |
+| --- | --- | --- | --- | --- |
+| `deep_work` | `Terminal` / `Code2` | `#60A5FA` (azul) | `#2563EB` | Startup Go, Empleo Backend, Algoritmos |
+| `fitness` | `Dumbbell` | `#34D399` (esmeralda) | `#059669` | Gym, Baile, MMA, Calistenia, Caminata |
+| `nutrition` | `Utensils` | `#FBBF24` (ámbar) | `#B45309` | Comidas, dieta, recetas, agua |
+| `study` | `BookOpen` | `#A78BFA` (violeta) | `#7C3AED` | Inglés B2→C1, Lectura, Mente, Diario |
+| `routine` | `Sparkles` / `Sun` | `#22D3EE` (cian) | `#0891B2` | Despertar, Skincare, Higiene, Orden |
+| `money` | `Wallet` | `#4ADE80` (verde) | `#15803D` | Gastos, presupuestos, suscripciones, Regla 48 h |
+| `leisure` | `Heart` / `Music` | `#FB7185` (rosa) | `#E11D48` | Familia, Social, Videojuegos, Descanso |
+| `sleep` | `Moon` | `#818CF8` (índigo) | `#4F46E5` | Sueño, preparación nocturna |
+
+> `--cat-*-bg` se calcula con `color-mix(in oklab, var(--cat-*-icon) 12%, var(--surface-1))` en dark y `10%` en light.
+> `--cat-*-border` se calcula con `color-mix(in oklab, var(--cat-*-icon) 32%, transparent)`.
+
+### 2.4 Estados y gráficos
+
+| Token | Dark | Light | Uso |
+| --- | --- | --- | --- |
+| `--status-success` | `#34D399` | `#16A34A` | Hábito cumplido, meta lograda, día limpio |
+| `--status-warning` | `#FBBF24` | `#D97706` | Presupuesto ≥ 80 %, racha en riesgo, fallo OCR |
+| `--status-danger` | `#F87171` | `#DC2626` | Presupuesto excedido, recaída anti-hábito, borrar |
+| `--status-failure-set` | `#FB7185` | `#E11D48` | Etiqueta `F` (al fallo) en series de entrenamiento |
+| `--skeleton-base` | `#1B1B1B` | `#EFEFF2` | Base de skeletons de carga |
+| `--skeleton-highlight` | `#2A2A2A` | `#F8F8FA` | Brillo shimmer de skeletons |
+| `--chart-grid` | `#222222` | `#E4E4E7` | Líneas guía de gráficas |
+| `--chart-axis` | `#71717A` | `#71717A` | Etiquetas de ejes |
+| `--chart-1..6` | Referencian tokens de categorías (`blue`, `emerald`, `violet`, `amber`, `rose`, `cyan`) | Igual | Series de gráficas |
+
+### 2.5 Tipografía, espaciado, radios y movimiento
+
+- **Fuentes** (auto-hospedadas vía `next/font`, cero peticiones externas en runtime):
+  - Interfaz y títulos: **`Geist Sans`** (o **`Inter`**) — limpia, moderna, estándar de productividad (Vercel/Linear).
+  - Cifras, código, horas, pesos y montos: **`Geist Mono`** (o `font-variant-numeric: tabular-nums` en sans para tablas/KPIs).
+- **Escala:** `12px (xs) · 13px (sm) · 14px (base UI) · 16px (md/inputs móvil*) · 20px (lg) · 24px (xl) · 32px (2xl)`.
+  - *Nota móvil:* los `<input>` y `<textarea>` usan `font-size: 16px` en móvil para evitar el zoom automático molesto de navegadores móviles.
+- **Espaciado (múltiplos de 4 px):** `--space-1` (4) … `--space-12` (48).
+- **Radios (precisos, no caricaturescos):** `--radius-xs` (4px badges/teclas), `--radius-sm` (6px inputs/botones), `--radius-md` (8px tarjetas/bloques calendario), `--radius-lg` (12px modales/sheets), `--radius-full` (píldoras).
+- **Duraciones:** `--duration-fast` (120 ms), `--duration-base` (180 ms), `--duration-slow` (260 ms), `--ease-standard` (`cubic-bezier(0.2, 0, 0, 1)`).
+- **Capas (`z-index`):** `--z-sticky` (10), `--z-nav` (20), `--z-drag` (30), `--z-sheet` (40), `--z-modal` (50), `--z-toast` (60).
+
+### 2.6 Cambio de tema sin parpadeo
+
+- `tokens.css` define `:root` (light) y `[data-theme="dark"]` (y media query `prefers-color-scheme: dark` cuando el perfil está en `system`).
+- Tailwind v4 consume todo con `@theme inline`.
+- Un script mínimo en `<head>` con **nonce de CSP** aplica `data-theme` antes del primer pintado y actualiza `<meta name="theme-color">` para la barra superior de Android Chrome.
+
+## 3. Experiencia móvil (Android) y rendimiento
+
+### 3.1 Viewport obligatorio
+
+En `apps/web/src/app/layout.tsx`:
+
+```html
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+/>
+```
+
+- `interactive-widget=resizes-content`: en Chrome de Android, al abrir el teclado virtual el viewport visual y el layout se redimensionan suavemente, manteniendo el input visible y pegando la barra de guardar justo encima del teclado.
+- Contenedores a pantalla completa usan `min-h-dvh` / `h-dvh` (nunca `100vh`) + `env(safe-area-inset-bottom)` para la barra de gestos de Android.
+- `overscroll-behavior-y: contain` en drawers/sheets para evitar disparar pull-to-refresh accidental al arrastrar.
+
+### 3.2 Lazy loading y velocidad
+
+| Qué | Estrategia |
 | --- | --- |
-| Color base | `--color-bg`, `--color-surface`, `--color-surface-raised`, `--color-text`, `--color-text-muted`, `--color-border`, `--color-border-strong`, `--color-primary`, `--color-primary-hover`, `--color-on-primary`, `--color-focus-ring`, `--color-overlay` |
-| Estados | `--color-success`, `--color-warning`, `--color-danger`, `--color-info` (+ `-soft` de cada uno) |
-| Áreas | `--area-{planner,fitness,nutrition,mind,money,personal}-{fill,fg,soft}` |
-| Gráficos | `--chart-1` … `--chart-6` (= fills de área), `--chart-grid`, `--chart-axis` |
-| Espaciado (base 4 px) | `--space-1` (4) `--space-2` (8) `--space-3` (12) `--space-4` (16) `--space-5` (20) `--space-6` (24) `--space-8` (32) `--space-10` (40) `--space-12` (48) |
-| Radio | `--radius-sm` (6) inputs, chips · `--radius-md` (10) tarjetas · `--radius-lg` (16) hojas inferiores · `--radius-full` píldoras, avatares |
-| Sombra | `--shadow-1` (tarjetas, solo claro), `--shadow-2` (popovers), `--shadow-3` (modales). En oscuro la elevación se marca con superficie más clara, no con sombra |
-| Tipografía | `--font-display`, `--font-body`, `--text-xs` … `--text-3xl`, `--leading-tight`, `--leading-normal` |
-| Movimiento | `--duration-fast` (120 ms), `--duration-base` (200 ms), `--duration-slow` (320 ms), `--ease-out`, `--ease-in-out` |
-| Capas (z) | `--z-nav` (10), `--z-sheet` (20), `--z-modal` (30), `--z-toast` (40) |
-| Tamaños | `--touch-min` (44 px), `--nav-height` (64 px), `--sidebar-width` (248 px) |
+| Gráficas (Recharts), Calendario DnD, Editor Markdown, Mapa de carga muscular | `next/dynamic(..., { ssr: false, loading: () => <Skeleton /> })` — no inflan el bundle inicial de `Hoy` |
+| Listas largas (movimientos financieros, historial de entrenamientos, catálogo de alimentos) | Virtualización con `@tanstack/react-virtual` + paginación cursor/offset (límite 1,000 filas de Data API) |
+| Imágenes (capturas de rutina, fotos de comidas, portadas de libros) | `loading="lazy"`, `decoding="async"`, `aspect-ratio` reservado (CLS = 0), miniaturas ligeras en listados |
+| Rutas | `loading.tsx` con skeletons exactos por pantalla + prefetch en enlaces visibles |
 
-### 4.3 Implementación
+### 3.3 Animaciones de carga y feedback
 
-```css
-/* src/styles/tokens.css (extracto) */
-:root {
-  /* Primitivos */
-  --nieve-50: #F2F5F8;
-  --noche-950: #0E1522;
-  --cielo-600: #2445B5;
-  --cielo-300: #86A2FF;
+- **Skeletons con shimmer tokenizado:** imitan la geometría real de cada vista (lista de bloques, filas de gastos, tarjetas KPI) para cero saltos de layout.
+- **Actualizaciones optimistas:** marcar un hábito, tachar una tarea, mover una tarjeta Kanban o arrastrar un bloque del horario actualiza la UI al instante (0 ms percibidos) y revierte con toast claro si falla la red.
+- **Indicadores discretos:** spinner de 14 px dentro del botón en envíos de formulario; barra de progreso por pasos al procesar una captura desplazada (`1/3 Cortando franjas…` → `2/3 Leyendo ejercicios…` → `3/3 Verificando volumen…`).
+- **`prefers-reduced-motion: reduce`:** desactiva shimmers de desplazamiento y transiciones de movimiento.
 
-  /* Semánticos: claro (por defecto) */
-  color-scheme: light;
-  --color-bg: var(--nieve-50);
-  --color-text: #1A2330;
-  --color-primary: var(--cielo-600);
-  --area-fitness-fill: #C2185B;
-  --area-fitness-fg: #A3134C;
-  --area-fitness-soft: color-mix(in oklab, var(--area-fitness-fill) 14%, var(--color-surface));
-}
+## 4. Interacciones clave
 
-[data-theme="dark"] {
-  color-scheme: dark;
-  --color-bg: var(--noche-950);
-  --color-text: #E6ECF3;
-  --color-primary: var(--cielo-300);
-  --area-fitness-fill: #F06292;
-  --area-fitness-fg: #F48FB1;
-}
+### 4.1 Calendario / Horario con Drag & Drop (precisión al minuto)
 
-/* Modo "sistema": sin data-theme, sigue al sistema operativo */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { /* mismos valores que [data-theme="dark"] */ }
-}
-```
+- **Sin bloques fijos de 30 min:** puedes crear y editar bloques a cualquier minuto exacto (ej. `06:15–06:50`, `11:30–11:45`, `20:30–21:00`).
+- **Interacciones:**
+  - **Arrastrar bloque** para cambiar de hora (snap suave configurable: 5 min por defecto, o edición exacta en el popover) o de día (vista semana).
+  - **Arrastrar borde inferior/superior** (*resize handle*) para alargar o acortar la duración en vivo con etiqueta flotante de hora (`09:00 – 11:25 · 2 h 25 m`).
+  - **Arrastrar sobre espacio vacío** (en PC) o tocar un hueco (en Android) para crear un bloque rápido.
+  - **En Android (touch):** el scroll vertical es siempre libre; para arrastrar un bloque se mantiene pulsado (~250 ms, con vibración háptica ligera si el navegador soporta `navigator.vibrate(10)`) o se usa el tirador lateral del bloque.
+  - Al soltar un bloque recurrente, aparece un mini-toast/selector discreto: **"Solo hoy"** (crea `schedule_exceptions`) o **"Toda la rutina"** (actualiza `schedule_blocks`).
+- **Línea de hora actual** (`America/La_Paz`) con punto rojo/azul y etiqueta de hora en vivo.
 
-```css
-/* src/styles/globals.css: Tailwind v4 lee los tokens */
-@import "tailwindcss";
-@import "./tokens.css";
+### 4.2 Kanban con Drag & Drop
 
-@theme inline {
-  --color-bg: var(--color-bg);
-  --color-surface: var(--color-surface);
-  --color-text: var(--color-text);
-  --color-primary: var(--color-primary);
-  /* ... */
-}
-```
+- Usado en **Planner (Tareas)** y **Mente (Libros: Por leer / Leyendo / Leídos)**.
+- En PC: columnas lado a lado, arrastrar entre columnas y reordenar dentro de la columna (`position numeric` con *fractional indexing*).
+- En Android: pestañas por columna + swipe horizontal, y menú rápido / long-press para mover de columna sin fricción.
+- Accesible 100 % por teclado (Espacio + flechas).
 
-- El tema (`system` / `light` / `dark`) se guarda en `localStorage` y en `profiles.theme`.
-- Para evitar el destello de tema incorrecto se usa un script mínimo en `<head>` **con nonce de la CSP** (única excepción permitida de script en línea, ver reglas).
-- `<meta name="theme-color">` cambia con el tema (barra del navegador en el celular).
+### 4.3 Punteo diario (Score 0–100) y Check-in 20:45
+
+- **Score diario (0–100)** visible en `Hoy`, en el heatmap de 60 días y en la revisión semanal.
+- Desglose transparente al tocar el score:
+  - Hábitos a construir (ej. 40 pts)
+  - Anti-hábitos / días limpios (ej. 25 pts)
+  - Bloques clave / Deep Work + Ejercicio (ej. 25 pts)
+  - Comidas limpias + Registro de gastos (ej. 10 pts)
+- **Modal/Sheet de Check-in (20:45):** una sola lista rápida con checkboxes táctiles de 48 px para cerrar todos los hábitos del día, marcar recaídas si hubo, registrar ánimo/energía (1–5) y ver tu punteo subir en tiempo real.
+
+### 4.4 Gráficas de seguimiento
+
+Todas lazy-loaded y con paleta derivada de tokens:
+
+| Módulo | Gráficas |
+| --- | --- |
+| **Hoy / Planner** | Heatmap de punteo diario (60/90 días), cumplimiento semanal por categoría (barras apiladas) |
+| **Ejercicio** | Volumen semanal (área/línea), progresión de peso/1RM por ejercicio, barras horizontales de **mapa de carga muscular** (Pecho 47 %, Tríceps 33 %...), racha |
+| **Nutrición** | Anillos/barras de macros diarios (Proteína / Carbs / Grasas / Kcal), días de comidas limpias por semana |
+| **Mente** | Páginas/minuto por libro y semana, minutos leídos por día |
+| **Dinero** | Gasto por categoría (barras horizontales), tendencia diaria/semanal/mensual (línea/barras), progreso de presupuestos, ahorro acumulado por la **Regla 48 h** |
 
 ## 5. Estructura de pantallas
 
 ### 5.1 Navegación
 
-| Celular (< 768 px) | Tablet/PC (≥ 768 px) |
+| Android (< 768 px) | PC (≥ 768 px) |
 | --- | --- |
-| Barra inferior: **Hoy · Planner · [+] · Cuerpo · Más** | Barra lateral fija con todas las áreas + botón "Registrar" |
-| `[+]` abre la hoja de registro rápido | Atajo de teclado `N` abre el registro rápido |
-| "Cuerpo" = Ejercicio + Nutrición (pestañas) | Cada área en su propia entrada |
-| "Más" = Mente, Dinero, Compras, Ajustes | |
+| Barra inferior fija: **Hoy · Planner · [+] · Cuerpo · Más** | Sidebar colapsable estilo Notion (240 px) con íconos de color por módulo + paleta de comandos `Ctrl+K` + registro rápido `N` |
+| `[+]` abre Sheet rápido: Gasto (BOB), Hábito, Bloque, Sesión de ejercicio, Comida, Nota, Regla 48 h | Mismas acciones en `Ctrl+K` |
+| **Cuerpo** agrupa Ejercicio y Nutrición en pestañas superiores | Cada módulo tiene entrada directa en el sidebar |
+| **Más** agrupa Mente, Dinero, Compras, Ciclos 60d y Ajustes | |
 
-### 5.2 Hoy (celular)
+### 5.2 Vista `Hoy` (wireframe PC)
 
 ```text
-┌──────────────────────────────┐
-│ martes 22 dic        ☀ / ☾   │
-│ ▓▓▓▓▓░░░ ▓▓░░░░ ▓▓▓▓▓▓ ▓░░░  │  ← franja aguayo (1 raya por área)
-├──────────────────────────────┤
-│ Ahora                         │
-│ 18:30  Clase de inglés   ⏰   │
-├──────────────────────────────┤
-│ Hábitos            🔥 12 días │
-│ ○ Leer 20 min   ● Agua 2 L    │
-│ ○ Meditar 10    ● Estirar     │
-├──────────────────────────────┤
-│ Tareas de hoy (3)             │
-│ □ Enviar propuesta startup    │
-│ □ Comprar verduras            │
-├──────────────────────────────┤
-│ Ejercicio  ✓ 52 min           │
-│ Comida     1 450 / 2 100 kcal │
-│ Lectura    18 min · 12 pág    │
-│ Gasto      Bs 64.50           │
-├──────────────────────────────┤
-│ Hoy  Planner  (+)  Cuerpo  Más│
-└──────────────────────────────┘
+┌──────────────┬───────────────────────────────────────┬───────────────────────┐
+│ SoloDev   ⌘K │ Martes, 22 dic · Día 14/60            │ Horario de hoy  [Día] │
+│              │ Punteo hoy: 74 / 100   [████████░░]   │ ───────────────────── │
+│ ● Hoy        ├───────────────────────────────────────┤ 07:00 ▓ Gym Torso A   │
+│ ◫ Planner    │ Hábitos (5/8)          Check 20:45 ▸  │ 09:00 ▓ Deep Work #1  │
+│ ⏻ Ejercicio  │ ✓ Agua 2.8 L    ✓ Skincare AM         │ 11:30 ▓ Inglés B2→C1  │
+│ ◔ Nutrición  │ ✓ 0 Shorts/Porn ○ Lectura 45 m        │ ── 12:15 ahora ────── │
+│ ▤ Mente      │ ✓ 3 Comidas     ○ Registro gastos     │ 12:30 ▓ Almuerzo      │
+│ ◈ Dinero     ├───────────────────────────────────────┤ 14:30 ▓ Deep Work #2  │
+│ ❏ Compras    │ Tareas hoy (3)        │ Resumen       │ 17:00 ▓ Clase Baile   │
+│              │ □ MVP Go auth         │ Gym   6,990kg │ (arrastrable/editable)│
+│ ⚙ Ajustes    │ □ Postular 3 roles    │ Kcal  1,650   │                       │
+│ [+ Registrar]│ □ Revisar gastos      │ Gasto Bs 58.0 │                       │
+└──────────────┴───────────────────────────────────────┴───────────────────────┘
 ```
 
-### 5.3 Hoy (PC)
+### 5.3 Vista `Hoy` (wireframe Android)
 
 ```text
-┌──────────┬───────────────────────────────┬──────────────────┐
-│ SoloDev  │ martes 22 dic                 │ Agenda           │
-│          │ ▓▓▓▓▓░░ ▓▓░░░ ▓▓▓▓▓ ▓░░░      │ 07:00 Gimnasio   │
-│ Hoy      ├───────────────────────────────┤ 09:00 Trabajo    │
-│ Planner  │ Hábitos         │ Tareas      │ 18:30 Inglés     │
-│ Ejercicio│ ○ Leer          │ □ Propuesta │ 20:00 Lectura    │
-│ Nutrición│ ● Agua          │ □ Verduras  │                  │
-│ Mente    ├───────────────────────────────┤ Próximos cobros  │
-│ Dinero   │ Ejercicio · Comida · Lectura  │ Spotify  28 dic  │
-│ Compras  │ · Gasto (resumen numérico)    │                  │
-│ Ajustes  │                               │                  │
-│[Registrar]                               │                  │
-└──────────┴───────────────────────────────┴──────────────────┘
+┌────────────────────────────────┐
+│ Mar 22 dic · 74/100      ☀ / ☾ │
+│ [██████████████░░░░░░]  Día 14 │
+├────────────────────────────────┤
+│ Ahora · 11:30 – 12:30          │
+│ ▌ Inglés B2→C1 (Shadowing)     │
+├────────────────────────────────┤
+│ Hábitos (5/8)        Check-in ▸│
+│ [✓ Agua] [✓ 0 Shorts] [○ Leer] │
+├────────────────────────────────┤
+│ Tareas de hoy (3)              │
+│ □ MVP Go auth                  │
+│ □ Postular 3 roles backend     │
+├────────────────────────────────┤
+│ [Gym ✓ 24 ser] [Kcal 1,650]    │
+│ [Leer 18 min]  [Gasto Bs 58]   │
+├────────────────────────────────┤
+│ Hoy  Planner  (+)  Cuerpo  Más │
+└────────────────────────────────┘
 ```
 
-Alineación: todo alineado a la izquierda; los números a la derecha en tablas y listas de montos.
+## 6. Componentes base (`src/shared/ui`)
 
-### 5.4 Pantallas por módulo
+- `Button`, `IconButton` (mínimo 44×44 px táctil en móvil).
+- `Input`, `Textarea`, `Select`, `MoneyInput` (BOB/USD), `TimeInput` (hora exacta al minuto), `DurationInput`.
+- `Sheet` (bottom sheet en Android, side panel en PC), `Dialog`, `CommandPalette` (`Ctrl+K`).
+- `CategoryIcon` (ícono Lucide + contenedor tintado con tokens `--cat-*`).
+- `KanbanBoard`, `KanbanColumn`, `KanbanCard` (lazy-loaded).
+- `ScheduleCalendar` (vista Día/Semana con DnD + resize al minuto, lazy-loaded).
+- `ScoreRing` / `ScoreBar`, `HeatmapGrid`, `ChartContainer` (lazy-loaded).
+- `Skeleton` (variantes `line`, `card`, `row`, `chart`, `calendar`).
+- `Toast` (con opción "Deshacer" tras mover/borrar/completar), `EmptyState`.
 
-| Módulo | Pantallas |
-| --- | --- |
-| Planner | Kanban por tablero (arrastrar entre columnas; en celular, columnas en carrusel horizontal), Hábitos (cuadrícula de constancia), Horario semanal, Recordatorios, Compras |
-| Ejercicio | Historial (lista por semana), Registrar (pegar resumen / danza / MMA / otro), Detalle de sesión, Progreso (gráficas), Metas |
-| Nutrición | Hoy (comidas vs. objetivo), Plan semanal, Recetas (lista + detalle), Alimentos, Dieta (objetivos) |
-| Mente | Libros (Kanban por leer / leyendo / leídos), Sesión de lectura (cronómetro + páginas), Notas, Diario, Meditación (temporizador) |
-| Dinero | Resumen (día/semana/mes), Movimientos, Registrar gasto (teclado numérico primero), Presupuestos, Suscripciones, Cuentas, Startup |
-| Ajustes | Perfil, zona horaria, tema, dispositivos con notificaciones, IA (on/off), exportar datos |
+## 7. Accesibilidad y textos
 
-## 6. Componentes base (`shared/ui`)
-
-| Componente | Notas |
-| --- | --- |
-| `Button` | Variantes `primary`, `secondary`, `ghost`, `danger`; tamaños con altura mínima `--touch-min` |
-| `IconButton` | Siempre con `aria-label` |
-| `Input`, `Textarea`, `Select`, `NumberInput`, `MoneyInput`, `DurationInput` | Etiqueta visible siempre; error debajo con texto claro |
-| `Sheet` | Hoja inferior en celular, panel lateral en PC (registro rápido, edición) |
-| `Dialog` | Solo para confirmar acciones destructivas |
-| `Card` | Radio `--radius-md`; no todo va en tarjeta: listas simples van sin caja |
-| `KanbanBoard`, `KanbanColumn`, `KanbanCard` | Arrastrar con mouse, touch y teclado |
-| `AreaTag`, `AreaDot` | Usan los tokens de área |
-| `AguayoBand` | La franja de progreso del día (componente firma) |
-| `StreakBadge`, `ProgressRing`, `StatNumber` | Números tabulares, `--font-display` |
-| `HabitGrid` | Cuadrícula tipo calendario de constancia |
-| `Chart` | Envoltura de gráficos que solo usa `--chart-*` |
-| `EmptyState` | Dice qué hacer: "Todavía no hay libros. Agrega el que estás leyendo." |
-| `Toast` | Confirma con el mismo verbo de la acción: "Guardar gasto" → "Gasto guardado" |
-
-## 7. Accesibilidad y calidad mínima
-
-- Contraste WCAG AA (4.5:1 texto, 3:1 elementos gráficos) en ambos temas.
-- Objetivos táctiles ≥ 44 × 44 px.
-- Foco visible siempre (`--color-focus-ring`, 2 px + separación).
-- `prefers-reduced-motion`: sin transiciones de desplazamiento.
-- Todo usable con teclado (incluido el Kanban).
-- Idioma `es-BO`; fechas, horas y montos con `Intl` (`Bs 1.234,50` según locale).
-- Responsive desde 360 px de ancho.
-
-## 8. Textos de la interfaz
-
-- Verbos claros: "Guardar gasto", "Registrar sesión", "Empezar lectura". Nunca "Enviar" o "Aceptar" genéricos.
-- La acción mantiene su nombre en todo el flujo (botón, toast, historial).
-- Errores: qué pasó y cómo arreglarlo, sin disculpas. "No se pudo guardar: la cantidad debe ser mayor a 0."
-- Vacíos: invitan a actuar.
+- Contraste WCAG AA (≥ 4.5:1 texto, ≥ 3:1 elementos UI) verificado en ambos temas al construir F0.
+- Foco visible con `--accent-focus`.
+- Navegación por teclado en Kanban, listas y calendario.
+- Idioma `es-BO`; formato de montos y fechas vía `Intl` (`Bs 64,50`, `22 dic 2026`).
+- Verbos directos en botones y confirmaciones: "Guardar gasto" → "Gasto guardado", "Mover solo hoy" → "Bloque movido para hoy". Sin relleno ni disculpas en mensajes de error.

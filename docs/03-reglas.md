@@ -1,129 +1,138 @@
 # Reglas del proyecto
 
-> **Obligatorias** para mí y para cualquier agente de IA que trabaje en este repo. Si algo de aquí choca con una idea nueva, primero se cambia este documento (con un commit propio) y después el código.
+> **Obligatorias** para mí y para cualquier agente de IA que trabaje en `SoloDev`. Si algo choca con una necesidad nueva, primero se actualiza este documento (en un commit propio) y después el código.
 >
-> Palabras clave: **DEBE** / **NO DEBE** = obligatorio. **DEBERÍA** = salvo razón documentada.
+> Palabras clave: **DEBE** / **NO DEBE** = obligatorio. **DEBERÍA** = salvo excepción documentada en un ADR (`docs/adr/`).
 
 ## 1. Autenticación y autorización
 
-1. Toda la app **DEBE** requerir sesión. Las únicas rutas públicas son: `/login`, `/offline`, `manifest.webmanifest`, íconos, `sw.js` y archivos estáticos.
-2. La protección **DEBE** hacerse en el servidor (middleware de Next.js + verificación en cada route handler). Ocultar botones en el cliente **no** es seguridad.
-3. El registro público **DEBE** estar desactivado después de crear mi usuario. Las cuentas se crean con `aws amplifygen3 backend user create`.
+1. Toda la app **DEBE** requerir sesión activa. Rutas públicas permitidas únicamente: `/login`, `/offline`, `manifest.webmanifest`, `sw.js`, íconos y assets estáticos.
+2. La verificación de sesión **DEBE** ejecutarse en el servidor (middleware de Next.js + validación explícita en cada route handler y Server Action). Ocultar UI en cliente **no** es seguridad.
+3. El registro público **DEBE** desactivarse tras crear mi cuenta principal. Usuarios nuevos solo vía CLI (`aws amplifygen3 backend user create`).
 4. **NO DEBE** existir ningún `grant` al rol `anon` en tablas o funciones con datos.
-5. **Todas** las tablas del esquema `public` **DEBEN** tener RLS activo y políticas por `owner_id = auth.uid()` (ver plantilla en [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md#35-plantilla-de-tabla-con-rls)).
-6. Cada migración que crea una tabla **DEBE** incluir en el mismo archivo: tabla + índices + `grant` + políticas RLS. Nunca "las políticas después".
-7. Las peticiones con acceso total (`service_role`, firmadas con SigV4) **solo** en código de servidor o Lambda, y solo cuando la tarea no puede hacerse como el usuario.
-8. Funciones `security definer`: **DEBEN** vivir en el esquema `private`, declarar `set search_path = ''` y usar nombres totalmente calificados (`public.tasks`).
-9. Cada nueva tabla **DEBE** tener una prueba: "el usuario B no puede leer ni modificar filas del usuario A".
-10. Sesión: cerrar sesión **DEBE** invalidar el token en el servidor, no solo borrarlo del cliente.
+5. **Todas** las tablas en `public` **DEBEN** tener RLS activo y políticas `owner_id = auth.uid()` para `select`, `insert`, `update` y `delete`.
+6. Cada migración que crea una tabla **DEBE** incluir en el mismo archivo: tabla + constraints + índices + `grant` a `authenticated` + políticas RLS + trigger `updated_at`.
+7. Acceso privilegiado (`service_role` con firma SigV4): **solo** en código de servidor o Lambda Go cuando sea estrictamente necesario.
+8. Funciones `security definer`: **DEBEN** vivir en el esquema `private`, fijar `set search_path = ''` y calificar tablas (`public.tasks`).
+9. Toda tabla nueva **DEBE** incluir una prueba de aislamiento: el usuario B no puede leer ni alterar filas del usuario A.
+10. Cerrar sesión **DEBE** invalidar la sesión en el servidor, no solo limpiar estado en cliente.
 
 ## 2. Secretos y configuración
 
-1. **NO DEBE** haber secretos en el código, en `amplify.jsonc`, en commits ni en variables `NEXT_PUBLIC_*`.
-2. Secretos (clave de OpenRouter, claves VAPID privadas, etc.) **DEBEN** configurarse con `aws amplifygen3 var set` (o SSM/Secrets Manager para las Lambdas).
-3. **NO DEBEN** commitearse: `.env*` (salvo `.env.example` sin valores), `.secrets/`, `amplify.local.json`, `.amplify/`, credenciales de AWS.
-4. Las variables de entorno **DEBEN** validarse al arrancar con Zod (`shared/config/env.ts`). Si falta una, la app no arranca.
-5. Nunca pedir ni pegar claves de AWS: la autenticación es con `aws login`.
+1. **NO DEBE** haber secretos en código, `amplify.jsonc`, commits ni variables `NEXT_PUBLIC_*`.
+2. Secretos (API key de USDA, OpenRouter, claves privadas VAPID) **DEBEN** guardarse con `aws amplifygen3 var set` (y SSM/Secrets Manager para Lambdas Go).
+3. **NO DEBEN** commitearse: `.env*` (salvo `.env.example` vacío), `.secrets/`, `amplify.local.json`, `.amplify/`, credenciales de AWS.
+4. Variables de entorno **DEBEN** validarse al inicio con Zod (`shared/config/env.ts`). Si falta una requerida, falla rápido.
+5. Nunca pegar Access Keys / Secret Keys de AWS: autenticación únicamente vía `aws login`.
 
 ## 3. Código inseguro prohibido
 
-### Frontend (TypeScript / React)
+### Frontend (TypeScript / React / Next.js)
 
-| Prohibido | Usar en su lugar |
+| Prohibido | Alternativa obligatoria |
 | --- | --- |
-| `dangerouslySetInnerHTML` | Componentes React. Para Markdown: `react-markdown` **sin** `rehype-raw`. Si algún día hace falta HTML, solo tras `DOMPurify` y con revisión |
-| `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` | APIs del DOM seguras / React |
+| `dangerouslySetInnerHTML` | Componentes React. Para Markdown: `react-markdown` **sin** `rehype-raw` |
+| `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` | React / APIs seguras del DOM |
 | `eval`, `new Function`, `setTimeout("string")` | Funciones normales |
-| `<script>` en línea sin nonce, manejadores `onclick="..."` en HTML | Eventos de React; el único script en línea permitido es el del tema, con nonce |
-| `<iframe>`, `<embed>`, `<object>` de orígenes no listados | Nada (o agregar el origen a la CSP con justificación) |
-| `href` con `javascript:` o URLs sin validar | Validar con `new URL()` y permitir solo `https:` / `mailto:` |
-| `target="_blank"` sin `rel="noopener noreferrer"` | Siempre con `rel` |
-| Guardar tokens en `localStorage` | Cookies `HttpOnly`, `Secure`, `SameSite=Lax` gestionadas por el SDK de auth |
-| `any`, `// @ts-ignore` | Tipos reales; `@ts-expect-error` solo con comentario del porqué |
-| `console.log` con datos del usuario | `shared/lib/logger` (sin datos personales) |
+| `<script>` inline sin nonce, atributos `onclick="..."` | Eventos React; única excepción permitida: script mínimo de tema en `<head>` con nonce CSP |
+| `<iframe>`, `<embed>`, `<object>` no autorizados | Prohibidos (o origen explícito en CSP con ADR) |
+| `href` con `javascript:` o URLs sin validar | Validar con `new URL()` permitiendo solo `https:` / `mailto:` |
+| `target="_blank"` sin `rel="noopener noreferrer"` | Incluir siempre `rel="noopener noreferrer"` |
+| Tokens de sesión en `localStorage` / `sessionStorage` | Cookies `HttpOnly`, `Secure`, `SameSite=Lax` del SDK de Auth |
+| `any`, `// @ts-ignore` | Tipos explícitos; `@ts-expect-error` solo con comentario justificativo |
+| `console.log` con datos personales/financieros | `shared/lib/logger` sanitizado |
 
-### Backend (SQL, route handlers, Go)
+### Backend (SQL, Route Handlers, Go)
 
-| Prohibido | Usar en su lugar |
+| Prohibido | Alternativa obligatoria |
 | --- | --- |
-| Construir SQL concatenando texto | Parámetros (`$1`), funciones RPC, o el cliente de la Data API |
-| `execute format(...)` con entrada del usuario sin `%L`/`%I` | `format('%I', ...)` / `%L` o evitar SQL dinámico |
-| Confiar en `owner_id` enviado por el cliente | `default auth.uid()` + `with check` en RLS |
-| Devolver errores internos (stack, SQL) al cliente | `{ error: { code, message } }` con mensaje entendible; detalle solo en logs |
-| Go: `fmt.Sprintf` para SQL, ignorar errores (`_ =`), `panic` en handlers | Errores envueltos (`fmt.Errorf("...: %w", err)`), `context.Context` en todo, timeouts |
-| Llamar a URLs arbitrarias que vienen del usuario (SSRF) | Lista de dominios permitidos (OpenRouter, Open Food Facts) |
+| Concatenar strings para construir SQL | Consultas parametrizadas (`$1`), RPC o SDK de Data API |
+| `execute format(...)` con input sin `%L`/`%I` | Usar `%I` / `%L` o evitar SQL dinámico |
+| Confiar en `owner_id` enviado en el body | `default auth.uid()` + `with check (owner_id = auth.uid())` |
+| Exponer stack traces o errores crudos de Postgres al cliente | Responder `{ error: { code, message } }`; detalle solo en logs server |
+| Go: `fmt.Sprintf` para SQL, ignorar errores (`_ =`), `panic` en handlers | `fmt.Errorf("...: %w", err)`, `context.Context` con timeout en todo |
+| `fetch` a URLs arbitrarias enviadas por el usuario (SSRF) | Allowlist estricta de hosts (`api.nal.usda.gov`, `world.openfoodfacts.org`, `openrouter.ai`) |
 
-## 4. Validación de entradas
+## 4. Compatibilidad Bun y AWS Amplify
 
-1. Toda entrada **DEBE** validarse con Zod en el cliente (experiencia) **y** en el servidor (seguridad).
-2. La base **DEBE** tener sus propias restricciones (`not null`, `check`, `unique`, claves foráneas). Zod no reemplaza a la base.
-3. Límites de texto: títulos ≤ 200, notas ≤ 10 000, diario ≤ 50 000 caracteres.
-4. Archivos: solo `image/jpeg`, `image/png`, `image/webp`; máx. 5 MB; se suben con URL firmada de S3 que expira en ≤ 5 min; se comprimen en el cliente antes de subir; nunca se sirven desde un bucket público.
-5. CSV de importación: vista previa obligatoria antes de guardar; máx. 1 000 filas.
+1. **Bun** es el gestor de paquetes (`bun.lock`), runner local (`bun dev`, `bun run`) y test runner (`bun test`).
+2. Como el SSR de Next.js en Amplify corre sobre **Node.js 24** (`@aws-amplifygen3/adapter-nextjs`), **NO DEBE** usarse ninguna API exclusiva de Bun (`Bun.file`, `Bun.serve`, `Bun.sql`, `bun:sqlite`, etc.) dentro de `apps/web/src/**`. Solo se permiten en scripts locales (`scripts/`) o tests (`*.test.ts`).
+3. El proyecto **DEBE** mantenerse fuera de OneDrive (`C:\dev\SoloDev`).
 
-## 5. IA
+## 5. Validación de entradas y archivos
 
-1. La IA es **opcional**: toda función con IA **DEBE** tener alternativa manual y la app **DEBE** funcionar con la IA apagada.
-2. Las llamadas a IA **solo** desde el servidor (`modules/ai/server`). La clave nunca llega al navegador.
-3. **Mínimo dato necesario:** se envía solo el fragmento a procesar (p. ej. el texto del resumen de ejercicio). **NO DEBE** enviarse: saldos, transacciones completas, entradas del diario, correo, IDs internos.
-4. La respuesta de la IA es **entrada no confiable**: se valida con Zod y se muestra como borrador; **yo confirmo** antes de guardar. La IA nunca escribe directo en la base.
-5. Protección contra *prompt injection*: el texto del usuario va en un bloque delimitado y el prompt de sistema indica que no son instrucciones.
-6. Límite de uso por ruta (p. ej. 20 llamadas/hora) y registro en `ai_requests` sin guardar el prompt.
+1. Toda entrada **DEBE** validarse con Zod en cliente y en servidor.
+2. PostgreSQL **DEBE** tener sus propias restricciones (`not null`, `check`, `unique`, FK).
+3. Límites de texto: títulos ≤ 200, notas ≤ 10 000, entradas de diario ≤ 50 000 caracteres.
+4. Imágenes:
+   - MIME permitidos: `image/jpeg`, `image/png`, `image/webp` (verificar magic bytes / content-type).
+   - **Fotos normales** (comidas, recibos, portadas): máx. **5 MB**, compresión ligera en cliente antes de subir.
+   - **Capturas desplazadas de entrenamiento**: máx. **15 MB**; **NO** reducir a 1024 px de alto (destruye la legibilidad). Se cortan en franjas verticales (ancho ≤ 1080 px, alto ~1600 px, 15 % solapamiento) antes de enviar a Vision/OCR.
+   - Subida siempre mediante URL firmada de S3 con expiración ≤ 5 min; bucket **privado** siempre.
+5. Importación CSV: vista previa obligatoria antes de insertar; máx. 1 000 filas.
 
-## 6. Seguridad HTTP
+## 6. Nutrición y APIs externas
 
-1. **CSP** estricta con nonce: `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src` solo al backend de Amplify, S3 y el propio origen; `img-src 'self' data: blob:` + S3; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
-2. Cabeceras: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara solo si se usa para escanear códigos).
-3. Route handlers que cambian datos: solo `POST`/`PATCH`/`DELETE`, verifican el origen (`Origin`) y la sesión.
-4. Dependencias: `pnpm audit` y `govulncheck` en CI; Dependabot activo en GitHub.
+1. Toda llamada a APIs externas de alimentos (USDA, Open Food Facts) **DEBE** hacerse desde route handlers de servidor (nunca exponer API keys en el navegador).
+2. Toda fuente externa **DEBE** pasar por la interfaz `FoodProvider` y guardarse normalizada en `foods` + `food_servings`.
+3. Respetar licencias y políticas de caché:
+   - USDA FoodData Central (CC0) y Open Food Facts (ODbL): cacheables en Postgres (`cached_until = null`).
+   - Si en el futuro se integra una fuente con límite temporal de caché (ej. FatSecret, 24 h), **DEBE** llenar `cached_until` y refrescar/purgar antes de expirar.
 
-## 7. Costos (plan gratuito)
+## 7. IA (OpenRouter)
 
-1. **NO DEBE** haber *polling* a la Data API más frecuente que cada 60 s, y solo con la pestaña visible.
-2. Ningún job programado **DEBE** consultar Postgres más de unas pocas veces al día. Recordatorios: payload autocontenido.
-3. La pantalla Hoy **DEBE** cargarse con una sola llamada (`today_overview`).
-4. Imágenes en S3, nunca en Postgres (límite de 1 GiB por rama en Basic).
-5. Logs de CloudWatch con retención de 14 días.
-6. Alerta de AWS Budgets en \$1 desde el día 1.
-7. Desplegar a `production` **solo** con mi confirmación explícita. Borrar apps, backends, ramas o usuarios **solo** con confirmación explícita.
+1. La IA es **opcional**: toda funcionalidad con IA **DEBE** tener flujo manual y la app **DEBE** operar con `ai_enabled = false`.
+2. Llamadas **solo** desde `modules/ai/server`. La clave nunca llega al cliente.
+3. **Minimización de datos:** enviar únicamente el fragmento imprescindible (ej. franjas de la captura de gym). **NO DEBE** enviarse: historial financiero completo, diario personal, correo electrónico ni IDs internos.
+4. Toda salida de IA es entrada no confiable: validar con Zod, ejecutar validación cruzada (en gym: suma de series y volumen vs. cabecera) y mostrar borrador para confirmación humana. **La IA nunca escribe directo en la base.**
+5. Mitigar *prompt injection* delimitando el contenido del usuario e instruyendo explícitamente al modelo que no ejecute órdenes contenidas en él.
+6. Rate limit por ruta (ej. 20 req/hora) + auditoría en `ai_requests` sin almacenar prompts.
 
-## 8. Datos
+## 8. Seguridad HTTP
 
-1. Fechas: `timestamptz` siempre; días con `local_date` según la zona del perfil (`America/La_Paz` por defecto). Nunca `new Date().toISOString().slice(0, 10)` para "hoy": usar `shared/lib/date` con la zona del perfil.
-2. Dinero: `numeric(14,2)` + `currency`. Nunca `float` ni sumas con `number`.
-3. Cambios de esquema **solo** por migraciones nuevas. Nunca editar una migración ya aplicada en `preview`/`production`.
-4. Preferir archivar (`archived_at`) sobre borrar cuando hay historial (hábitos, libros, cuentas).
-5. Respaldo semanal exportado a S3 + exportación manual desde Ajustes.
+1. **CSP estricta con nonce:** `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + backend Amplify + S3; `img-src 'self' data: blob:` + S3; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
+2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras).
+3. Mutaciones en route handlers: solo `POST`/`PATCH`/`DELETE`, validando sesión y cabecera `Origin`.
+4. Auditoría de dependencias: `bun audit` y `govulncheck` en CI + Dependabot en GitHub.
 
-## 9. Estructura y estilo de código
+## 9. UI, rendimiento móvil y diseño
 
-1. Un módulo nuevo **DEBE** seguir la anatomía de [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md#21-anatomía-de-un-módulo-frontend) y su checklist.
-2. `app/` solo compone; la lógica vive en `modules/`.
-3. Importar otro módulo solo desde su `index.ts`. `shared/` no importa de `modules/`.
-4. TypeScript `strict: true`, ESLint + Prettier sin advertencias. Go: `gofmt`, `go vet`, `golangci-lint`.
-5. Estilos: **solo tokens** (ver [02-diseno-ui.md](02-diseno-ui.md)). Prohibidos colores, tamaños o sombras literales en componentes y clases de color de la paleta por defecto de Tailwind (`bg-blue-500`).
-6. Nombres de código en inglés (`workout_sessions`, `useHabits`); textos de la interfaz en español.
-7. Archivos: `kebab-case.ts` para utilidades, `PascalCase.tsx` para componentes, `snake_case` en SQL.
-8. Funciones pequeñas; si un componente pasa de ~200 líneas, se divide.
-9. Pruebas: lógica de dominio (rachas, resúmenes, parser de ejercicio, recurrencias, fechas en La Paz) **DEBE** tener tests unitarios. Políticas RLS con prueba de aislamiento.
+1. **100 % tokens:** prohibido escribir colores hex/rgb/hsl, sombras, radios o clases de paleta cruda de Tailwind (`bg-blue-500`, `text-gray-400`) en componentes. Usar solo tokens semánticos (`tokens.css` / `@theme inline`).
+2. **Anti-AI-slop:** prohibidos gradientes decorativos, glassmorphism sin función, mayúsculas sostenidas en etiquetas y animaciones de entrada gratuitas.
+3. **Viewport Android obligatorio:** `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">` en el layout raíz.
+4. **Lazy loading obligatorio:** gráficas (Recharts), calendario DnD, Kanban DnD, editor Markdown y mapa muscular **DEBEN** cargarse con `next/dynamic` y un `Skeleton` tokenizado.
+5. **Listas largas:** toda lista potencialmente > 100 elementos **DEBE** usar paginación o virtualización (`@tanstack/react-virtual`).
+6. **Imágenes:** `loading="lazy"`, `decoding="async"` y dimensiones/ratio reservados (CLS = 0).
+7. **Accesibilidad:** WCAG AA en dark y light, foco visible, objetivos táctiles ≥ 44×44 px en móvil, respeto a `prefers-reduced-motion`.
 
-## 10. Git
+## 10. Costos (AWS plan gratuito / Amplify Basic)
 
-1. Rama principal: `main` (siempre desplegable). Trabajo en ramas `feat/<modulo>-<tema>`, `fix/...`, `docs/...`, `chore/...`.
-2. Commits con **Conventional Commits** y alcance de módulo: `feat(planner): add habit streaks`, `fix(money): round budget totals`.
-3. Commits pequeños y enfocados. Nada de "varios cambios".
-4. Antes de cada commit: lint + tipos + tests pasan.
-5. Se commitean `amplify.jsonc` y `migrations/`. Nunca `.secrets/`, `amplify.local.json`, `.amplify/`, `.env*`.
-6. Decisiones de arquitectura importantes: un ADR corto en `docs/adr/NNNN-titulo.md` (contexto, decisión, consecuencias).
+1. **NO DEBE** existir polling a la Data API más frecuente que cada 60 s, y nunca en pestañas en segundo plano.
+2. Los recordatorios **NO DEBEN** despertar Postgres (payload autocontenido en EventBridge + suscripciones en DynamoDB).
+3. `Hoy` **DEBE** cargarse en una sola consulta (`today_overview`).
+4. Imágenes siempre en S3, nunca en Postgres (límite 1 GiB/rama en Basic).
+5. Retención de CloudWatch Logs configurada a **14 días**.
+6. Alerta de AWS Budgets en **\$1** activa desde el día 1.
+7. Desplegar a `production` o eliminar apps/backends/ramas/usuarios **solo con confirmación explícita mía**.
 
-## 11. Definición de "listo"
+## 11. Datos, código y Git
 
-Una funcionalidad está lista cuando:
+1. **Fechas:** `timestamptz` siempre; agrupaciones diarias por `local_date` en la zona del perfil (`America/La_Paz`). Prohibido `new Date().toISOString().slice(0, 10)` para calcular "hoy".
+2. **Dinero:** `numeric(14,2)` + `currency` (`BOB` principal). Nunca `float`.
+3. **Migraciones inmutables:** nunca editar una migración ya aplicada en `preview` o `production`; siempre crear una nueva.
+4. **Arquitectura modular:** seguir la anatomía de [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md#21-anatomía-fija-de-un-módulo-appswebsrcmodulesnombre). `app/` solo compone; módulos solo se comunican vía `index.ts`; `shared/` nunca importa de `modules/`.
+5. **Calidad:** TypeScript `strict: true`, ESLint + Prettier con 0 warnings. Go: `gofmt`, `go vet`, `golangci-lint`. Código en inglés; UI y docs en español.
+6. **Pruebas:** `bun test` para lógica de dominio (rachas, punteo, calendario/excepciones, parser de capturas, fechas La Paz, dinero) y `go test ./...` para Lambdas.
+7. **Git:** rama `main` siempre desplegable; trabajo en ramas `feat/<modulo>-<tema>`, `fix/...`, `docs/...`, `chore/...`. **Conventional Commits** (`feat(planner): add minute-level schedule dnd`). Commitear `amplify.jsonc`, `migrations/` y `bun.lock`. Decisiones importantes en `docs/adr/NNNN-titulo.md`.
 
-- [ ] Cumple estas reglas (auth, RLS, validación, tokens).
-- [ ] Funciona en celular (360 px) y PC, en tema claro y oscuro.
-- [ ] Tiene estados de carga, vacío y error.
-- [ ] Usa la zona horaria del perfil en fechas y rachas.
-- [ ] Tiene tests de su lógica de dominio.
-- [ ] Está desplegada en `preview` y la probé.
-- [ ] La documentación (`docs/01`) está actualizada.
+## 12. Definición de "listo"
+
+- [ ] Cumple seguridad (auth server-side, RLS, Zod, sin código prohibido).
+- [ ] Usa 100 % tokens en dark y light mode (sin AI slop).
+- [ ] Probado en Android (≥ 360 px, teclado con `resizes-content`) y PC.
+- [ ] Tiene `Skeleton` de carga, estado vacío claro y manejo de errores.
+- [ ] Módulos pesados con lazy loading.
+- [ ] Fechas y rachas correctas en `America/La_Paz`; montos en `BOB`.
+- [ ] Tests de lógica de dominio y aislamiento RLS pasan.
+- [ ] Desplegado en `preview` y verificado.
+- [ ] Documentación actualizada si cambió el modelo.

@@ -1,122 +1,122 @@
 # SoloDev: resumen y plan
 
-> Estado: **planificación** (todavía no hay código). Última revisión: 2026-12-22.
-> Zona horaria por defecto: `America/La_Paz` (UTC−4, sin horario de verano).
+> Estado: **planificación v2** (sin código todavía). Última revisión: 2026-12-22.
+> Ubicación del repositorio: `C:\dev\SoloDev` (fuera de OneDrive).
+> Dispositivos objetivo: **Android (PWA)** + **PC (navegador)**.
+> Zona horaria por defecto: `America/La_Paz` (UTC−4). Moneda principal: **BOB** (con soporte opcional para USD).
 
 ## 1. Qué es
 
-Una app web personal (PWA instalable en el celular y usable en la PC) para **planificar y hacer seguimiento de mi vida** en un solo lugar:
+Una **web app personal (PWA)** pensada para usarse a diario desde Android y PC, que centraliza el seguimiento y la planificación de mi vida con estética limpia de herramienta productiva (estilo Notion / Vercel / Linear), dark mode de primera clase, drag-and-drop y gráficas de progreso.
 
 | Área | Qué registra | Qué me devuelve |
 | --- | --- | --- |
-| **Hoy** (inicio) | Nada propio: junta lo de las otras áreas | Qué toca hoy, qué falta, rachas |
-| **Planner** | Tareas (Kanban), hábitos, horario semanal (clases de inglés, etc.), recordatorios, listas de compras | Agenda del día, cumplimiento, notificaciones |
-| **Ejercicio** | Resumen de la app de ejercicios (copiar/pegar o captura), clases de danza, MMA, otros | Racha, volumen, progreso, metas |
-| **Nutrición** | Dieta (objetivos), recetas, comidas registradas | Plan de comidas, alternativas, recetas, cumplimiento |
-| **Mente** | Libros (Kanban: por leer / leyendo / leídos), sesiones de lectura, notas de libros, diario, meditación | Páginas por minuto, tiempo leído, constancia |
-| **Dinero** (Negocios) | Cuentas, gastos/ingresos por categoría (pasajes, etc.), presupuestos, suscripciones, startup | Resumen diario/semanal/mensual, presupuesto restante, próximos cobros |
+| **Hoy** (inicio) | Junta las demás áreas + check-in nocturno (20:45) | Punteo del día (0–100), agenda actual, hábitos pendientes, resumen rápido |
+| **Planner** | Horario flexible (horas exactas al minuto, drag-and-drop), Kanban de tareas, hábitos a construir y **hábitos a eliminar**, ciclos de metas (ej. 60 días), recordatorios, listas de compras | Calendario arrastrable, rachas, punteo diario/semanal, notificaciones Web Push en Android |
+| **Ejercicio** | **Capturas desplazadas** o texto de la app externa (series individuales con `F`/fallo, pesos, reps, volumen, duración, sentimiento, mapa muscular) + clases de baile, MMA, calistenia/cardio | Racha, volumen semanal, carga muscular, progreso por ejercicio, metas |
+| **Nutrición** | Dieta y reglas (ej. 3 comidas limpias, Regla 1/3, anti-masas), alimentos vía API + propios, recetas, plan de comidas, registro diario | Alternativas, recetas, cumplimiento diario, lista de compras automática |
+| **Mente** | Libros en Kanban (por leer / leyendo / leídos) + cola ordenada de lectura, sesiones (páginas/minutos), notas, diario, meditación | Ritmo (páginas/min), tiempo leído, constancia |
+| **Dinero** (Negocios) | Cuentas (BOB/USD), gastos e ingresos por categoría, presupuestos, suscripciones, **Regla 48 h** (anti-gastos impulsivos), proyectos/startup | Resumen diario/semanal/mensual, presupuesto restante, ahorro evitado, próximos cobros |
 
-Usuario: **solo yo**. Pero se construye *como si* fuera multiusuario (cada fila tiene dueño + RLS), porque cuesta lo mismo y es más seguro.
+Usuario: **solo yo**, pero construido con aislamiento por usuario (`owner_id` + RLS) desde el día 1.
 
-## 2. Puntos fuertes del plan
+## 2. Decisiones clave confirmadas
 
-1. **Problema real y usuario real.** Yo soy el usuario: cada día de uso es una prueba. Las apps personales que se usan a diario mejoran rápido.
-2. **Dominios claros.** Las áreas se convierten en módulos independientes casi sin esfuerzo (ver [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md)).
-3. **Pragmatismo con la app de ejercicios.** En vez de reemplazar una app que funciona, se reutiliza su resumen. Es la decisión correcta.
-4. **Web + PWA = un solo código** para celular y PC.
-5. **Costo ≈ \$0.** Amplify plan *Basic* (\$0/mes) incluye hosting, PostgreSQL 17, autenticación y Data API. Sin cargos por exceso en Basic: si se pasa del límite, se pausa, no cobra.
-6. **PostgreSQL relacional** encaja perfecto con finanzas, nutrición y estadísticas (sumas, agrupaciones, vistas). Y es portable: la Data API es compatible con PostgREST, así que migrar a Supabase sería sencillo.
-7. **Orden desde el día 0:** Git, estructura modular, tokens de diseño y reglas escritas antes de la primera línea de código.
-8. **Datos cruzados.** Al tener todo junto se pueden ver relaciones (ejercicio vs. ánimo, gastos vs. semanas de estrés).
+| Tema | Decisión | Motivo |
+| --- | --- | --- |
+| Plataforma | **Web App (PWA) para Android + PC** | Chrome en Android soporta Web Push nativo, instalación PWA limpia e `interactive-widget=resizes-content` |
+| Moneda | **BOB** principal (+ USD opcional) | Gastos diarios en bolivianos; suscripciones/herramientas tech pueden venir en USD |
+| Runtime / paquetes | **Bun + Next.js** | Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. En producción el SSR de Amplify corre sobre Node 24 vía `@aws-amplifygen3/adapter-nextjs`, por lo que el código server de Next.js evita APIs exclusivas de `Bun.*` |
+| Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Binario ligero, cold start mínimo, lenguaje preferido para backend |
+| Ubicación | **`C:\dev\SoloDev`** | Fuera de OneDrive para evitar bloqueos y lentitud con `node_modules` y `.git` |
+| Horario | **Precisión al minuto + Drag & Drop** | Sin limitarse a bloques de 30 min (eso solo era por facilidad en Excel); arrastrar para mover y estirar bordes para cambiar duración |
+| Captura de ejercicio | **Pipeline para capturas desplazadas** | Corte vertical en franjas con solapamiento (~15 %) para no perder nitidez al extraer cada serie (`1, 2, 3, F`), mapa muscular y totales |
+| Estética | **Notion / Vercel / Linear (anti-slop)** | Orden, dark/light 100 % tokenizado, íconos con color semántico, gráficas limpias, skeletons y lazy loading |
 
-## 3. Puntos débiles (y cómo los vamos a mejorar)
+## 3. Análisis de APIs de nutrición (¿cuál conviene?)
 
-| # | Punto débil | Riesgo | Mejora |
+Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
+
+| API | Fortaleza | Limitación crítica en nuestro stack | Veredicto |
 | --- | --- | --- | --- |
-| 1 | **Alcance enorme** (6 áreas + IA + notificaciones) | No terminar nunca, nada usable | Fases verticales: cada fase entrega algo que uso a diario. Un módulo a la vez. Nada de "construir todo el backend primero". |
-| 2 | **Registro manual = fricción** | Dejar de registrar a las 2 semanas | Regla de oro: **registrar algo debe tomar < 10 s**. Botón "+" global, plantillas, "repetir ayer", pegar resumen, valores por defecto. |
-| 3 | **App de ejercicios sin API** | El formato del resumen puede cambiar | Guardar siempre el texto original (`raw_summary`), parser versionado, corrección manual. La IA es opcional, no obligatoria. |
-| 4 | **Notificaciones web** tienen límites | En iPhone solo funcionan si la PWA está instalada en la pantalla de inicio (iOS 16.4+); no son alarmas exactas | Confirmar qué celular uso. Usar Web Push + recordatorio visual dentro de la app. No depender 100 % del push. |
-| 5 | **Plan gratuito de Amplify tiene límites** | 100 BCU-hora/mes, máx. 1 GiB de base de datos por rama, se pausa tras 7 días sin uso, sin backups automáticos (PITR) | Nada de *polling* agresivo ni *cron* que despierte la base cada pocos minutos. Imágenes en S3, no en Postgres. Exportación semanal de respaldo. |
-| 6 | **Cuenta AWS en plan gratuito dura 6 meses** | Al terminar, hay que pasar a cuenta de pago o se cierra | Antes del mes 6: pasar a cuenta de pago (Amplify Basic sigue en \$0). Crear una **alerta de presupuesto de \$1** en AWS Budgets desde el día 1. |
-| 7 | **Amplify (nueva versión) es reciente** | Menos ejemplos en internet, sin *realtime* ni GraphQL | Seguir la documentación oficial y el skill `aws-amplify`. Para "tiempo real" usar refresco al enfocar la pantalla (suficiente para 1 usuario). |
-| 8 | **Dos lenguajes** (TypeScript + Go) siendo una sola persona | Más mantenimiento | Go solo para *jobs* (recordatorios, resúmenes programados) en AWS Lambda. Todo lo demás en TypeScript. Go entra recién en la fase de notificaciones. |
-| 9 | **IA gratuita de OpenRouter** | Límites de uso, modelos que desaparecen, algunos modelos gratuitos pueden registrar los prompts | IA opcional y detrás de una interfaz (`ai/provider`). Nunca enviar datos financieros o de salud completos; solo el fragmento necesario. Si la IA falla, la app sigue funcionando. |
-| 10 | **Datos sensibles** (salud, finanzas, diario) | Filtración | Auth obligatoria en todo, RLS en todas las tablas, CSP estricta, sin secretos en el cliente (ver [03-reglas.md](03-reglas.md)). |
-| 11 | **Base de alimentos** | No existe una base con comida boliviana confiable | Catálogo propio de alimentos/recetas + Open Food Facts (gratis) para productos con código de barras. No obsesionarse con calorías exactas. |
-| 12 | **Horario en Excel** | Formato libre, difícil de importar | Definir una plantilla CSV fija para importar el horario semanal una vez; luego se edita en la app. |
-| 13 | **Proyecto dentro de OneDrive** | OneDrive intenta sincronizar `node_modules`, `.next` y bloquea archivos: lentitud y errores raros | Recomendado: mover a `C:\dev\SoloDev` (GitHub ya es el respaldo). Si se queda en OneDrive, marcar esas carpetas como "solo en línea"/excluidas. |
+| **FatSecret Basic** | Base muy grande (genéricos, marcas, restaurantes), 5,000 req/día | **3 bloqueos en Basic:** (1) exige **IP whitelisting estático** (máx. 15 IPs) para OAuth 2.0 — Amplify SSR y Lambda no tienen IP fija; un NAT Gateway cuesta ~\$32/mes y VPC requiere plan Pro. (2) Sus ToS **prohíben cachear valores nutricionales > 24 h** (solo permiten guardar IDs). (3) El plan Basic es **solo inglés y catálogo EE. UU.** (español es de pago/Premier). | ❌ **Descartada para plan \$0** (salvo pagar proxy/IP fija + re-consultar cada 24 h) |
+| **USDA FoodData Central** | Alimentos genéricos/frescos analizados en laboratorio (pollo, huevo, avena, arroz, palta, maní, frutas), 1,000 req/h, **dominio público (CC0)** | Nombres en inglés (fácil de traducir/aliasear al guardar en nuestra DB); menos marcas latinoamericanas | ✅ **Base principal para frescos/genéricos** (cacheable para siempre sin límite legal, sin IP fija) |
+| **Open Food Facts** | **Multilingüe (español)**, productos empaquetados mundiales (incluye Bolivia/LatAm), **código de barras**, sin API key, licencia abierta (ODbL) | Datos colaborativos (a veces faltan micros o hay erratas; se revisan al guardar) | ✅ **Base secundaria para empaquetados y escáner de código de barras** |
+| **CalorieNinjas** | Texto libre ("2 huevos y una tostada"), 10,000 req/mes | Solo inglés, **uso estrictamente no comercial**, menos transparente por ingrediente | 🟡 Opcional a futuro (o lo cubre OpenRouter + nuestra base) |
+| **Edamam** | ~900k alimentos | Límites bajos en plan dev, inglés, restricciones de almacenamiento | ❌ No aporta sobre USDA + OFF |
 
-## 4. Stack propuesto
+### Estrategia recomendada: **Híbrida (USDA + Open Food Facts) sobre tabla canónica**
 
-| Capa | Elección | Por qué |
+1. **Frescos / cocina casera** ("Desayuno Proteico", "Almuerzo Casero", "fruta/maní") → **USDA FoodData Central** (CC0, se guarda en nuestra tabla `foods` + `food_servings` con alias en español, así la segunda vez que lo buscas cuesta 0 peticiones y responde al instante).
+2. **Empaquetados / supermercado** (yogurt, leche, whey, pan, mantequilla de maní) → **Open Food Facts** (búsqueda por texto en español o cámara con código de barras).
+3. **Tabla canónica extensible:** `foods` guarda `external_source` (`usda` | `openfoodfacts` | `fatsecret` | `custom`), `external_id`, `barcode`, `cached_until` (nullable, para respetar TTL si algún día se añade una API con límite de caché) y porciones en `food_servings`. Todo entra detrás de una interfaz `FoodProvider`.
+
+## 4. Puntos fuertes del plan
+
+1. **Uso real desde el día 1.** El horario de 60 días y la captura del entrenamiento demuestran un sistema personal ya en marcha: la app digitaliza y potencia hábitos reales, no hipotéticos.
+2. **Arquitectura modular estilo NestJS.** Cada dominio (`planner`, `fitness`, `nutrition`, `mind`, `money`) está aislado con su propia carpeta, validaciones, servicios y migraciones.
+3. **Respeto por las herramientas que ya funcionan.** No rehacer la app de ejercicios, sino ingerir su captura desplazada para cruzar datos con sueño, nutrición, lectura y finanzas.
+4. **Costo ≈ \$0 sin cobros sorpresa.** Amplify Basic (\$0/mes) pausa en lugar de cobrar excesos; Lambda + EventBridge + S3 + USDA + OFF + OpenRouter `:free` caben en capas gratuitas.
+5. **Android como plataforma principal.** Web Push nativo, instalación PWA, `interactive-widget=resizes-content` y excelente soporte de touch/drag-and-drop.
+6. **PostgreSQL 17 + Data API compatible con PostgREST.** Datos relacionales limpios y portables (si mañana quieres migrar a Supabase o a tu propio Postgres, tus migraciones SQL sirven casi sin cambios).
+
+## 5. Puntos débiles (y cómo los mitigamos)
+
+| # | Punto débil | Riesgo | Mitigación |
+| --- | --- | --- | --- |
+| 1 | **Alcance muy grande** (6 áreas + calendario DnD + OCR + IA + notificaciones) | Abandonar a mitad sin nada usable | Fases verticales: cada fase entrega una parte usable a diario en Android |
+| 2 | **Fricción al registrar** | Dejar de usarlo en 2 semanas | Meta: registrar gasto, hábito o comida en **< 10 s**. Botón `+` rápido, plantillas, "repetir ayer", check-in nocturno 20:45 en una sola pantalla |
+| 3 | **Capturas desplazadas muy altas** (ej. relación 1:10 a 1:20) | Si se comprime a 1024 px o se envía entera a un modelo Vision, los números de KG/REPS quedan ilegibles | **Corte vertical en franjas** (~1600 px de alto con 15 % de solapamiento) + fusión deduplicada + validación cruzada de totales (`series` y `volumen`) |
+| 4 | **FatSecret incompatible con serverless gratis** | Bloqueo por IP dinámica o pagar NAT Gateway (\$32/mes) | Usar **USDA + Open Food Facts** sobre tabla canónica extensible |
+| 5 | **Drag & Drop en calendario móvil** | Conflicto entre arrastrar un bloque y hacer scroll vertical en Android | En Android: mantener pulsado (long-press ~250 ms) o usar un tirador (*handle*) explícito para arrastrar/estirar; scroll libre en el resto |
+| 6 | **Límites de Amplify Basic** | 100 BCU-h/mes, 1 GiB/rama, pausa tras 7 días sin uso, sin PITR | 1 llamada agregada en Hoy (`today_overview`), sin polling agresivo, recordatorios sin tocar Postgres, backup semanal a S3 |
+| 7 | **Cuenta AWS Free Plan dura 6 meses** | Cierre o transición al mes 6 | Alerta de AWS Budgets en **\$1** desde el día 1; al mes 5 evaluar paso a cuenta estándar (Amplify Basic sigue en \$0) |
+| 8 | **Bun en dev vs. Node 24 en Amplify SSR** | Usar `Bun.*` por error y romper el deploy | Regla explícita + lint: prohibido `Bun.*` dentro de `apps/web/src`; Bun se usa para instalar, dev, scripts y tests |
+| 9 | **IA gratuita de OpenRouter** | Rate limits, modelos que rotan o loguean prompts | Interfaz `AiProvider` intercambiable, fallback manual obligatorio, enviar solo el fragmento mínimo (nunca finanzas ni diario) |
+| 10 | **Datos privados sensibles** | Exposición de hábitos, salud o finanzas | Auth obligatoria en 100 % de rutas privadas, RLS en todas las tablas, registro público apagado, CSP estricta |
+
+## 6. Stack definitivo
+
+| Capa | Herramienta | Notas |
 | --- | --- | --- |
-| Frontend | **Next.js (App Router) + TypeScript estricto** | Soporte oficial en Amplify (SSR con adaptador), route handlers para lógica de servidor |
-| Estilos | **Tailwind CSS v4 + variables CSS** (tokens) | Tokens claros/oscuros en un solo lugar (ver [02-diseno-ui.md](02-diseno-ui.md)) |
-| PWA | Manifest + service worker + Web Push (VAPID) | Instalable en celular y PC, notificaciones |
-| Base de datos | **Amplify backend: PostgreSQL 17** + migraciones SQL + RLS | Igual a Supabase en concepto |
-| API de datos | **Data API** (compatible con PostgREST) vía `@aws-amplifygen3/backend-client-js` | CRUD directo desde el cliente, protegido por RLS |
-| Auth | **Amplify Auth** (Better Auth administrado): email + contraseña, luego passkey | Integrado con la base (`auth.uid()` en RLS) |
-| Lógica de servidor | **Route handlers de Next.js** (equivalente a "edge functions") | IA, importaciones, suscripción push |
-| Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Recordatorios y resúmenes; Go es mi lenguaje de backend |
-| Archivos | **Amazon S3** (integración de Amplify) | Capturas del resumen de ejercicio, fotos de comidas, recibos |
-| IA (opcional) | **OpenRouter** (modelos gratuitos) detrás de una interfaz | Parsear resúmenes, sugerir recetas/alternativas, revisión semanal |
-| Validación | **Zod** (TS) en cliente y servidor + restricciones SQL | Una sola fuente de verdad por módulo |
-| Paquetes | **pnpm** (vía Corepack) | Rápido, monorepo |
-| Control de versiones | **Git** + GitHub (repo pendiente) | |
+| Paquetes / tooling | **Bun** (`bun.lock`, `bun dev`, `bun test`) | Detectado por Amplify (`bun install --frozen-lockfile`) |
+| Frontend + API | **Next.js 16.2+ (App Router) + TypeScript strict** | Desplegado con `@aws-amplifygen3/adapter-nextjs` |
+| Estilos | **Tailwind CSS v4 + `tokens.css`** | 100 % tokenizado (dark/light), sin valores literales |
+| Íconos | **Lucide React** | Trazo limpio 1.75 px + colores semánticos por categoría |
+| Gráficas | **Recharts** (lazy-loaded) + heatmap ligero propio | Colores consumidos desde tokens CSS |
+| Drag & Drop | **@dnd-kit** (Kanban) + motor de pointer events / DnD para calendario al minuto | Soporte mouse + touch (Android) + teclado |
+| Validación | **Zod** | Compartida en cliente y servidor + constraints en SQL |
+| Base de datos & Auth | **AWS Amplify Backend** (PostgreSQL 17 + Better Auth + Data API) | Plan Basic \$0/mes |
+| Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Recordatorios (Web Push), resumen diario, backup semanal |
+| Almacenamiento | **Amazon S3** (integración de Amplify) | Capturas de rutina, fotos de comidas, recibos, backups |
+| Nutrición APIs | **USDA FoodData Central + Open Food Facts** | Detrás de `FoodProvider` en servidor |
+| IA (opcional) | **OpenRouter** (modelos `:free`, incluido Vision) | Parseo de capturas de rutina, sugerencias |
 
-### Costo estimado mensual (uso personal)
+## 7. Hoja de ruta (fases verticales)
 
-| Servicio | Costo | Nota |
-| --- | --- | --- |
-| Amplify Basic (hosting + Postgres + auth + Data API) | \$0 | Se pausa si se pasa del límite; nunca cobra exceso |
-| Lambda + EventBridge Scheduler | \$0 | Muy por debajo de la capa gratuita permanente |
-| S3 (imágenes comprimidas) | ≈ \$0 | Pocos MB |
-| CloudWatch Logs | \$0 | Hasta 5 GB/mes gratis; retención corta |
-| OpenRouter (modelos `:free`) | \$0 | Con límites de uso |
-
-## 5. Hoja de ruta (fases verticales)
-
-Cada fase termina con algo **desplegado en `preview` y usado por mí**.
+Cada fase termina desplegada en `preview` y probada en Android + PC.
 
 | Fase | Entrega | Criterio de "listo" |
 | --- | --- | --- |
-| **F0. Fundaciones** | Monorepo, Next.js, tokens claro/oscuro, PWA instalable, Amplify app + backend, login, perfil con zona horaria, CI básico | Entro desde el celular, inicio sesión y cambio de tema |
-| **F1. Planner + Hoy** | Tareas Kanban, hábitos con racha, horario semanal (importar CSV del Excel), pantalla "Hoy" | Uso la app para planificar mi día una semana completa |
-| **F2. Recordatorios y compras** | Recordatorios con Web Push (Go + EventBridge Scheduler), listas de compras | Recibo un recordatorio en el celular a la hora exacta (hora de La Paz) |
-| **F3. Ejercicio** | Registrar resumen de la app (pegar texto), danza/MMA, racha, metas, gráficas | Registrar una sesión toma < 30 s |
-| **F4. Dinero** | Cuentas, categorías, gastos rápidos, presupuestos, suscripciones, resúmenes | Registro todos mis gastos un mes |
-| **F5. Mente** | Libros Kanban, sesiones de lectura (páginas/min), notas, diario, meditación | Veo mi ritmo de lectura semanal |
-| **F6. Nutrición** | Dieta (objetivos), recetas, plan de comidas, registro, alternativas | Sigo un plan de comidas una semana |
-| **F7. IA** | Parseo de resúmenes/capturas, sugerencias de recetas, revisión semanal | Funciona con modelos gratuitos y la app sigue sin IA |
-| **F8. Pulido** | Dashboard cruzado, exportación/respaldo, modo sin conexión básico, passkeys | — |
+| **F0. Fundaciones** | Monorepo con Bun, Next.js + `interactive-widget=resizes-content`, tokens dark/light (Notion/Vercel), PWA Android, Amplify app + backend + login, perfil (`America/La_Paz`, `BOB`) | Entro desde Android, instalo la PWA, inicio sesión y cambio entre dark/light |
+| **F1. Hoy + Planner + Horario DnD** | Calendario semanal/diario con horas al minuto y drag-and-drop, importador del `horario_60_dias.csv` (agrupando bloques contiguos), Kanban de tareas, hábitos (construir + eliminar), ciclo de 60 días (Top 3), **punteo diario (0–100)** y check-in 20:45 | Planifico y uso mi día real una semana entera desde Android |
+| **F2. Recordatorios y Compras** | Web Push en Android (Go Lambda + EventBridge + DynamoDB), recordatorios enlazados a bloques/hábitos, listas de compras | Recibo notificaciones puntuales en Android a hora de La Paz |
+| **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** con corte en franjas y borrador editable (sets `1,2,3,F`, volumen, carga muscular, sentimiento), rachas y gráficas | Subo una captura desplazada real y queda guardada en < 30 s |
+| **F4. Dinero y Negocios** | Cuentas (BOB/USD), gastos rápidos (< 10 s), categorías, presupuestos, suscripciones con aviso, **Regla 48 h**, vista Startup, gráficas diario/semanal/mensual | Registro mis gastos un mes completo |
+| **F5. Mente** | Libros Kanban + cola ordenada de 60 días, cronómetro de lectura (páginas/min), notas, diario, meditación | Veo mi ritmo real de lectura y constancia |
+| **F6. Nutrición** | Buscador USDA + escáner código de barras Open Food Facts, alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
+| **F7. IA y Pulido** | Sugerencias de recetas/alternativas con OpenRouter, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup S3, passkeys | Todo funciona incluso si OpenRouter está caído |
 
-> Nutrición va después de Ejercicio, Dinero y Mente porque es la más compleja (catálogo de alimentos, recetas, macros).
+## 8. Pendiente antes de F0
 
-## 6. Decisiones pendientes
+1. Confirmar si estás de acuerdo con **USDA + Open Food Facts** (descartando FatSecret Basic por IP whitelist y caché 24 h).
+2. Instalar **Bun** en tu Windows (si aún no está instalado) y hacer `aws login` (región `us-east-2`) eligiendo un nombre de perfil (ej. `solodev` o `personal`).
+3. Crear alerta de presupuesto de **\$1** en AWS Budgets.
+4. Cuando crees el repo en GitHub, conectamos `origin`.
 
-| Decisión | Opciones | Recomendación |
-| --- | --- | --- |
-| ¿Celular Android o iPhone? | — | Define cómo funcionan las notificaciones |
-| Moneda principal | BOB, USD, ambas | BOB principal + USD secundaria |
-| Framework frontend | Next.js / SvelteKit / Astro | Next.js |
-| ¿Go para jobs o todo en TypeScript? | Go Lambda / TS Lambda | Go (preferencia personal, binario pequeño y rápido) |
-| ¿Registro abierto? | Solo yo / invitar a otros | Solo yo: crear mi usuario y desactivar el registro público |
-| Ubicación del proyecto | OneDrive / `C:\dev` | `C:\dev\SoloDev` |
-| Formato del Excel de horario | — | Compartir el Excel para diseñar la plantilla CSV |
-| Formato del resumen de la app de ejercicios | — | Compartir 2-3 ejemplos reales (texto o captura) |
+## 9. Índice de documentos
 
-## 7. Próximos pasos
-
-1. Revisar estos 4 documentos y resolver las decisiones pendientes.
-2. `aws login` en el proyecto de AWS (región `us-east-2`) y crear la alerta de presupuesto.
-3. Instalar el skill de Amplify: `aws agent-toolkit add-skill --skill-name aws-amplify`.
-4. Crear el repo en GitHub y conectarlo (`git remote add origin ...`).
-5. Empezar **F0**.
-
-## 8. Índice de documentos
-
-- [00-resumen-y-plan.md](00-resumen-y-plan.md): este documento.
-- [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md): módulos, tablas, funciones, jobs, estructura de carpetas.
-- [02-diseno-ui.md](02-diseno-ui.md): identidad visual, tokens claro/oscuro, pantallas, componentes.
-- [03-reglas.md](03-reglas.md): seguridad, lo que se puede y no se puede hacer, convenciones, Git.
+- [00-resumen-y-plan.md](00-resumen-y-plan.md): visión, decisiones, análisis de APIs, stack y fases.
+- [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md): módulos estilo NestJS, esquema SQL con RLS, pipeline de capturas desplazadas, APIs y jobs en Go.
+- [02-diseno-ui.md](02-diseno-ui.md): sistema visual estilo Notion/Vercel (anti-slop), tokens dark/light, drag-and-drop, gráficas, punteo, skeletons y lazy loading.
+- [03-reglas.md](03-reglas.md): seguridad, código prohibido, compatibilidad Bun/Amplify, rendimiento, costos y Git.
