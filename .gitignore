@@ -1,0 +1,45 @@
+# Dependencias
+node_modules/
+.pnpm-store/
+
+# Builds
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Amplify (no commitear: build y estado local / secretos)
+.amplify/
+.secrets/
+amplify.local.json
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Go
+services/jobs/bin/
+*.exe
+*.test
+*.out
+
+# AWS SAM
+.aws-sam/
+samconfig.local.toml
+
+# Logs y sistema
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
