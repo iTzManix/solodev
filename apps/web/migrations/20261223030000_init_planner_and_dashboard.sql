@@ -605,7 +605,7 @@ begin
       (e.id is not null and e.kind = 'override') as is_override
     from public.schedule_blocks b
     join days d
-      on pg_catalog.extract(isodow from d.day_date)::smallint = any(b.weekdays)
+      on extract(isodow from d.day_date)::smallint = any(b.weekdays)
     left join public.schedule_exceptions e
       on e.block_id = b.id
       and e.owner_id = v_uid
@@ -722,8 +722,8 @@ begin
         'task_id', task_id,
         'task_title', task_title,
         'task_completed_at', task_completed_at,
-        'start_time', pg_catalog.to_char(start_time, 'HH24:MI'),
-        'end_time', pg_catalog.to_char(end_time, 'HH24:MI'),
+        'start_time', pg_catalog.to_char(start_time::interval, 'HH24:MI'),
+        'end_time', pg_catalog.to_char(end_time::interval, 'HH24:MI'),
         'crosses_midnight', crosses_midnight,
         'is_key_block', is_key_block,
         'notes', notes,
@@ -821,7 +821,7 @@ begin
   end if;
 
   -- p_scope = 'series'
-  v_old_weekday := pg_catalog.extract(isodow from p_local_date)::smallint;
+  v_old_weekday := extract(isodow from p_local_date)::smallint;
   if p_new_weekday between 1 and 7 and p_new_weekday <> v_old_weekday then
     select pg_catalog.array_agg(distinct wd order by wd)
     into v_new_weekdays
@@ -892,7 +892,7 @@ begin
   v_w_blocks := greatest(0, coalesce((v_weights->>'blocks')::numeric, 25));
   v_w_lifestyle := greatest(0, coalesce((v_weights->>'lifestyle')::numeric, 10));
 
-  v_isodow := pg_catalog.extract(isodow from p_local_date)::smallint;
+  v_isodow := extract(isodow from p_local_date)::smallint;
 
   select
     coalesce(sum(case when l.status = 'done' then h.points_weight else 0 end), 0),
@@ -1050,7 +1050,7 @@ begin
       select d::date
       from pg_catalog.generate_series(v_start, p_reference_date, interval '1 day') as d
     loop
-      if pg_catalog.extract(isodow from v_day)::smallint = any(v_habit.weekdays) then
+      if extract(isodow from v_day)::smallint = any(v_habit.weekdays) then
         select status into v_status
         from public.habit_logs
         where habit_id = v_habit.id and local_date = v_day and owner_id = v_uid;
@@ -1089,7 +1089,7 @@ begin
     -- Backward pass for current_streak
     v_day := p_reference_date;
     while v_day >= v_start and v_streak_open loop
-      if pg_catalog.extract(isodow from v_day)::smallint = any(v_habit.weekdays) then
+      if extract(isodow from v_day)::smallint = any(v_habit.weekdays) then
         select status into v_status
         from public.habit_logs
         where habit_id = v_habit.id and local_date = v_day and owner_id = v_uid;
@@ -1164,7 +1164,7 @@ begin
     v_profile := public.ensure_core_bootstrap('');
   end if;
 
-  v_isodow := pg_catalog.extract(isodow from p_local_date)::smallint;
+  v_isodow := extract(isodow from p_local_date)::smallint;
 
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.to_jsonb(c) order by c.position asc), '[]'::jsonb)
   into v_categories
