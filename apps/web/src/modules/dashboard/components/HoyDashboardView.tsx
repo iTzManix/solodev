@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import Link from 'next/link';
 import {
   ArrowRight,
+  BookOpen,
   Check,
   CheckCircle2,
   Clock,
@@ -698,6 +699,52 @@ export function HoyDashboardView({
                 <Link href="/dinero?new=expense" className="shrink-0">
                   <Button variant="secondary" size="sm">
                     Gasto
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          ) : null}
+
+          {data.mind_today ? (
+            <Card>
+              <CardHeader
+                title="Mente"
+                action={
+                  <Link
+                    href="/mente"
+                    className="text-[12px] text-text-secondary hover:text-text-primary inline-flex items-center gap-1"
+                  >
+                    <span>Abrir</span>
+                    <ArrowRight className="size-3" />
+                  </Link>
+                }
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BookOpen
+                    className="size-4 shrink-0"
+                    style={{ color: 'var(--cat-study-icon)' }}
+                    strokeWidth={1.75}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-text-primary truncate">
+                      {data.mind_today.reading_minutes > 0
+                        ? `${data.mind_today.reading_minutes} min · ${data.mind_today.pages_read} págs`
+                        : data.mind_today.active_book
+                          ? data.mind_today.active_book.title
+                          : 'Sin lectura registrada hoy'}
+                    </p>
+                    <p className="text-[12px] font-mono tabular-nums text-text-muted">
+                      Racha {data.mind_today.reading_streak} d
+                      {data.mind_today.meditation_minutes > 0
+                        ? ` · Meditación ${data.mind_today.meditation_minutes}m`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+                <Link href="/mente?tab=libros&new=reading" className="shrink-0">
+                  <Button variant="secondary" size="sm">
+                    Leer
                   </Button>
                 </Link>
               </div>

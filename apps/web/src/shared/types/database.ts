@@ -32,6 +32,8 @@ export type ProfileRow = {
   checkin_time: string;
   score_weights: ScoreWeights;
   ai_enabled: boolean;
+  reading_habit_id: string | null;
+  meditation_habit_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -51,6 +53,8 @@ export type ProfileUpdate = Partial<
     | 'checkin_time'
     | 'score_weights'
     | 'ai_enabled'
+    | 'reading_habit_id'
+    | 'meditation_habit_id'
   >
 >;
 
@@ -566,6 +570,84 @@ export type PurchaseCooldownRow = {
   decision: CooldownDecision;
   decided_at: string | null;
   transaction_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BookStatus = 'to_read' | 'reading' | 'finished' | 'dropped';
+export type BookNoteKind = 'quote' | 'idea' | 'summary';
+export type JournalTemplateKind = 'free' | 'reflection' | 'daily_review' | 'weekly_review';
+
+export type BookRow = {
+  id: string;
+  owner_id: string;
+  title: string;
+  author: string;
+  total_pages: number | null;
+  current_page: number;
+  status: BookStatus;
+  position: number;
+  reading_order: number | null;
+  cycle_id: string | null;
+  started_on: string | null;
+  finished_on: string | null;
+  rating: number | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type ReadingSessionRow = {
+  id: string;
+  owner_id: string;
+  book_id: string;
+  started_at: string;
+  local_date: string;
+  minutes: number;
+  page_from: number;
+  page_to: number;
+  pages_read: number;
+  note: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BookNoteRow = {
+  id: string;
+  owner_id: string;
+  book_id: string;
+  chapter: string;
+  page: number | null;
+  kind: BookNoteKind;
+  content_md: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type JournalEntryRow = {
+  id: string;
+  owner_id: string;
+  local_date: string;
+  title: string;
+  template_kind: JournalTemplateKind;
+  content_md: string;
+  mood: number | null;
+  energy: number | null;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type MeditationSessionRow = {
+  id: string;
+  owner_id: string;
+  started_at: string;
+  local_date: string;
+  minutes: number;
+  technique: string;
+  note: string;
   created_at: string;
   updated_at: string;
 };
@@ -1310,6 +1392,120 @@ export type Database = {
         >;
         Relationships: [];
       };
+      books: {
+        Row: BookRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          title: string;
+          author?: string;
+          total_pages?: number | null;
+          current_page?: number;
+          status?: BookStatus;
+          position?: number;
+          reading_order?: number | null;
+          cycle_id?: string | null;
+          started_on?: string | null;
+          finished_on?: string | null;
+          rating?: number | null;
+          notes?: string;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            BookRow,
+            | 'title'
+            | 'author'
+            | 'total_pages'
+            | 'current_page'
+            | 'status'
+            | 'position'
+            | 'reading_order'
+            | 'cycle_id'
+            | 'started_on'
+            | 'finished_on'
+            | 'rating'
+            | 'notes'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      reading_sessions: {
+        Row: ReadingSessionRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          book_id: string;
+          started_at?: string;
+          local_date: string;
+          minutes: number;
+          page_from?: number;
+          page_to?: number;
+          note?: string;
+        };
+        Update: Partial<
+          Pick<ReadingSessionRow, 'started_at' | 'local_date' | 'minutes' | 'page_from' | 'page_to' | 'note'>
+        >;
+        Relationships: [];
+      };
+      book_notes: {
+        Row: BookNoteRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          book_id: string;
+          chapter?: string;
+          page?: number | null;
+          kind?: BookNoteKind;
+          content_md: string;
+        };
+        Update: Partial<Pick<BookNoteRow, 'chapter' | 'page' | 'kind' | 'content_md'>>;
+        Relationships: [];
+      };
+      journal_entries: {
+        Row: JournalEntryRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          local_date: string;
+          title?: string;
+          template_kind?: JournalTemplateKind;
+          content_md: string;
+          mood?: number | null;
+          energy?: number | null;
+          tags?: string[];
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            JournalEntryRow,
+            | 'local_date'
+            | 'title'
+            | 'template_kind'
+            | 'content_md'
+            | 'mood'
+            | 'energy'
+            | 'tags'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      meditation_sessions: {
+        Row: MeditationSessionRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          started_at?: string;
+          local_date: string;
+          minutes: number;
+          technique?: string;
+          note?: string;
+        };
+        Update: Partial<Pick<MeditationSessionRow, 'started_at' | 'local_date' | 'minutes' | 'technique' | 'note'>>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -1334,6 +1530,35 @@ export type Database = {
       money_overview: {
         Args: {
           p_reference_date: string;
+        };
+        Returns: unknown;
+      };
+      mind_overview: {
+        Args: {
+          p_reference_date: string;
+        };
+        Returns: unknown;
+      };
+      log_reading_session: {
+        Args: {
+          p_book_id: string;
+          p_started_at: string;
+          p_local_date: string;
+          p_minutes: number;
+          p_page_from: number;
+          p_page_to: number;
+          p_note?: string;
+          p_mark_finished?: boolean;
+        };
+        Returns: unknown;
+      };
+      log_meditation_session: {
+        Args: {
+          p_started_at: string;
+          p_local_date: string;
+          p_minutes: number;
+          p_technique?: string;
+          p_note?: string;
         };
         Returns: unknown;
       };

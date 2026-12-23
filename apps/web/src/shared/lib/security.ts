@@ -25,6 +25,25 @@ export function sanitizeRedirectPath(raw: string | null | undefined, fallback = 
   return trimmed;
 }
 
+/**
+ * Validates external URLs for rendered Markdown links or user-provided hrefs.
+ * Allows only https: and mailto: schemes to block javascript:/data:/http: injection.
+ */
+export function sanitizeSafeUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'mailto:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function buildContentSecurityPolicy(options: {
   nonce: string;
   backendOrigin: string | null;

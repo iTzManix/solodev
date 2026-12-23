@@ -4,6 +4,7 @@ import {
   buildPermissionsPolicy,
   isPublicRoute,
   sanitizeRedirectPath,
+  sanitizeSafeUrl,
 } from '@/shared/lib/security';
 
 describe('shared/lib/security', () => {
@@ -41,5 +42,18 @@ describe('shared/lib/security', () => {
     expect(isPublicRoute('/hoy')).toBe(false);
     expect(isPublicRoute('/ajustes')).toBe(false);
     expect(isPublicRoute('/api/session')).toBe(false);
+  });
+
+  test('allows only https and mailto URLs in sanitizeSafeUrl', () => {
+    expect(sanitizeSafeUrl('https://solodev.example/doc')).toBe('https://solodev.example/doc');
+    expect(sanitizeSafeUrl('mailto:test@example.com')).toBe('mailto:test@example.com');
+    expect(sanitizeSafeUrl('  HTTPS://example.com/a  ')).toBe('https://example.com/a');
+    expect(sanitizeSafeUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeSafeUrl('JAVASCRIPT:alert(1)')).toBeNull();
+    expect(sanitizeSafeUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(sanitizeSafeUrl('http://insecure.example.com')).toBeNull();
+    expect(sanitizeSafeUrl('/relative')).toBeNull();
+    expect(sanitizeSafeUrl('')).toBeNull();
+    expect(sanitizeSafeUrl(null)).toBeNull();
   });
 });

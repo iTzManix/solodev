@@ -1,12 +1,14 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
   Bell,
   BookOpen,
+  BookText,
+  Brain,
   CalendarDays,
   CheckSquare,
   Dumbbell,
@@ -41,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/planner', label: 'Planner', icon: CalendarDays, colorVar: '--cat-deep_work-icon' },
   { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon' },
   { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon', phase: 'F6' },
-  { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon', phase: 'F5' },
+  { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon' },
   { href: '/dinero', label: 'Dinero', icon: Wallet, colorVar: '--cat-money-icon' },
   { href: '/compras', label: 'Compras', icon: ShoppingBag, colorVar: '--cat-leisure-icon' },
   { href: '/ajustes', label: 'Ajustes', icon: Settings, colorVar: '--cat-zinc-icon' },
@@ -59,6 +61,17 @@ export function AppShell({
   const [quickOpen, setQuickOpen] = useState(false);
   const [bodySheetOpen, setBodySheetOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setQuickOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const activeNav = NAV_ITEMS.find((item) => isActive(item.href));
@@ -147,7 +160,12 @@ export function AppShell({
             icon={<Plus className="size-3.5" strokeWidth={2} />}
             className="w-full"
           >
-            {!collapsed ? 'Registrar' : null}
+            {!collapsed ? (
+              <span className="flex w-full items-center justify-between gap-2">
+                <span>Registrar</span>
+                <kbd className="text-[10px] font-mono opacity-75">Ctrl+K</kbd>
+              </span>
+            ) : null}
           </Button>
           <div
             className={cn(
@@ -305,6 +323,24 @@ export function AppShell({
               colorVar: '--cat-fitness-icon',
             },
             {
+              href: '/mente?tab=libros&new=reading',
+              label: 'Sesión de lectura',
+              icon: BookOpen,
+              colorVar: '--cat-study-icon',
+            },
+            {
+              href: '/mente?tab=diario&new=journal',
+              label: 'Entrada de diario',
+              icon: BookText,
+              colorVar: '--cat-study-icon',
+            },
+            {
+              href: '/mente?tab=meditacion&new=meditation',
+              label: 'Sesión de meditación',
+              icon: Brain,
+              colorVar: '--cat-routine-icon',
+            },
+            {
               href: '/planner?tab=horario&new=block',
               label: 'Nuevo bloque horario',
               icon: CalendarDays,
@@ -367,7 +403,7 @@ export function AppShell({
             );
           })}
           <p className="text-[12px] text-text-secondary pt-2">
-            En F5–F6 se añadirán aquí sesión de lectura y registro de comida.
+            En F6 se añadirá aquí el registro rápido de comida.
           </p>
         </div>
       </Sheet>

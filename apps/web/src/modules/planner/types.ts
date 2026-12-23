@@ -176,6 +176,21 @@ export type TodayOverviewPayload = {
     month_expense_bob: number;
     cooldowns_ready_count: number;
   };
+  mind_today?: {
+    reading_minutes: number;
+    pages_read: number;
+    reading_sessions_count: number;
+    meditation_minutes: number;
+    meditation_sessions_count: number;
+    active_book: {
+      id: string;
+      title: string;
+      author: string;
+      current_page: number;
+      total_pages: number | null;
+    } | null;
+    reading_streak: number;
+  };
 };
 
 export type ImportedScheduleBlock = {
