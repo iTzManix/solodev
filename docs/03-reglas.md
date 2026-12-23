@@ -7,8 +7,8 @@
 ## 1. Autenticación y autorización
 
 1. Toda la app **DEBE** requerir sesión activa. Rutas públicas permitidas únicamente: `/login`, `/offline`, `manifest.webmanifest`, `sw.js`, íconos y assets estáticos.
-2. La verificación de sesión **DEBE** ejecutarse en el servidor (middleware de Next.js + validación explícita en cada route handler y Server Action). Ocultar UI en cliente **no** es seguridad.
-3. El registro público **DEBE** desactivarse tras crear mi cuenta principal. Usuarios nuevos solo vía CLI (`aws amplifygen3 backend user create`).
+2. La verificación de sesión **DEBE** ejecutarse en el servidor (middleware de Next.js con `createServerAuth` + validación explícita en cada route handler y Server Action), usando en cliente el patrón oficial de Amplify Gen 3 (`sessionStore: 'cookie'` con cookie `__Host-`). Ocultar UI en cliente **no** es seguridad.
+3. El registro público **DEBE** desactivarse en `amplify.jsonc` (`backend.auth.emailAndPassword.disableSignUp: true`) tras crear mi cuenta principal. Usuarios nuevos solo vía CLI (`aws amplifygen3 backend user create`).
 4. **NO DEBE** existir ningún `grant` al rol `anon` en tablas o funciones con datos.
 5. **Todas** las tablas en `public` **DEBEN** tener RLS activo y políticas `owner_id = (select auth.uid())` para `select`, `insert`, `update` y `delete`.
 6. Cada migración que crea una tabla **DEBE** incluir en el mismo archivo: tabla + constraints + índices + `grant` a `authenticated` + políticas RLS + trigger `updated_at`.
@@ -38,7 +38,7 @@
 | `<iframe>`, `<embed>`, `<object>` no autorizados | Prohibidos (o origen explícito en CSP con ADR) |
 | `href` con `javascript:` o URLs sin validar | Validar con `new URL()` permitiendo solo `https:` / `mailto:` |
 | `target="_blank"` sin `rel="noopener noreferrer"` | Incluir siempre `rel="noopener noreferrer"` |
-| Tokens de sesión en `localStorage` / `sessionStorage` | Cookies `HttpOnly`, `Secure`, `SameSite=Lax` del SDK de Auth |
+| Guardar tokens manualmente en `localStorage` / `sessionStorage` | SDK oficial de Amplify Gen 3 con `sessionStore: 'cookie'` (cookie `__Host-` en el dominio de la app legible por `createServerAuth`), protegida por CSP estricta con nonce y cero XSS |
 | `any`, `// @ts-ignore` | Tipos explícitos; `@ts-expect-error` solo con comentario justificativo |
 | `console.log` con datos personales/financieros | `shared/lib/logger` sanitizado |
 
@@ -58,19 +58,20 @@
 1. **Bun** es el gestor de paquetes (`bun.lock`), runner local (`bun dev`, `bun run`) y test runner (`bun test`).
 2. Como el SSR de Next.js en Amplify corre sobre **Node.js 24** (`@aws-amplifygen3/adapter-nextjs`), **NO DEBE** usarse ninguna API exclusiva de Bun (`Bun.file`, `Bun.serve`, `Bun.sql`, `bun:sqlite`, etc.) dentro de `apps/web/src/**`. Solo se permiten en scripts locales (`scripts/`) o tests (`*.test.ts`).
 3. El proyecto **DEBE** mantenerse fuera de OneDrive (`C:\dev\solodev`).
-4. **Región única del proyecto AWS:** todos los recursos regionales (Amplify, Lambda, EventBridge Scheduler, DynamoDB, S3) **DEBEN** crearse exclusivamente en la región seleccionada del proyecto (`us-east-2`).
+4. **Región única y mínimo privilegio en AWS:** todos los recursos regionales (Amplify, Lambda, EventBridge Scheduler, DynamoDB, S3) **DEBEN** crearse exclusivamente en la región seleccionada del proyecto (`us-east-2`). Amplify **DEBE** mantenerse en modo `scoped` (sin permisos IAM directos sobre EventBridge ni DynamoDB); esas operaciones viven aisladas en el servicio Go (`services/jobs`) detrás de un endpoint interno autenticado por secreto.
+5. **Stack local vs. nube (`kiri`):** si el entorno local expone CLI compatible con `docker`/`finch`, se usa `aws amplifygen3 local run`; en caso contrario se desarrolla y prueba directamente contra el entorno `preview` en la nube (plan Basic \$0).
 
 ## 5. Validación de entradas y archivos
 
 1. Toda entrada **DEBE** validarse con Zod en cliente y en servidor.
 2. PostgreSQL **DEBE** tener sus propias restricciones (`not null`, `check`, `unique`, FK).
 3. Límites de texto: títulos ≤ 200, notas ≤ 10 000, entradas de diario ≤ 50 000 caracteres.
-4. Imágenes:
+4. Imágenes (100 % transitorias, sin almacenamiento en S3 ni PostgreSQL):
    - MIME permitidos: `image/jpeg`, `image/png`, `image/webp` (verificar magic bytes / content-type).
-   - **Fotos normales** (comidas, recibos, portadas): máx. **5 MB**, compresión ligera en cliente antes de subir.
-   - **Capturas desplazadas de entrenamiento**: máx. **15 MB**; **NO** reducir a 1024 px de alto (destruye la legibilidad). Se cortan en franjas verticales (ancho ≤ 1080 px, alto ~1600 px, 15 % solapamiento) y se procesan **únicamente en memoria** para extraer JSON — **no se guardan en S3 ni en PostgreSQL** y se descartan al finalizar la extracción.
-   - Si en fases futuras se suben fotos de comidas o recibos a S3: siempre mediante URL firmada con expiración ≤ 5 min y bucket **privado**.
-5. Importación CSV: vista previa obligatoria antes de insertar; máx. 1 000 filas.
+   - **Capturas desplazadas de entrenamiento**: máx. **15 MB**; **NO** reducir a 1024 px de alto (destruye la legibilidad). Se cortan en Canvas en franjas verticales (ancho ≤ 1080 px, alto ~1600 px, 15 % solapamiento) y se envían **franja por franja** (`/api/fitness/parse-tile`) procesándolas **únicamente en memoria** para extraer JSON — **no se guardan en S3 ni en PostgreSQL** y se descartan al finalizar.
+   - **Fotos de comidas (Nutrición)**: máx. **5 MB**, compresión ligera en cliente (≤ 1080 px) y envío a `/api/nutrition/parse-meal-photo` procesándolas **únicamente en memoria** para extraer JSON de ingredientes/macros/Regla 1/3 — **no se guardan en S3 ni en PostgreSQL** y se descartan al finalizar.
+   - **Amazon S3** queda reservado exclusivamente para backups semanales automatizados en F7 (no existe bucket de media ni `/api/uploads/sign` en F0–F6).
+5. Importación `.xlsx` / `.csv`: vista previa obligatoria antes de insertar; máx. 1 000 filas.
 
 ## 6. Nutrición y APIs externas
 
@@ -84,15 +85,15 @@
 
 1. La IA es **opcional**: toda funcionalidad con IA **DEBE** tener flujo manual y la app **DEBE** operar con `ai_enabled = false`.
 2. Llamadas **solo** desde `modules/ai/server`. La clave nunca llega al cliente.
-3. **Minimización de datos:** enviar únicamente el fragmento imprescindible (ej. franjas de la captura de gym). **NO DEBE** enviarse: historial financiero completo, diario personal, correo electrónico ni IDs internos.
+3. **Minimización de datos:** enviar únicamente el fragmento imprescindible (ej. cada franja de captura de gym o la foto del plato de comida, descartadas de memoria tras responder). **NO DEBE** enviarse: historial financiero completo, diario personal, correo electrónico ni IDs internos.
 4. Toda salida de IA es entrada no confiable: validar con Zod, ejecutar validación cruzada (en gym: suma de series y volumen vs. cabecera) y mostrar borrador para confirmación humana. **La IA nunca escribe directo en la base.**
 5. Mitigar *prompt injection* delimitando el contenido del usuario e instruyendo explícitamente al modelo que no ejecute órdenes contenidas en él.
 6. Rate limit por ruta (ej. 20 req/hora) + auditoría en `ai_requests` sin almacenar prompts.
 
 ## 8. Seguridad HTTP
 
-1. **CSP estricta con nonce** configurada en Next.js (`headers()` / middleware, ya que `amplify.jsonc` no define cabeceras): `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + `AMPLIFY_BACKEND_URL` (+ S3 solo si se habilita); `img-src 'self' data: blob:`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
-2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras).
+1. **CSP estricta con nonce** configurada en Next.js (`headers()` / middleware, ya que `amplify.jsonc` no define cabeceras): `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + `AMPLIFY_BACKEND_URL`; `img-src 'self' data: blob:`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
+2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras y foto transitoria de platos).
 3. Mutaciones en route handlers: solo `POST`/`PATCH`/`DELETE`, validando sesión y cabecera `Origin`.
 4. Auditoría de dependencias: `bun audit` y `govulncheck` en CI + Dependabot en GitHub.
 
@@ -111,7 +112,7 @@
 1. **NO DEBE** existir polling a la Data API más frecuente que cada 60 s, y nunca en pestañas en segundo plano.
 2. Los recordatorios **NO DEBEN** despertar Postgres (payload autocontenido en EventBridge + suscripciones en DynamoDB).
 3. `Hoy` **DEBE** cargarse en una sola consulta (`today_overview`).
-4. Imágenes siempre en S3, nunca en Postgres (límite 1 GiB/rama en Basic).
+4. Cero almacenamiento de imágenes de usuario (ni en Postgres ni en S3; límite 1 GiB/rama en Basic). S3 se reserva únicamente para backups semanales en F7.
 5. Retención de CloudWatch Logs configurada a **14 días**.
 6. Alerta de AWS Budgets en **\$1** activa desde el día 1.
 7. Desplegar a `production` o eliminar apps/backends/ramas/usuarios **solo con confirmación explícita mía**.

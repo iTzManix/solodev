@@ -126,25 +126,28 @@ En `apps/web/src/app/layout.tsx`:
 | --- | --- |
 | Gráficas (Recharts), Calendario DnD, Editor Markdown, Mapa de carga muscular | `next/dynamic(..., { ssr: false, loading: () => <Skeleton /> })` — no inflan el bundle inicial de `Hoy` |
 | Listas largas (movimientos financieros, historial de entrenamientos, catálogo de alimentos) | Virtualización con `@tanstack/react-virtual` + paginación cursor/offset (límite 1,000 filas de Data API) |
-| Imágenes (fotos de comidas, portadas de libros si las hay) | `loading="lazy"`, `decoding="async"`, `aspect-ratio` reservado (CLS = 0), miniaturas ligeras en listados |
+| Imágenes (assets PWA e íconos estáticos; fotos de ejercicio y comida se procesan solo en memoria y no se almacenan) | `loading="lazy"`, `decoding="async"`, `aspect-ratio` reservado (CLS = 0) |
 | Rutas | `loading.tsx` con skeletons exactos por pantalla + prefetch en enlaces visibles |
 
 ### 3.3 Animaciones de carga y feedback
 
 - **Skeletons con shimmer tokenizado:** imitan la geometría real de cada vista (lista de bloques, filas de gastos, tarjetas KPI) para cero saltos de layout.
 - **Actualizaciones optimistas:** marcar un hábito, tachar una tarea, mover una tarjeta Kanban o arrastrar un bloque del horario actualiza la UI al instante (0 ms percibidos) y revierte con toast claro si falla la red.
-- **Indicadores discretos:** spinner de 14 px dentro del botón en envíos de formulario; barra de progreso por pasos al procesar una captura desplazada (`1/3 Cortando franjas…` → `2/3 Leyendo ejercicios…` → `3/3 Verificando volumen…`).
+- **Indicadores discretos:** spinner de 14 px dentro del botón en envíos de formulario; barra de progreso real por franja al procesar una captura desplazada (`Franja 3/7 leyendo ejercicios…` con reintento individual si hace falta) y estado discreto (`Analizando plato…`) al escanear una foto de comida.
 - **`prefers-reduced-motion: reduce`:** desactiva shimmers de desplazamiento y transiciones de movimiento.
 
 ## 4. Interacciones clave
 
 ### 4.1 Calendario / Horario con Drag & Drop (precisión al minuto)
 
-- **Sin bloques fijos de 30 min:** puedes crear y editar bloques a cualquier minuto exacto (ej. `06:15–06:50`, `11:30–11:45`, `20:30–21:00`).
+- **Grilla enfocada en tu jornada activa:** muestra `05:00–23:30` por defecto (configurable en Ajustes), con una franja compacta/colapsable para sueño/madrugada (`Sueño 22:00–05:30`) para no desperdiciar espacio vertical en Android.
+- **Solapamientos lado a lado:** si un bloque puntual o tarea coincide en horario con un bloque recurrente, ambos se muestran lado a lado (estilo Google Calendar) sin sobrescribirse.
+- **Sin bloques fijos de 30 min:** creación y edición nativa como flujo principal a cualquier minuto exacto (ej. `06:15–06:50`, `11:30–11:45`, `20:30–21:00`), más importador opcional para `docs/plantillas/horario_60_dias.xlsx` / `.csv`.
 - **Interacciones:**
   - **Arrastrar bloque** para cambiar de hora (snap suave configurable: 5 min por defecto, o edición exacta en el popover) o de día (vista semana).
   - **Arrastrar borde inferior/superior** (*resize handle*) para alargar o acortar la duración en vivo con etiqueta flotante de hora (`09:00 – 11:25 · 2 h 25 m`).
   - **Arrastrar sobre espacio vacío** (en PC) o tocar un hueco (en Android) para crear un bloque rápido.
+  - **Time-blocking opcional de tareas:** tus tareas de hoy viven en la lista del Kanban (trabajadas durante bloques como `Deep Work #1`), pero puedes agendar cualquier tarea puntual en el calendario (`Agendar hora` en Android o arrastrar en PC) mediante `task_id` opcional.
   - **En Android (touch):** el scroll vertical es siempre libre; para arrastrar un bloque se mantiene pulsado (~250 ms, con vibración háptica ligera si el navegador soporta `navigator.vibrate(10)`) o se usa el tirador lateral del bloque.
   - Al soltar un bloque recurrente, aparece un mini-toast/selector discreto: **"Solo hoy"** (crea `schedule_exceptions`) o **"Toda la rutina"** (actualiza `schedule_blocks`).
 - **Línea de hora actual** (`America/La_Paz`) con punto rojo/azul y etiqueta de hora en vivo.
@@ -159,12 +162,12 @@ En `apps/web/src/app/layout.tsx`:
 ### 4.3 Punteo diario (Score 0–100) y Check-in 20:45
 
 - **Score diario (0–100)** visible en `Hoy`, en el heatmap de 60 días y en la revisión semanal.
-- Desglose transparente al tocar el score:
-  - Hábitos a construir (ej. 40 pts)
-  - Anti-hábitos / días limpios (ej. 25 pts)
-  - Bloques clave / Deep Work + Ejercicio (ej. 25 pts)
-  - Comidas limpias + Registro de gastos (ej. 10 pts)
-- **Modal/Sheet de Check-in (20:45):** una sola lista rápida con checkboxes táctiles de 48 px para cerrar todos los hábitos del día, marcar recaídas si hubo, registrar ánimo/energía (1–5) y ver tu punteo subir en tiempo real.
+- **Normalización dinámica + pesos configurables + snapshot histórico:**
+  - Pesos por defecto configurables en Ajustes: Hábitos a construir (40 pts), Anti-hábitos / días limpios (25 pts), Bloques clave / Deep Work + Ejercicio (25 pts), Comidas limpias + Registro de gastos (10 pts), ponderando cada hábito por su `points_weight` (1–5).
+  - Si un componente no aplica ese día (ej. domingo sin Deep Work, o módulos aún no activos en F1), los pesos aplicables se reescalan automáticamente a 100 pts.
+  - Al cerrar el check-in se congela el snapshot (`score` + `score_breakdown`) en `daily_checkins` para que cambios futuros de hábitos o pesos no reescriban tu historial pasado.
+- **Anti-hábitos (`avoid`):** durante el día se muestran como *"en curso"* (sin inflar el punteo en la mañana), permiten registrar una recaída en cualquier momento y se cierran con un botón de 1 toque (**"Confirmar todos limpios"**) en el check-in de las 20:45 (con opción de confirmar también el día anterior si olvidaste hacerlo).
+- **Modal/Sheet de Check-in (20:45):** una sola lista rápida con checkboxes táctiles de 48 px para cerrar hábitos `build` y `avoid`, marcar recaídas si hubo, registrar ánimo/energía (1–5) y ver tu punteo subir en tiempo real.
 
 ### 4.4 Gráficas de seguimiento
 

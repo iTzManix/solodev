@@ -1,6 +1,6 @@
 # solodev: resumen y plan
 
-> Estado: **planificación v2** (sin código todavía). Última revisión: 2026-12-22.
+> Estado: **planificación v3 (cerrada, lista para F0)**. Última revisión: 2026-12-22.
 > Ubicación del repositorio: `C:\dev\solodev` (fuera de OneDrive).
 > Dispositivos objetivo: **Android (PWA)** + **PC (navegador)**.
 > Zona horaria por defecto: `America/La_Paz` (UTC−4). Moneda principal: **BOB** (con soporte opcional para USD).
@@ -14,7 +14,7 @@ Una **web app personal (PWA)** pensada para usarse a diario desde Android y PC, 
 | **Hoy** (inicio) | Junta las demás áreas + check-in nocturno (20:45) | Punteo del día (0–100), agenda actual, hábitos pendientes, resumen rápido |
 | **Planner** | Horario flexible (horas exactas al minuto, drag-and-drop), Kanban de tareas, hábitos a construir y **hábitos a eliminar**, ciclos de metas (ej. 60 días), recordatorios, listas de compras | Calendario arrastrable, rachas, punteo diario/semanal, notificaciones Web Push en Android |
 | **Ejercicio** | **Capturas desplazadas** o texto de la app externa (series individuales con `F`/fallo, pesos, reps, volumen, duración, sentimiento, mapa muscular) + clases de baile, MMA, calistenia/cardio | Racha, volumen semanal, carga muscular, progreso por ejercicio, metas |
-| **Nutrición** | Dieta y reglas (ej. 3 comidas limpias, Regla 1/3, anti-masas), alimentos vía API + propios, recetas, plan de comidas, registro diario | Alternativas, recetas, cumplimiento diario, lista de compras automática |
+| **Nutrición** | Dieta y reglas (ej. 3 comidas limpias, Regla 1/3, anti-masas), registro rápido 1 toque, foto de plato analizada en memoria con IA Vision (sin guardar imagen), alimentos vía API + propios, recetas, plan de comidas | Alternativas, recetas, cumplimiento diario, macros estimados o exactos, lista de compras automática |
 | **Mente** | Libros en Kanban (por leer / leyendo / leídos) + cola ordenada de lectura, sesiones (páginas/minutos), notas, diario, meditación | Ritmo (páginas/min), tiempo leído, constancia |
 | **Dinero** (Negocios) | Cuentas (BOB/USD), gastos e ingresos por categoría, presupuestos, suscripciones, **Regla 48 h** (anti-gastos impulsivos), proyectos/startup | Resumen diario/semanal/mensual, presupuesto restante, ahorro evitado, próximos cobros |
 
@@ -24,13 +24,14 @@ Usuario: **solo yo**, pero construido con aislamiento por usuario (`owner_id` + 
 
 | Tema | Decisión | Motivo |
 | --- | --- | --- |
-| Plataforma | **Web App (PWA) para Android + PC** | Chrome en Android soporta Web Push nativo, instalación PWA limpia e `interactive-widget=resizes-content` |
-| Moneda | **BOB** principal (+ USD opcional) | Gastos diarios en bolivianos; suscripciones/herramientas tech pueden venir en USD |
+| Plataforma | **Web App (PWA) para Android + PC (online-first)** | Chrome en Android soporta Web Push nativo, instalación PWA limpia, caché de shell + `/offline` e `interactive-widget=resizes-content` (sin cola offline en v1 para evitar conflictos de sync) |
+| Sesión y Auth | **Amplify Gen 3 `sessionStore: 'cookie'` (`__Host-`) + `/login` propio** | Permite CRUD directo Cliente → Data API y verificación server-side (`createServerAuth`) con CSP estricta con nonce; en F0 solo email + contraseña con `disableSignUp: true` (Passkeys en F7) |
+| Moneda | **BOB** principal (+ USD con tasa manual editable) | Gastos diarios en bolivianos; en gastos/suscripciones USD se usa tasa BOB/USD configurable en Ajustes y editable por transacción (refleja el cambio real en Bolivia) |
 | Runtime / paquetes | **Bun + Next.js** | Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. En producción el SSR de Amplify corre sobre Node 24 vía `@aws-amplifygen3/adapter-nextjs`, por lo que el código server de Next.js evita APIs exclusivas de `Bun.*` |
-| Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Binario ligero, cold start mínimo, lenguaje preferido para backend |
+| Jobs y recordatorios | **Servicio Go en AWS Lambda (dueño exclusivo de EventBridge + DynamoDB + Web Push)** | Binario ligero, cold start mínimo, lenguaje preferido para backend; Next.js lo llama vía endpoint interno autenticado manteniendo Amplify en modo `scoped` (mínimo privilegio) |
 | Ubicación | **`C:\dev\solodev`** | Fuera de OneDrive para evitar bloqueos y lentitud con `node_modules` y `.git` |
-| Horario | **Precisión al minuto + Drag & Drop** | Sin limitarse a bloques de 30 min (eso solo era por facilidad en Excel); arrastrar para mover y estirar bordes para cambiar duración |
-| Captura de ejercicio | **Procesamiento transitorio (sin guardar imagen)** | Corte vertical en franjas con solapamiento (~15 %) en memoria para extraer series (`1, 2, 3, F`), mapa muscular y totales; la imagen se descarta tras confirmar y solo se guardan los datos estructurados |
+| Horario | **Precisión al minuto + Drag & Drop (jornada `05:00–23:30` configurable)** | Flujo principal 100 % nativo en la app (franja compacta/colapsable para sueño, solapamientos lado a lado, `task_id` opcional para time-blocking) + importador opcional de `docs/plantillas/horario_60_dias.xlsx` y `.csv` |
+| Imágenes (Ejercicio y Nutrición) | **Procesamiento 100 % transitorio en memoria (sin guardar imágenes)** | Capturas desplazadas de ejercicio cortadas en franjas y enviadas una a una (`/api/fitness/parse-tile`); fotos de comidas analizadas con Vision (`/api/nutrition/parse-meal-photo`) → JSON editable; las imágenes se descartan y S3 queda reservado solo para backups semanales en F7 |
 | Estética | **Notion / Vercel / Linear (anti-slop)** | Orden, dark/light 100 % tokenizado, íconos con color semántico, gráficas limpias, skeletons y lazy loading |
 
 ## 3. Análisis de APIs de nutrición (¿cuál conviene?)
@@ -66,7 +67,7 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | --- | --- | --- | --- |
 | 1 | **Alcance muy grande** (6 áreas + calendario DnD + OCR + IA + notificaciones) | Abandonar a mitad sin nada usable | Fases verticales: cada fase entrega una parte usable a diario en Android |
 | 2 | **Fricción al registrar** | Dejar de usarlo en 2 semanas | Meta: registrar gasto, hábito o comida en **< 10 s**. Botón `+` rápido, plantillas, "repetir ayer", check-in nocturno 20:45 en una sola pantalla |
-| 3 | **Capturas desplazadas muy altas** (ej. relación 1:10 a 1:20) | Si se comprime a 1024 px o se envía entera a un modelo Vision, los números de KG/REPS quedan ilegibles | **Corte vertical en franjas** (~1600 px de alto con 15 % de solapamiento) + fusión deduplicada + validación cruzada de totales (`series` y `volumen`) |
+| 3 | **Capturas desplazadas muy altas** (ej. relación 1:10 a 1:20) | Si se comprime a 1024 px los números quedan ilegibles; si se envía entera en un solo request puede exceder el timeout de 60 s de Amplify | **Corte vertical en franjas** (~1600 px de alto con 15 % de solapamiento) enviadas **franja por franja** (`/api/fitness/parse-tile`, progreso 1/N y reintento individual) + fusión deduplicada + validación cruzada de totales |
 | 4 | **FatSecret incompatible con serverless gratis** | Bloqueo por IP dinámica o pagar NAT Gateway (\$32/mes) | Usar **USDA + Open Food Facts** sobre tabla canónica extensible |
 | 5 | **Drag & Drop en calendario móvil** | Conflicto entre arrastrar un bloque y hacer scroll vertical en Android | En Android: mantener pulsado (long-press ~250 ms) o usar un tirador (*handle*) explícito para arrastrar/estirar; scroll libre en el resto |
 | 6 | **Límites de Amplify Basic** | 100 BCU-h/mes, 1 GiB/rama, pausa tras 7 días sin uso, sin PITR | 1 llamada agregada en Hoy (`today_overview`), sin polling agresivo, recordatorios sin tocar Postgres, backup semanal a S3 |
@@ -87,10 +88,10 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | Drag & Drop | **@dnd-kit** (Kanban) + motor de pointer events / DnD para calendario al minuto | Soporte mouse + touch (Android) + teclado |
 | Validación | **Zod** | Compartida en cliente y servidor + constraints en SQL |
 | Base de datos & Auth | **AWS Amplify Backend** (PostgreSQL 17 + Better Auth + Data API) | Plan Basic \$0/mes |
-| Jobs programados | **Go en AWS Lambda + EventBridge Scheduler** | Recordatorios (Web Push), resumen diario, backup semanal |
-| Almacenamiento | **Amazon S3** (opcional, fases futuras) | Solo si se habilitan fotos de comidas, recibos o backups semanales (NO se guardan imágenes de capturas de ejercicio) |
+| Jobs programados | **Go en AWS Lambda + EventBridge Scheduler + DynamoDB** | Servicio aislado dueño de recordatorios (Web Push), resumen diario 20:45 y backup semanal |
+| Almacenamiento | **Amazon S3** (solo F7) | Reservado exclusivamente para backups semanales automatizados (no se guardan capturas de ejercicio, fotos de comidas ni recibos) |
 | Nutrición APIs | **USDA FoodData Central + Open Food Facts** | Detrás de `FoodProvider` en servidor |
-| IA (opcional) | **OpenRouter** (modelos `:free`, incluido Vision) | Parseo de capturas de rutina, sugerencias |
+| IA (opcional) | **OpenRouter** (modelos `:free`, incluido Vision) | Parseo transitorio de capturas de rutina y fotos de platos de comida, más sugerencias |
 
 ## 7. Hoja de ruta (fases verticales)
 
@@ -98,20 +99,22 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 
 | Fase | Entrega | Criterio de "listo" |
 | --- | --- | --- |
-| **F0. Fundaciones** | Monorepo con Bun, Next.js + `interactive-widget=resizes-content`, tokens dark/light (Notion/Vercel), PWA Android, Amplify app + backend + login, perfil (`America/La_Paz`, `BOB`) | Entro desde Android, instalo la PWA, inicio sesión y cambio entre dark/light |
-| **F1. Hoy + Planner + Horario DnD** | Calendario semanal/diario con horas al minuto y drag-and-drop, importador del `horario_60_dias.csv` (agrupando bloques contiguos), Kanban de tareas, hábitos (construir + eliminar), ciclo de 60 días (Top 3), **punteo diario (0–100)** y check-in 20:45 | Planifico y uso mi día real una semana entera desde Android |
-| **F2. Recordatorios y Compras** | Web Push en Android (Go Lambda + EventBridge + DynamoDB), recordatorios enlazados a bloques/hábitos, listas de compras | Recibo notificaciones puntuales en Android a hora de La Paz |
-| **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** procesada en memoria por franjas (sin guardar la imagen) con borrador editable (sets `1,2,3,F`, volumen, carga muscular, sentimiento), rachas y gráficas | Subo una captura desplazada real y los datos quedan guardados en < 30 s |
-| **F4. Dinero y Negocios** | Cuentas (BOB/USD), gastos rápidos (< 10 s), categorías, presupuestos, suscripciones con aviso, **Regla 48 h**, vista Startup, gráficas diario/semanal/mensual | Registro mis gastos un mes completo |
-| **F5. Mente** | Libros Kanban + cola ordenada de 60 días, cronómetro de lectura (páginas/min), notas, diario, meditación | Veo mi ritmo real de lectura y constancia |
-| **F6. Nutrición** | Buscador USDA + escáner código de barras Open Food Facts, alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
-| **F7. IA y Pulido** | Sugerencias de recetas/alternativas con OpenRouter, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup S3, passkeys | Todo funciona incluso si OpenRouter está caído |
+| **F0. Fundaciones** | Monorepo con Bun, Next.js + `interactive-widget=resizes-content`, tokens dark/light (Notion/Vercel), PWA online-first + `/offline`, Amplify app + backend (`sessionStore: 'cookie'`), `/login` propio (email/contraseña, `disableSignUp: true`), perfil (`America/La_Paz`, `BOB`, jornada `05:00–23:30`) | Entro desde Android, instalo la PWA, inicio sesión y cambio entre dark/light |
+| **F1. Hoy + Planner + Horario DnD** | Calendario nativo semanal/diario al minuto con DnD (jornada `05:00–23:30`, sueño colapsable, solapamientos lado a lado, `task_id` opcional), importador opcional de `docs/plantillas/horario_60_dias.xlsx` (colores → categorías + columna J) y `.csv`, Kanban de tareas, hábitos `build` + anti-hábitos `avoid` (confirmación 1 toque en check-in 20:45), ciclo de 60 días (Top 3) y **punteo diario 0–100** (normalización dinámica + pesos configurables + snapshot histórico) | Planifico y uso mi día real una semana entera desde Android |
+| **F2. Recordatorios y Compras** | Servicio Go (`services/jobs`) dueño de EventBridge + DynamoDB + Web Push detrás de endpoint interno autenticado, recordatorios enlazados a bloques/hábitos, listas de compras | Recibo notificaciones puntuales en Android a hora de La Paz |
+| **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** procesada en memoria **franja por franja** (`/api/fitness/parse-tile`, progreso 1/N, sin guardar imagen) con borrador editable (`1,2,3,F`, volumen, carga muscular, sentimiento), **racha semanal por meta** y gráficas | Subo una captura desplazada real y los datos quedan guardados en < 30 s |
+| **F4. Dinero y Negocios** | Cuentas con saldo vivo opcional (BOB/USD con tasa manual configurable y editable por transacción), gastos rápidos (< 10 s), categorías, presupuestos, suscripciones con aviso, **Regla 48 h con aviso Web Push al vencer**, vista Startup, gráficas diario/semanal/mensual | Registro mis gastos un mes completo |
+| **F5. Mente** | Libros Kanban + cola ordenada de 60 días, cronómetro de lectura basado en timestamp (`started_at`, páginas/min), notas, diario Markdown seguro, meditación | Veo mi ritmo real de lectura y constancia |
+| **F6. Nutrición** | Registro híbrido (1 toque para comida limpia/plantilla + modo detallado opcional USDA + escáner código de barras Open Food Facts + **foto de plato transitoria vía OpenRouter Vision → JSON editable sin guardar imagen**), alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
+| **F7. IA y Pulido** | Sugerencias de recetas/alternativas con OpenRouter, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup semanal en S3, passkeys (huella Android / Windows Hello) | Todo funciona incluso si OpenRouter está caído |
 
 ## 8. Estado previo a F0
 
-- ✅ **Bun 1.5.0** instalado.
+- ✅ **Bun 1.5.0**, **Node.js 24.13.1**, **Go 1.27.4** instalados.
 - ✅ **AWS CLI v2.44.6** + **`aws login`** autenticado (perfil `default`, región seleccionada `us-east-2`).
 - ✅ **AWS Agent Toolkit** + **26 skills** (incluido `aws-amplify`) + **AWS MCP Server** configurados.
+- ✅ Plantilla real de horario lista en `docs/plantillas/horario_60_dias.xlsx`.
+- ℹ️ Entorno de contenedores local: `kiri` en lugar de Docker Desktop (al iniciar F0 se verifica si expone CLI `docker` para `aws amplifygen3 local run`; si no, se desarrolla directamente contra el backend `preview` en la nube).
 - ⏳ Crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).
 - ⏳ Conectar el repositorio remoto en GitHub (`git remote add origin ...`) cuando lo crees.
 

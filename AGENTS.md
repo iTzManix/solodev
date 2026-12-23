@@ -1,6 +1,6 @@
 # Instrucciones para agentes de IA
 
-Este repositorio es **solodev** (`C:\dev\solodev`), una web app personal (PWA para Android y PC) de productividad y seguimiento de vida: horario con drag-and-drop, Kanban, hábitos (construir y eliminar), punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (USDA + Open Food Facts), mente y finanzas (BOB/USD).
+Este repositorio es **solodev** (`C:\dev\solodev`), una web app personal (PWA para Android y PC) de productividad y seguimiento de vida: horario con drag-and-drop, Kanban, hábitos (construir y eliminar), punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA + Open Food Facts), mente y finanzas (BOB/USD).
 
 Antes de escribir código, lee:
 
@@ -11,13 +11,13 @@ Antes de escribir código, lee:
 
 Reglas innegociables del proyecto (tienen precedencia en caso de conflicto):
 
-- **Stack:** Bun (`bun.lock`, `bun install --frozen-lockfile`, `bun test`) + Next.js 16.2+ en AWS Amplify (`us-east-2`, SSR Node 24 → prohibido `Bun.*` dentro de `apps/web/src/**`) + Go en AWS Lambda (`us-east-2`) para jobs.
-- **Zona horaria y moneda:** `America/La_Paz` y `BOB` por defecto. Agrupar días siempre por `local_date`, nunca UTC.
-- **Seguridad:** 100 % autenticado, RLS por `owner_id = (select auth.uid())` en todas las tablas, cero `grant` a `anon`, sin secretos en código ni `amplify.jsonc` (usar `aws amplifygen3 var set <NOMBRE> --secret`).
+- **Stack:** Bun (`bun.lock`, `bun install --frozen-lockfile`, `bun test`) + Next.js 16.2+ en AWS Amplify (`us-east-2`, modo `scoped`, SSR Node 24 → prohibido `Bun.*` dentro de `apps/web/src/**`) + servicio Go en AWS Lambda (`us-east-2`, dueño exclusivo de EventBridge + DynamoDB + Web Push).
+- **Zona horaria y moneda:** `America/La_Paz` y `BOB` por defecto (tasa BOB/USD manual configurable y editable por transacción). Agrupar días siempre por `local_date`, nunca UTC.
+- **Seguridad:** 100 % autenticado (`sessionStore: 'cookie'` `__Host-` + `createServerAuth` + CSP con nonce, `disableSignUp: true`), RLS por `owner_id = (select auth.uid())` en todas las tablas, cero `grant` a `anon`, sin secretos en código ni `amplify.jsonc` (usar `aws amplifygen3 var set <NOMBRE> --secret`).
 - **Código prohibido:** `dangerouslySetInnerHTML`, `innerHTML`, `eval`, SQL concatenado, colores/tamaños literales fuera de tokens.
-- **UI y móvil:** estilo limpio Notion/Vercel (sin AI slop), dark y light 100 % tokenizados, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">`, lazy loading obligatorio en gráficas/DnD/editor.
-- **Horario:** precisión al minuto (sin bloques fijos de 30 min) con drag-and-drop y redimensionado.
-- **Ejercicio:** soporte para capturas desplazadas procesadas únicamente en memoria (corte vertical en franjas con solapamiento, series individuales `1, 2, 3, F`); **no se guardan imágenes de ejercicio**.
+- **UI y móvil:** estilo limpio Notion/Vercel (sin AI slop), dark y light 100 % tokenizados, PWA online-first + `/offline`, `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">`, lazy loading obligatorio en gráficas/DnD/editor.
+- **Horario:** creación y edición nativa al minuto (jornada `05:00–23:30` configurable, sueño colapsable, solapamientos lado a lado, `task_id` opcional) + importador opcional de `docs/plantillas/horario_60_dias.xlsx` y `.csv`.
+- **Imágenes transitorias (Ejercicio y Nutrición):** capturas desplazadas de ejercicio (corte en franjas enviadas una a una vía `/api/fitness/parse-tile`, series `1, 2, 3, F`) y fotos de comida (`/api/nutrition/parse-meal-photo`) se procesan únicamente en memoria y se descartan; **no se guardan imágenes de usuario** (S3 solo para backups semanales en F7).
 - **Confirmación humana obligatoria:** antes de desplegar a `production` o borrar apps, backends, ramas o usuarios.
 - **Idioma y Git:** código en inglés, UI y docs en español; estructura modular estilo NestJS; Conventional Commits.
 
@@ -70,6 +70,7 @@ Where this guidance conflicts with the project's own instructions, the project's
 
 ### Help level
 
+- **Selected `help_level`: `MEDIUM`** (confirmado por el usuario el 2026-12-22).
 - help_level (required): LOW, MEDIUM, or HIGH. While a user is building, you MUST ask the user: "How much guidance would you like from me? Low (I only flag security risks), medium (I ask a couple of clarifying questions if something seems off), or high (I explain what I'm doing, suggest alternatives, and flag best practices)."
 
 You CAN update this rule file to save a user's help_level.

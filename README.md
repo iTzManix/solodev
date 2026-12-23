@@ -1,8 +1,8 @@
 # solodev
 
-Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de mi vida: horario interactivo con drag-and-drop, tareas Kanban, hábitos, punteo diario, ejercicio (extracción desde capturas desplazadas sin guardar imágenes), nutrición, lectura/diario y finanzas en BOB.
+Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de mi vida: horario interactivo con drag-and-drop, tareas Kanban, hábitos, punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA/OFF), lectura/diario y finanzas en BOB/USD.
 
-> Estado: **planificación v2** (sin código todavía). Ubicación: `C:\dev\solodev`.
+> Estado: **planificación v3 (cerrada, lista para F0)**. Ubicación: `C:\dev\solodev`.
 
 ## Documentación
 
