@@ -314,6 +314,144 @@ export type ShoppingItemRow = {
   updated_at: string;
 };
 
+export type MuscleGroup =
+  | 'chest'
+  | 'upper_back'
+  | 'lats'
+  | 'lower_back'
+  | 'front_delts'
+  | 'side_delts'
+  | 'rear_delts'
+  | 'biceps'
+  | 'triceps'
+  | 'forearms'
+  | 'quads'
+  | 'hamstrings'
+  | 'glutes'
+  | 'calves'
+  | 'abs'
+  | 'obliques'
+  | 'full_body'
+  | 'cardio'
+  | 'other';
+
+export type WorkoutKind =
+  | 'strength_app'
+  | 'dance'
+  | 'mma'
+  | 'calisthenics'
+  | 'cardio'
+  | 'walk'
+  | 'other';
+
+export type WorkoutFeeling = 'terrible' | 'bad' | 'ok' | 'good' | 'great';
+export type WorkoutSource = 'screenshot_ai' | 'text_parse' | 'manual';
+export type WorkoutSetType = 'normal' | 'failure' | 'warmup' | 'dropset';
+export type FitnessGoalMetric =
+  | 'sessions_per_week'
+  | 'volume_per_week'
+  | 'exercise_1rm'
+  | 'minutes_per_week';
+
+export type AiProviderKind = 'gemini' | 'openrouter' | 'none';
+export type AiRequestStatus = 'ok' | 'fallback_ok' | 'rate_limited' | 'error' | 'disabled';
+
+export type ExerciseRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  name_es: string;
+  muscle_primary: MuscleGroup;
+  muscles_secondary: string[];
+  equipment: string;
+  aliases: string[];
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type WorkoutSessionRow = {
+  id: string;
+  owner_id: string;
+  kind: WorkoutKind;
+  title: string;
+  started_at: string;
+  ended_at: string | null;
+  local_date: string;
+  duration_s: number;
+  total_volume_kg: number;
+  total_sets: number;
+  records_count: number;
+  feeling: WorkoutFeeling | null;
+  effort_rpe: number | null;
+  calories: number | null;
+  muscle_load: Record<string, number>;
+  source: WorkoutSource;
+  raw_summary: string;
+  parser_version: string;
+  details: Record<string, unknown>;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type WorkoutSetRow = {
+  id: string;
+  owner_id: string;
+  session_id: string;
+  exercise_id: string;
+  exercise_order: number;
+  set_number: number;
+  set_type: WorkoutSetType;
+  weight_kg: number | null;
+  reps: number | null;
+  duration_s: number | null;
+  distance_m: number | null;
+  is_pr: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FitnessGoalRow = {
+  id: string;
+  owner_id: string;
+  title: string;
+  metric: FitnessGoalMetric;
+  exercise_id: string | null;
+  target_value: number;
+  deadline: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type BodyMetricRow = {
+  id: string;
+  owner_id: string;
+  local_date: string;
+  weight_kg: number | null;
+  waist_cm: number | null;
+  body_fat_pct: number | null;
+  note: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AiRequestRow = {
+  id: string;
+  owner_id: string;
+  feature: string;
+  provider: AiProviderKind;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  status: AiRequestStatus;
+  latency_ms: number;
+  created_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -705,6 +843,168 @@ export type Database = {
         >;
         Relationships: [];
       };
+      exercises: {
+        Row: ExerciseRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          name_es?: string;
+          muscle_primary?: MuscleGroup;
+          muscles_secondary?: string[];
+          equipment?: string;
+          aliases?: string[];
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            ExerciseRow,
+            'name' | 'name_es' | 'muscle_primary' | 'muscles_secondary' | 'equipment' | 'aliases' | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      workout_sessions: {
+        Row: WorkoutSessionRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          kind?: WorkoutKind;
+          title: string;
+          started_at?: string;
+          ended_at?: string | null;
+          local_date: string;
+          duration_s?: number;
+          total_volume_kg?: number;
+          total_sets?: number;
+          records_count?: number;
+          feeling?: WorkoutFeeling | null;
+          effort_rpe?: number | null;
+          calories?: number | null;
+          muscle_load?: Record<string, number>;
+          source?: WorkoutSource;
+          raw_summary?: string;
+          parser_version?: string;
+          details?: Record<string, unknown>;
+          notes?: string;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            WorkoutSessionRow,
+            | 'kind'
+            | 'title'
+            | 'started_at'
+            | 'ended_at'
+            | 'local_date'
+            | 'duration_s'
+            | 'total_volume_kg'
+            | 'total_sets'
+            | 'records_count'
+            | 'feeling'
+            | 'effort_rpe'
+            | 'calories'
+            | 'muscle_load'
+            | 'source'
+            | 'raw_summary'
+            | 'parser_version'
+            | 'details'
+            | 'notes'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      workout_sets: {
+        Row: WorkoutSetRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          session_id: string;
+          exercise_id: string;
+          exercise_order?: number;
+          set_number?: number;
+          set_type?: WorkoutSetType;
+          weight_kg?: number | null;
+          reps?: number | null;
+          duration_s?: number | null;
+          distance_m?: number | null;
+          is_pr?: boolean;
+        };
+        Update: Partial<
+          Pick<
+            WorkoutSetRow,
+            | 'exercise_id'
+            | 'exercise_order'
+            | 'set_number'
+            | 'set_type'
+            | 'weight_kg'
+            | 'reps'
+            | 'duration_s'
+            | 'distance_m'
+            | 'is_pr'
+          >
+        >;
+        Relationships: [];
+      };
+      fitness_goals: {
+        Row: FitnessGoalRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          title?: string;
+          metric: FitnessGoalMetric;
+          exercise_id?: string | null;
+          target_value: number;
+          deadline?: string | null;
+          is_active?: boolean;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            FitnessGoalRow,
+            'title' | 'metric' | 'exercise_id' | 'target_value' | 'deadline' | 'is_active' | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      body_metrics: {
+        Row: BodyMetricRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          local_date: string;
+          weight_kg?: number | null;
+          waist_cm?: number | null;
+          body_fat_pct?: number | null;
+          note?: string;
+        };
+        Update: Partial<
+          Pick<BodyMetricRow, 'local_date' | 'weight_kg' | 'waist_cm' | 'body_fat_pct' | 'note'>
+        >;
+        Relationships: [];
+      };
+      ai_requests: {
+        Row: AiRequestRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          feature: string;
+          provider?: AiProviderKind;
+          model: string;
+          input_tokens?: number;
+          output_tokens?: number;
+          status: AiRequestStatus;
+          latency_ms?: number;
+        };
+        Update: Partial<
+          Pick<
+            AiRequestRow,
+            'feature' | 'provider' | 'model' | 'input_tokens' | 'output_tokens' | 'status' | 'latency_ms'
+          >
+        >;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -756,6 +1056,25 @@ export type Database = {
       today_overview: {
         Args: {
           p_local_date: string;
+        };
+        Returns: unknown;
+      };
+      save_workout_session: {
+        Args: {
+          p_payload: Record<string, unknown>;
+        };
+        Returns: unknown;
+      };
+      fitness_summary: {
+        Args: {
+          p_reference_date: string;
+        };
+        Returns: unknown;
+      };
+      exercise_progression: {
+        Args: {
+          p_exercise_id: string;
+          p_limit?: number;
         };
         Returns: unknown;
       };

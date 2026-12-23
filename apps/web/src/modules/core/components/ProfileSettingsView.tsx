@@ -306,7 +306,7 @@ function ProfileSettingsForm({
             <div>
               <p className="text-[13px] font-medium text-text-primary">Funciones de IA opcionales</p>
               <p className="text-[12px] text-text-secondary">
-                Habilita extracción transitoria con OpenRouter Vision en Ejercicio y Nutrición.
+                Habilita extracción transitoria con Gemini Vision / IA en Ejercicio y Nutrición.
               </p>
             </div>
             <label className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[44px]">

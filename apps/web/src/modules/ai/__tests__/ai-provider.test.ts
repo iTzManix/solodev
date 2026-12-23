@@ -1,0 +1,136 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  extractJsonFromModelText,
+  GeminiProvider,
+} from '@/modules/ai/server/gemini-provider';
+import { NullProvider } from '@/modules/ai/server/null-provider';
+import {
+  checkInMemoryRateLimit,
+  resetInMemoryRateLimit,
+} from '@/modules/ai/server/rate-limit';
+
+describe('modules/ai', () => {
+  test('extracts plain and fenced JSON from model text', () => {
+    resetInMemoryRateLimit();
+    expect(extractJsonFromModelText('{"ok":true}')).toEqual({ ok: true });
+    expect(extractJsonFromModelText('```json\n{"title":"Push"}\n```')).toEqual({
+      title: 'Push',
+    });
+  });
+
+  test('GeminiProvider calls primary model with x-goog-api-key header', async () => {
+    const calls: Array<{ url: string; apiKey: string | null }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const headers = new Headers(init?.headers);
+      calls.push({ url: String(input), apiKey: headers.get('x-goog-api-key') });
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '{"title":"Push","exercises":[]}' }],
+              },
+            },
+          ],
+          usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 45 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiProvider({
+      apiKey: 'test-gemini-key-12345',
+      primaryModel: 'gemini-helium',
+      fallbackModel: 'gemini-3.1-flash-lite',
+      fetchImpl: mockFetch,
+    });
+
+    const result = await provider.generateVisionJson({
+      feature: 'fitness_parse_tile',
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+      imageBase64: 'AAAA',
+      mimeType: 'image/jpeg',
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.model).toBe('gemini-helium');
+      expect(result.fallbackUsed).toBe(false);
+      expect(result.inputTokens).toBe(120);
+      expect(result.outputTokens).toBe(45);
+    }
+    expect(calls.length).toBe(1);
+    expect(calls[0]?.url).toContain('gemini-helium:generateContent');
+    expect(calls[0]?.apiKey).toBe('test-gemini-key-12345');
+  });
+
+  test('GeminiProvider falls back to secondary model on 429', async () => {
+    const modelsHit: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      modelsHit.push(url);
+      if (url.includes('gemini-helium')) {
+        return new Response('rate limit', { status: 429 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"title":"Pull","exercises":[]}' }] } }],
+          usageMetadata: { promptTokenCount: 90, candidatesTokenCount: 30 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiProvider({
+      apiKey: 'test-gemini-key-12345',
+      primaryModel: 'gemini-helium',
+      fallbackModel: 'gemini-3.1-flash-lite',
+      fetchImpl: mockFetch,
+    });
+
+    const result = await provider.generateVisionJson({
+      feature: 'fitness_parse_tile',
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+      imageBase64: 'AAAA',
+      mimeType: 'image/jpeg',
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.model).toBe('gemini-3.1-flash-lite');
+      expect(result.fallbackUsed).toBe(true);
+    }
+    expect(modelsHit.length).toBe(2);
+  });
+
+  test('NullProvider returns AI_DISABLED when disabled', async () => {
+    const provider: { generateVisionJson: GeminiProvider['generateVisionJson'] } =
+      new NullProvider('disabled');
+    const result = await provider.generateVisionJson({
+      feature: 'fitness_parse_tile',
+      systemPrompt: '',
+      userPrompt: '',
+      imageBase64: '',
+      mimeType: 'image/jpeg',
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.code).toBe('AI_DISABLED');
+      expect(result.status).toBe(403);
+    }
+  });
+
+  test('in-memory rate limit enforces hourly quota per owner', () => {
+    resetInMemoryRateLimit();
+    const base = 1_700_000_000_000;
+    expect(checkInMemoryRateLimit('u1', base, 2).allowed).toBe(true);
+    expect(checkInMemoryRateLimit('u1', base + 1000, 2).allowed).toBe(true);
+    expect(checkInMemoryRateLimit('u1', base + 2000, 2).allowed).toBe(false);
+    // Different owner is unaffected
+    expect(checkInMemoryRateLimit('u2', base + 2000, 2).allowed).toBe(true);
+    // After 1 hour window expires
+    expect(checkInMemoryRateLimit('u1', base + 3_600_001, 2).allowed).toBe(true);
+  });
+});

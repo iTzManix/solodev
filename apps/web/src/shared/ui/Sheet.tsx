@@ -10,12 +10,14 @@ export function Sheet({
   onClose,
   title,
   description,
+  size = 'md',
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   description?: string;
+  size?: 'md' | 'lg';
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -44,7 +46,8 @@ export function Sheet({
       />
       <div
         className={cn(
-          'relative z-10 w-full md:w-[400px] max-h-[85dvh] md:max-h-none md:h-full',
+          'relative z-10 w-full max-h-[88dvh] md:max-h-none md:h-full',
+          size === 'lg' ? 'md:w-[560px]' : 'md:w-[400px]',
           'rounded-t-lg md:rounded-none border-t md:border-t-0 md:border-l border-border-default bg-surface-1',
           'flex flex-col overscroll-contain-y safe-area-bottom',
         )}

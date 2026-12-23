@@ -73,3 +73,43 @@ export function readJobsEnv(): JobsEnv | null {
   });
   return parsed.success ? parsed.data : null;
 }
+
+const modelIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9._/:+-]{2,100}$/, 'Identificador de modelo inválido');
+
+const aiEnvSchema = z.object({
+  GEMINI_API_KEY: z.string().trim().min(10).optional(),
+  GEMINI_MODEL_PRIMARY: modelIdSchema.default('gemini-helium'),
+  GEMINI_MODEL_FALLBACK: modelIdSchema.default('gemini-3.1-flash-lite'),
+  OPENROUTER_API_KEY: z.string().trim().min(10).optional(),
+  OPENROUTER_MODEL_VISION: modelIdSchema.default('google/gemma-3-27b-it:free'),
+});
+
+export type AiEnv = z.infer<typeof aiEnvSchema>;
+
+export function readAiEnv(): AiEnv {
+  const optionalNonEmpty = (raw: string | undefined) => {
+    const trimmed = raw?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : undefined;
+  };
+
+  const parsed = aiEnvSchema.safeParse({
+    GEMINI_API_KEY: optionalNonEmpty(process.env.GEMINI_API_KEY),
+    GEMINI_MODEL_PRIMARY: optionalNonEmpty(process.env.GEMINI_MODEL_PRIMARY),
+    GEMINI_MODEL_FALLBACK: optionalNonEmpty(process.env.GEMINI_MODEL_FALLBACK),
+    OPENROUTER_API_KEY: optionalNonEmpty(process.env.OPENROUTER_API_KEY),
+    OPENROUTER_MODEL_VISION: optionalNonEmpty(process.env.OPENROUTER_MODEL_VISION),
+  });
+
+  if (parsed.success) return parsed.data;
+
+  return {
+    GEMINI_API_KEY: undefined,
+    GEMINI_MODEL_PRIMARY: 'gemini-helium',
+    GEMINI_MODEL_FALLBACK: 'gemini-3.1-flash-lite',
+    OPENROUTER_API_KEY: undefined,
+    OPENROUTER_MODEL_VISION: 'google/gemma-3-27b-it:free',
+  };
+}

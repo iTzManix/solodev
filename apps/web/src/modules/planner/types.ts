@@ -150,6 +150,25 @@ export type TodayOverviewPayload = {
   checkin: DailyCheckinRow | null;
   score: DailyScoreBreakdown;
   heatmap: HeatmapEntry[];
+  fitness_today?: {
+    sessions_count: number;
+    total_sets: number;
+    total_volume_kg: number;
+    total_duration_s: number;
+    sessions: Array<{
+      id: string;
+      kind: string;
+      title: string;
+      total_sets: number;
+      total_volume_kg: number;
+      duration_s: number;
+    }>;
+  };
+  fitness_week?: {
+    week_sessions: number;
+    weekly_target: number;
+    weekly_streak: number;
+  };
 };
 
 export type ImportedScheduleBlock = {

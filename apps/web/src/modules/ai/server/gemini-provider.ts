@@ -1,0 +1,232 @@
+import type {
+  AiProvider,
+  AiVisionJsonFailure,
+  AiVisionJsonRequest,
+  AiVisionJsonResult,
+} from '@/modules/ai/types';
+
+const GEMINI_API_HOST = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const DEFAULT_TIMEOUT_MS = 22_000;
+const FALLBACK_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+
+type GeminiResponsePayload = {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        text?: string;
+      }>;
+    };
+  }>;
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+  };
+};
+
+export function extractJsonFromModelText(rawText: string): unknown {
+  const trimmed = rawText.trim();
+  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  const candidate = fenced && fenced[1] ? fenced[1].trim() : trimmed;
+  return JSON.parse(candidate) as unknown;
+}
+
+export class GeminiProvider implements AiProvider {
+  readonly name = 'gemini' as const;
+
+  constructor(
+    private readonly options: {
+      apiKey: string;
+      primaryModel: string;
+      fallbackModel: string;
+      fetchImpl?: typeof fetch;
+    },
+  ) {}
+
+  async generateVisionJson(request: AiVisionJsonRequest): Promise<AiVisionJsonResult> {
+    const startedAt = Date.now();
+    const models = [this.options.primaryModel];
+    if (
+      this.options.fallbackModel &&
+      this.options.fallbackModel !== this.options.primaryModel
+    ) {
+      models.push(this.options.fallbackModel);
+    }
+
+    let lastFailure: AiVisionJsonFailure | null = null;
+
+    for (let i = 0; i < models.length; i += 1) {
+      const model = models[i] ?? this.options.primaryModel;
+      const isFallback = i > 0;
+
+      const attempt = await this.callModel(model, request, startedAt, isFallback);
+      if (attempt.ok) {
+        return attempt;
+      }
+
+      lastFailure = attempt.failure;
+      if (!attempt.shouldFallback) {
+        return attempt.failure;
+      }
+    }
+
+    return (
+      lastFailure ?? {
+        ok: false,
+        provider: this.name,
+        model: this.options.primaryModel,
+        code: 'AI_UPSTREAM_ERROR',
+        message: 'No se pudo obtener respuesta de Gemini.',
+        status: 502,
+        latencyMs: Date.now() - startedAt,
+      }
+    );
+  }
+
+  private async callModel(
+    model: string,
+    request: AiVisionJsonRequest,
+    startedAt: number,
+    fallbackUsed: boolean,
+  ): Promise<
+    | { ok: true; provider: 'gemini'; model: string; data: unknown; inputTokens: number; outputTokens: number; latencyMs: number; fallbackUsed: boolean }
+    | { ok: false; shouldFallback: boolean; failure: AiVisionJsonFailure }
+  > {
+    const fetchFn = this.options.fetchImpl ?? fetch;
+    const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const url = `${GEMINI_API_HOST}${encodeURIComponent(model)}:generateContent`;
+
+    try {
+      const response = await fetchFn(url, {
+        method: 'POST',
+        headers: {
+          'x-goog-api-key': this.options.apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: request.systemPrompt }],
+          },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: request.userPrompt },
+                {
+                  inlineData: {
+                    mimeType: request.mimeType,
+                    data: request.imageBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+            maxOutputTokens: request.maxOutputTokens ?? 2048,
+          },
+        }),
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+
+      const latencyMs = Date.now() - startedAt;
+
+      if (!response.ok) {
+        const shouldFallback = FALLBACK_STATUSES.has(response.status);
+        const isRateLimit = response.status === 429;
+        return {
+          ok: false,
+          shouldFallback,
+          failure: {
+            ok: false,
+            provider: this.name,
+            model,
+            code: isRateLimit ? 'AI_RATE_LIMITED' : 'AI_UPSTREAM_ERROR',
+            message: isRateLimit
+              ? 'Límite temporal de Gemini alcanzado. Reintenta en unos segundos.'
+              : 'El modelo de IA respondió con un error temporal.',
+            status: isRateLimit ? 429 : 502,
+            latencyMs,
+          },
+        };
+      }
+
+      const payload = (await response.json()) as GeminiResponsePayload;
+      const inputTokens = Math.max(0, payload.usageMetadata?.promptTokenCount ?? 0);
+      const outputTokens = Math.max(0, payload.usageMetadata?.candidatesTokenCount ?? 0);
+      const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+
+      if (!rawText.trim()) {
+        return {
+          ok: false,
+          shouldFallback: true,
+          failure: {
+            ok: false,
+            provider: this.name,
+            model,
+            code: 'AI_INVALID_JSON',
+            message: 'Gemini devolvió una respuesta vacía para esta franja.',
+            status: 502,
+            latencyMs,
+            inputTokens,
+            outputTokens,
+          },
+        };
+      }
+
+      try {
+        const parsed = extractJsonFromModelText(rawText);
+        return {
+          ok: true,
+          provider: this.name,
+          model,
+          data: parsed,
+          inputTokens,
+          outputTokens,
+          latencyMs,
+          fallbackUsed,
+        };
+      } catch {
+        return {
+          ok: false,
+          shouldFallback: true,
+          failure: {
+            ok: false,
+            provider: this.name,
+            model,
+            code: 'AI_INVALID_JSON',
+            message: 'La respuesta del modelo no tuvo formato JSON válido.',
+            status: 502,
+            latencyMs,
+            inputTokens,
+            outputTokens,
+          },
+        };
+      }
+    } catch (err) {
+      const latencyMs = Date.now() - startedAt;
+      const isAbort = err instanceof Error && err.name === 'AbortError';
+      return {
+        ok: false,
+        shouldFallback: true,
+        failure: {
+          ok: false,
+          provider: this.name,
+          model,
+          code: isAbort ? 'AI_TIMEOUT' : 'AI_UPSTREAM_ERROR',
+          message: isAbort
+            ? 'Tiempo de espera agotado analizando la franja.'
+            : 'Error de red al conectar con Gemini.',
+          status: isAbort ? 504 : 502,
+          latencyMs,
+        },
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

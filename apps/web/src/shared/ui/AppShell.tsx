@@ -39,7 +39,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { href: '/hoy', label: 'Hoy', icon: Sun, colorVar: '--cat-routine-icon' },
   { href: '/planner', label: 'Planner', icon: CalendarDays, colorVar: '--cat-deep_work-icon' },
-  { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon', phase: 'F3' },
+  { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon' },
   { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon', phase: 'F6' },
   { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon', phase: 'F5' },
   { href: '/dinero', label: 'Dinero', icon: Wallet, colorVar: '--cat-money-icon', phase: 'F4' },
@@ -281,6 +281,18 @@ export function AppShell({
         <div className="flex flex-col gap-2">
           {[
             {
+              href: '/ejercicio?new=manual',
+              label: 'Registrar ejercicio',
+              icon: Dumbbell,
+              colorVar: '--cat-fitness-icon',
+            },
+            {
+              href: '/ejercicio?new=screenshot',
+              label: 'Captura desplazada de gym',
+              icon: Activity,
+              colorVar: '--cat-fitness-icon',
+            },
+            {
               href: '/planner?tab=horario&new=block',
               label: 'Nuevo bloque horario',
               icon: CalendarDays,
@@ -343,7 +355,7 @@ export function AppShell({
             );
           })}
           <p className="text-[12px] text-text-secondary pt-2">
-            En F3–F6 se añadirán aquí gasto rápido (BOB), sesión de ejercicio, comida y Regla 48 h.
+            En F4–F6 se añadirán aquí gasto rápido (BOB), comida y Regla 48 h.
           </p>
         </div>
       </Sheet>

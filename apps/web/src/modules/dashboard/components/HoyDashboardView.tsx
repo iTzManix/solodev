@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Dumbbell,
   Flame,
   Plus,
   Sparkles,
@@ -616,6 +617,48 @@ export function HoyDashboardView({
               </ul>
             )}
           </Card>
+
+          {data.fitness_today && data.fitness_week ? (
+            <Card>
+              <CardHeader
+                title="Ejercicio"
+                action={
+                  <Link
+                    href="/ejercicio"
+                    className="text-[12px] text-text-secondary hover:text-text-primary inline-flex items-center gap-1"
+                  >
+                    <span>Abrir</span>
+                    <ArrowRight className="size-3" />
+                  </Link>
+                }
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Dumbbell
+                    className="size-4 shrink-0"
+                    style={{ color: 'var(--cat-fitness-icon)' }}
+                    strokeWidth={1.75}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-text-primary truncate">
+                      {data.fitness_today.sessions_count > 0
+                        ? `${data.fitness_today.sessions_count} ses · ${data.fitness_today.total_sets} ser${Number(data.fitness_today.total_volume_kg) > 0 ? ` · ${Math.round(Number(data.fitness_today.total_volume_kg))} kg` : ''}`
+                        : 'Sin sesión registrada hoy'}
+                    </p>
+                    <p className="text-[12px] font-mono tabular-nums text-text-muted">
+                      Semana {data.fitness_week.week_sessions}/{data.fitness_week.weekly_target} ·
+                      Racha {data.fitness_week.weekly_streak} sem
+                    </p>
+                  </div>
+                </div>
+                <Link href="/ejercicio?new=manual" className="shrink-0">
+                  <Button variant="secondary" size="sm">
+                    Registrar
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          ) : null}
 
           {data.active_cycle ? (
             <Card>
