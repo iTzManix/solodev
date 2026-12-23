@@ -1,6 +1,6 @@
 # solodev: resumen y plan
 
-> Estado: **planificación v3 (cerrada, lista para F0)**. Última revisión: 2026-12-22.
+> Estado: **F0 y F1 completadas y desplegadas en `preview` (`us-east-2`)**. Última revisión: 2026-12-22.
 > Ubicación del repositorio: `C:\dev\solodev` (fuera de OneDrive).
 > Dispositivos objetivo: **Android (PWA)** + **PC (navegador)**.
 > Zona horaria por defecto: `America/La_Paz` (UTC−4). Moneda principal: **BOB** (con soporte opcional para USD).
@@ -99,24 +99,24 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 
 | Fase | Entrega | Criterio de "listo" |
 | --- | --- | --- |
-| **F0. Fundaciones** | Monorepo con Bun, Next.js + `interactive-widget=resizes-content`, tokens dark/light (Notion/Vercel), PWA online-first + `/offline`, Amplify app + backend (`sessionStore: 'cookie'`), `/login` propio (email/contraseña, `disableSignUp: true`), perfil (`America/La_Paz`, `BOB`, jornada `05:00–23:30`) | Entro desde Android, instalo la PWA, inicio sesión y cambio entre dark/light |
-| **F1. Hoy + Planner + Horario DnD** | Calendario nativo semanal/diario al minuto con DnD (jornada `05:00–23:30`, sueño colapsable, solapamientos lado a lado, `task_id` opcional), importador opcional de `docs/plantillas/horario_60_dias.xlsx` (colores → categorías + columna J) y `.csv`, Kanban de tareas, hábitos `build` + anti-hábitos `avoid` (confirmación 1 toque en check-in 20:45), ciclo de 60 días (Top 3) y **punteo diario 0–100** (normalización dinámica + pesos configurables + snapshot histórico) | Planifico y uso mi día real una semana entera desde Android |
-| **F2. Recordatorios y Compras** | Servicio Go (`services/jobs`) dueño de EventBridge + DynamoDB + Web Push detrás de endpoint interno autenticado, recordatorios enlazados a bloques/hábitos, listas de compras | Recibo notificaciones puntuales en Android a hora de La Paz |
-| **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** procesada en memoria **franja por franja** (`/api/fitness/parse-tile`, progreso 1/N, sin guardar imagen) con borrador editable (`1,2,3,F`, volumen, carga muscular, sentimiento), **racha semanal por meta** y gráficas | Subo una captura desplazada real y los datos quedan guardados en < 30 s |
-| **F4. Dinero y Negocios** | Cuentas con saldo vivo opcional (BOB/USD con tasa manual configurable y editable por transacción), gastos rápidos (< 10 s), categorías, presupuestos, suscripciones con aviso, **Regla 48 h con aviso Web Push al vencer**, vista Startup, gráficas diario/semanal/mensual | Registro mis gastos un mes completo |
-| **F5. Mente** | Libros Kanban + cola ordenada de 60 días, cronómetro de lectura basado en timestamp (`started_at`, páginas/min), notas, diario Markdown seguro, meditación | Veo mi ritmo real de lectura y constancia |
-| **F6. Nutrición** | Registro híbrido (1 toque para comida limpia/plantilla + modo detallado opcional USDA + escáner código de barras Open Food Facts + **foto de plato transitoria vía OpenRouter Vision → JSON editable sin guardar imagen**), alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
-| **F7. IA y Pulido** | Sugerencias de recetas/alternativas con OpenRouter, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup semanal en S3, passkeys (huella Android / Windows Hello) | Todo funciona incluso si OpenRouter está caído |
+| ✅ **F0. Fundaciones** | Monorepo con Bun, Next.js + `interactive-widget=resizes-content`, tokens dark/light (Notion/Vercel), PWA online-first + `/offline`, Amplify app + backend (`sessionStore: 'cookie'`), `/login` propio (email/contraseña, `disableSignUp: true`), perfil (`America/La_Paz`, `BOB`, jornada `05:00–23:30`) | Entro desde Android, instalo la PWA, inicio sesión y cambio entre dark/light |
+| ✅ **F1. Hoy + Planner + Horario DnD** | Calendario nativo semanal/diario al minuto con DnD (jornada `05:00–23:30`, sueño colapsable, solapamientos lado a lado, `task_id` opcional), importador opcional de `docs/plantillas/horario_60_dias.xlsx` (colores → categorías + columna J) y `.csv`, Kanban de tareas, hábitos `build` + anti-hábitos `avoid` (confirmación 1 toque en check-in 20:45), ciclo de 60 días (Top 3) y **punteo diario 0–100** (normalización dinámica + pesos configurables + snapshot histórico) | Planifico y uso mi día real una semana entera desde Android |
+| ⏳ **F2. Recordatorios y Compras** | Servicio Go (`services/jobs`) dueño de EventBridge + DynamoDB + Web Push detrás de endpoint interno autenticado, recordatorios enlazados a bloques/hábitos, listas de compras | Recibo notificaciones puntuales en Android a hora de La Paz |
+| ⏳ **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, cardio) + carga de **captura desplazada** procesada en memoria **franja por franja** (`/api/fitness/parse-tile`, progreso 1/N, sin guardar imagen) con borrador editable (`1,2,3,F`, volumen, carga muscular, sentimiento), **racha semanal por meta** y gráficas | Subo una captura desplazada real y los datos quedan guardados en < 30 s |
+| ⏳ **F4. Dinero y Negocios** | Cuentas con saldo vivo opcional (BOB/USD con tasa manual configurable y editable por transacción), gastos rápidos (< 10 s), categorías, presupuestos, suscripciones con aviso, **Regla 48 h con aviso Web Push al vencer**, vista Startup, gráficas diario/semanal/mensual | Registro mis gastos un mes completo |
+| ⏳ **F5. Mente** | Libros Kanban + cola ordenada de 60 días, cronómetro de lectura basado en timestamp (`started_at`, páginas/min), notas, diario Markdown seguro, meditación | Veo mi ritmo real de lectura y constancia |
+| ⏳ **F6. Nutrición** | Registro híbrido (1 toque para comida limpia/plantilla + modo detallado opcional USDA + escáner código de barras Open Food Facts + **foto de plato transitoria vía OpenRouter Vision → JSON editable sin guardar imagen**), alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
+| ⏳ **F7. IA y Pulido** | Sugerencias de recetas/alternativas con OpenRouter, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup semanal en S3, passkeys (huella Android / Windows Hello) | Todo funciona incluso si OpenRouter está caído |
 
-## 8. Estado previo a F0
+## 8. Estado actual del proyecto (post-F1)
 
-- ✅ **Bun 1.5.0**, **Node.js 24.13.1**, **Go 1.27.4** instalados.
-- ✅ **AWS CLI v2.44.6** + **`aws login`** autenticado (perfil `default`, región seleccionada `us-east-2`).
-- ✅ **AWS Agent Toolkit** + **26 skills** (incluido `aws-amplify`) + **AWS MCP Server** configurados.
-- ✅ Plantilla real de horario lista en `docs/plantillas/horario_60_dias.xlsx`.
-- ℹ️ Entorno de contenedores local: `kiri` en lugar de Docker Desktop (al iniciar F0 se verifica si expone CLI `docker` para `aws amplifygen3 local run`; si no, se desarrolla directamente contra el backend `preview` en la nube).
-- ⏳ Crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).
-- ⏳ Conectar el repositorio remoto en GitHub (`git remote add origin ...`) cuando lo crees.
+- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`).
+- ✅ **Migraciones SQL aplicadas:** `20261222233000_init_core.sql` (F0) y `20261223030000_init_planner_and_dashboard.sql` (F1).
+- ✅ **Calidad local en verde:** `bun test` (**24 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (15/15 rutas + `Proxy`).
+- ✅ **Herramientas:** Bun 1.5.0, Node.js 24.13.1, Go 1.27.4, AWS CLI v2.44.6 (`aws login`, `us-east-2`) y plantilla `docs/plantillas/horario_60_dias.xlsx`.
+- ℹ️ Entorno de contenedores local: `kiri` en lugar de Docker Desktop; actualmente el despliegue y las pruebas de backend se ejecutan contra el entorno `preview` en la nube.
+- ⏳ Pendientes operativos: ejecutar auditoría `aws amplifygen3 db lint --env preview` + scripts de aislamiento RLS (`apps/web/scripts/check-rls-core.mjs` y `check-rls-planner.mjs`), crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings) y conectar remoto en GitHub (`git remote add origin ...`).
+- 🔜 **Siguiente fase:** **F2 (Recordatorios Web Push en Go + Compras)**.
 
 ## 9. Índice de documentos
 

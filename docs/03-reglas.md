@@ -8,7 +8,7 @@
 
 1. Toda la app **DEBE** requerir sesión activa. Rutas públicas permitidas únicamente: `/login`, `/offline`, `manifest.webmanifest`, `sw.js`, íconos y assets estáticos.
 2. La verificación de sesión **DEBE** ejecutarse en el servidor (middleware de Next.js con `createServerAuth` + validación explícita en cada route handler y Server Action), usando en cliente el patrón oficial de Amplify Gen 3 (`sessionStore: 'cookie'` con cookie `__Host-`). Ocultar UI en cliente **no** es seguridad.
-3. El registro público **DEBE** desactivarse en `amplify.jsonc` (`backend.auth.emailAndPassword.disableSignUp: true`) tras crear mi cuenta principal. Usuarios nuevos solo vía CLI (`aws amplifygen3 backend user create`).
+3. El registro público **DEBE** desactivarse en `amplify.jsonc` (`backend.auth.emailAndPassword.disableSignUp: true`) tras crear mi cuenta principal. Usuarios nuevos solo vía CLI (`aws amplifygen3 backend user create`, **sin** flag `--password`: la contraseña de ≥ 12 caracteres se ingresa de forma interactiva y oculta).
 4. **NO DEBE** existir ningún `grant` al rol `anon` en tablas o funciones con datos.
 5. **Todas** las tablas en `public` **DEBEN** tener RLS activo y políticas `owner_id = (select auth.uid())` para `select`, `insert`, `update` y `delete`.
 6. Cada migración que crea una tabla **DEBE** incluir en el mismo archivo: tabla + constraints + índices + `grant` a `authenticated` + políticas RLS + trigger `updated_at`.
@@ -60,6 +60,7 @@
 3. El proyecto **DEBE** mantenerse fuera de OneDrive (`C:\dev\solodev`).
 4. **Región única y mínimo privilegio en AWS:** todos los recursos regionales (Amplify, Lambda, EventBridge Scheduler, DynamoDB, S3) **DEBEN** crearse exclusivamente en la región seleccionada del proyecto (`us-east-2`). Amplify **DEBE** mantenerse en modo `scoped` (sin permisos IAM directos sobre EventBridge ni DynamoDB); esas operaciones viven aisladas en el servicio Go (`services/jobs`) detrás de un endpoint interno autenticado por secreto.
 5. **Stack local vs. nube (`kiri`):** si el entorno local expone CLI compatible con `docker`/`finch`, se usa `aws amplifygen3 local run`; en caso contrario se desarrolla y prueba directamente contra el entorno `preview` en la nube (plan Basic \$0).
+6. **Dependencias server-only y TypeScript:** librerías exclusivas de servidor (como `exceljs`) **DEBEN** declararse en `serverExternalPackages` dentro de `next.config.ts` (nunca importarse en cliente). `typescript` **DEBE** mantenerse en el rango soportado por `eslint-config-next` (`5.9.x`, `< 6.1.0`) para evitar fallos en `typescript-eslint`.
 
 ## 5. Validación de entradas y archivos
 
@@ -92,7 +93,7 @@
 
 ## 8. Seguridad HTTP
 
-1. **CSP estricta con nonce** configurada en Next.js (`headers()` / middleware, ya que `amplify.jsonc` no define cabeceras): `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + `AMPLIFY_BACKEND_URL`; `img-src 'self' data: blob:`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`.
+1. **CSP estricta con nonce** configurada en Next.js (`src/proxy.ts`, ya que `amplify.jsonc` no define cabeceras): `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + `AMPLIFY_BACKEND_URL`; `img-src 'self' data: blob:`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`. En Next.js 16.2+, `src/proxy.ts` **DEBE** reenviar `Content-Security-Policy` (junto a `x-nonce`) en `requestHeaders` para que Next.js inyecte el nonce en sus scripts internos de hidratación; `<meta name="theme-color">` y el `<script nonce>` del tema en `<head>` llevan `suppressHydrationWarning`.
 2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras y foto transitoria de platos).
 3. Mutaciones en route handlers: solo `POST`/`PATCH`/`DELETE`, validando sesión y cabecera `Origin`.
 4. Auditoría de dependencias: `bun audit` y `govulncheck` en CI + Dependabot en GitHub.
@@ -121,7 +122,7 @@
 
 1. **Fechas:** `timestamptz` siempre; agrupaciones diarias por `local_date` en la zona del perfil (`America/La_Paz`). Prohibido `new Date().toISOString().slice(0, 10)` para calcular "hoy".
 2. **Dinero:** `numeric(14,2)` + `currency` (`BOB` principal). Nunca `float`.
-3. **Migraciones inmutables:** nunca editar una migración ya aplicada en `preview` o `production`; siempre crear una nueva.
+3. **Migraciones inmutables:** nunca editar una migración ya aplicada en `preview` o `production`; siempre crear una nueva. En funciones SQL con `set search_path = ''`, **NO** calificar `extract(isodow from ...)` como `pg_catalog.extract(...)` (es palabra clave gramatical en PostgreSQL y lanza `42601`), y castear columnas `time` explícitamente a `interval` al llamar `pg_catalog.to_char(col::interval, 'HH24:MI')`.
 4. **Arquitectura modular:** seguir la anatomía de [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md#21-anatomía-fija-de-un-módulo-appswebsrcmodulesnombre). `app/` solo compone; módulos solo se comunican vía `index.ts`; `shared/` nunca importa de `modules/`.
 5. **Calidad:** TypeScript `strict: true`, ESLint + Prettier con 0 warnings. Go: `gofmt`, `go vet`, `golangci-lint`. Código en inglés; UI y docs en español.
 6. **Pruebas:** `bun test` para lógica de dominio (rachas, punteo, calendario/excepciones, parser de capturas, fechas La Paz, dinero) y `go test ./...` para Lambdas.

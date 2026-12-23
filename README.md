@@ -2,7 +2,7 @@
 
 Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de mi vida: horario interactivo con drag-and-drop, tareas Kanban, hábitos, punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA/OFF), lectura/diario y finanzas en BOB/USD.
 
-> Estado: **planificación v3 (cerrada, lista para F0)**. Ubicación: `C:\dev\solodev`.
+> Estado: **en desarrollo — F0 y F1 completadas y desplegadas en `preview` (`us-east-2`)**. Ubicación: `C:\dev\solodev`.
 
 ## Documentación
 
@@ -13,8 +13,23 @@ Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de 
 | [Diseño e interfaz](docs/02-diseno-ui.md) | Estética Notion/Vercel (anti-slop), tokens dark/light, íconos de color, gráficas, DnD, punteo, skeletons y lazy loading |
 | [Reglas](docs/03-reglas.md) | Seguridad, compatibilidad Bun/Amplify, rendimiento móvil, costos y Git |
 
-## Stack previsto
+## Stack actual
 
-Bun + Next.js 16.2+ (TypeScript strict) · Tailwind CSS v4 (100 % tokens) · AWS Amplify (`us-east-2`: PostgreSQL 17, Auth, Data API, hosting) · Go en AWS Lambda para jobs · USDA FoodData Central + Open Food Facts · OpenRouter (IA opcional).
+Bun 1.5 + Next.js 16.5.3 + React 19.3 (TypeScript 5.9 strict) · Tailwind CSS v4 (100 % tokens) · `@dnd-kit` (Kanban) · `exceljs` (server-only, importador `.xlsx`) · AWS Amplify Gen 3 (`us-east-2`: PostgreSQL 17, Better Auth, Data API, hosting) · Go en AWS Lambda (F2+) · USDA FoodData Central + Open Food Facts (F6) · OpenRouter (IA opcional).
 
 Zona horaria por defecto: `America/La_Paz` · Moneda principal: `BOB`.
+
+## Comandos principales
+
+```powershell
+# Desarrollo y verificaciones (desde raíz o apps/web)
+bun dev
+bun test
+bun run typecheck
+bun run lint
+bun run build
+
+# Despliegue a Amplify preview (us-east-2)
+Set-Location C:\dev\SoloDev\apps\web
+aws amplifygen3 deploy --region us-east-2
+```

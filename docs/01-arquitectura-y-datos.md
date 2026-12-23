@@ -54,10 +54,10 @@ flowchart LR
 
 ### Bun + Next.js en AWS Amplify
 
-Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. El adaptador `@aws-amplifygen3/adapter-nextjs` empaqueta Next.js para el runtime SSR de Amplify (Node.js 24):
+Amplify detecta `apps/web/bun.lock` y ejecuta `bun install --frozen-lockfile`. El adaptador `@aws-amplifygen3/adapter-nextjs` empaqueta Next.js 16.5.3 para el runtime SSR de Amplify (Node.js 24). `apps/web/next.config.ts` inyecta `AMPLIFY_BACKEND_URL` y `AMPLIFY_BACKEND_PUBLISHABLE_KEY` en el build y declara `serverExternalPackages: ['exceljs']` para mantener el parser `.xlsx` exclusivamente en servidor:
 
 ```jsonc
-// apps/web/amplify.jsonc (base prevista)
+// apps/web/amplify.jsonc (configuración real en producción/preview)
 {
   "name": "solodev",
   "deploy": {
@@ -68,8 +68,9 @@ Amplify detecta `bun.lock` y ejecuta `bun install --frozen-lockfile`. El adaptad
 }
 ```
 
-- **Local:** `bun install`, `bun dev`, `bun test`, `bun run lint`, `bun run typecheck`.
-- **Compatibilidad:** dentro de `apps/web/src/**` se usan solo APIs estándar Web/Node (nunca `Bun.file`, `Bun.sql`, etc.).
+- **Local:** el `package.json` raíz delega a `apps/web` vía `bun --cwd apps/web` (`bun dev`, `bun test`, `bun run lint`, `bun run typecheck`, `bun run build`).
+- **Sesión y CSP:** `apps/web/src/proxy.ts` valida sesión en servidor con `createServerAuth` (`storageKey: 'solodev-auth'`), genera un nonce por request y reenvía `Content-Security-Policy` junto con `x-nonce` en los `requestHeaders` para hidratación de Next.js.
+- **Compatibilidad:** dentro de `apps/web/src/**` se usan solo APIs estándar Web/Node (nunca `Bun.file`, `Bun.sql`, etc.; regla aplicada en ESLint).
 
 ## 2. Estructura del repositorio (modular estilo NestJS)
 
@@ -79,15 +80,18 @@ Cada funcionalidad es un módulo autocontenido con la misma anatomía en TypeScr
 C:\dev\solodev\
 ├── AGENTS.md                        # Contexto y reglas para agentes de IA
 ├── README.md
-├── package.json                     # Workspaces Bun
-├── bun.lock
-├── docs/                            # Plan, arquitectura, diseño, reglas + docs/adr/
+├── package.json                     # Scripts raíz delegados vía `bun --cwd apps/web`
+├── docs/                            # Plan, arquitectura, diseño, reglas + docs/plantillas/
 ├── apps/
 │   └── web/                         # App Next.js (PWA) desplegada en Amplify
 │       ├── amplify.jsonc            # Config Amplify (commiteado)
+│       ├── bun.lock                 # Lockfile de apps/web (commiteado)
+│       ├── next.config.ts           # env Amplify + serverExternalPackages: ['exceljs']
 │       ├── migrations/              # Migraciones SQL secuenciales (commiteadas)
+│       ├── scripts/                 # Scripts de verificación RLS e íconos PWA
 │       ├── public/                  # manifest.webmanifest, icons/, sw.js
 │       └── src/
+│           ├── proxy.ts             # Middleware Next.js 16: auth SSR + CSP con nonce
 │           ├── app/                 # SOLO rutas y layouts (composición, cero lógica)
 │           │   ├── layout.tsx       # Viewport interactive-widget=resizes-content, tema, fuentes
 │           │   ├── (auth)/login/
@@ -205,7 +209,9 @@ flowchart TD
 | Tabla | Columnas clave | Notas |
 | --- | --- | --- |
 | `profiles` | `owner_id` (PK), `display_name`, `timezone` (`America/La_Paz`), `locale` (`es-BO`), `currency` (`BOB`), `default_usd_bob_rate numeric(10,4)`, `week_starts_on` (`1` = lunes), `day_start_time time` (`05:00`), `day_end_time time` (`23:30`), `theme` (`dark`/`light`/`system`), `checkin_time` (`20:45`), `score_weights jsonb` (`{"build":40,"avoid":25,"blocks":25,"lifestyle":10}`), `ai_enabled` (`boolean`) | Config global del usuario |
-| `life_categories` | `slug`, `name`, `icon` (Lucide), `color_token` (`indigo`/`cyan`/`emerald`/`amber`/`blue`/`violet`/`rose`/`zinc`), `position` | Semilla basada en tu horario: `sleep`, `routine`, `fitness`, `nutrition`, `deep_work`, `study`, `leisure`, `money` |
+| `life_categories` | `slug`, `name`, `icon` (Lucide), `color_token` (`indigo`/`cyan`/`emerald`/`green`/`amber`/`blue`/`violet`/`rose`/`zinc`), `position` | Semilla basada en tu horario: `sleep`, `routine`, `fitness`, `nutrition`, `deep_work`, `study`, `leisure`, `money` |
+
+RPC `ensure_core_bootstrap(p_display_name)` (`security invoker`, `set search_path = ''`): crea de forma idempotente el perfil y las 8 categorías globales del usuario autenticado.
 
 ### 4.2 `planner`: horario DnD, Kanban, hábitos, ciclos, punteo, recordatorios y compras (F1–F2)
 
@@ -213,24 +219,25 @@ flowchart TD
 | --- | --- | --- |
 | `cycles` | `name` ("Plan 60 Días"), `starts_on`, `ends_on`, `status` (`active`/`completed`/`archived`) | Ciclos de enfoque (60 días, trimestre, etc.) |
 | `cycle_goals` | `cycle_id`, `title`, `category_id`, `priority` (1..3), `progress_pct`, `notes` | Top 3 Profesional (Startup MVP Go, Empleo Backend, Inglés B2→C1) |
-| `schedule_blocks` | `title`, `category_id`, `weekdays smallint[]` (1=Lun..7=Dom, vacío si es puntual), `local_date date` (solo si es bloque puntual), `task_id uuid` (FK nullable a `tasks` para time-blocking opcional), `start_time time`, `end_time time`, `crosses_midnight boolean`, `notes`, `location`, `valid_from`, `valid_until`, `remind_min_before smallint`, `is_flexible boolean`, `position` | **Cualquier hora y duración** (`check (end_time > start_time or crosses_midnight)` para Sueño 22:00–05:30). Soporta drag-and-drop y solapamientos lado a lado |
+| `schedule_blocks` | `title`, `category_id`, `weekdays smallint[]` (1=Lun..7=Dom, vacío si es puntual), `local_date date` (solo si es bloque puntual), `task_id uuid` (FK nullable a `tasks` para time-blocking opcional), `start_time time`, `end_time time`, `crosses_midnight boolean`, `is_key_block boolean`, `notes`, `location`, `valid_from`, `valid_until`, `remind_min_before smallint`, `is_flexible boolean`, `position`, `completed_at timestamptz` | **Cualquier hora y duración** (`check (end_time > start_time or crosses_midnight)` para Sueño 22:00–05:30). Soporta drag-and-drop y solapamientos lado a lado |
 | `schedule_exceptions` | `block_id`, `local_date`, `kind` (`skip` \| `override`), `override_start time`, `override_end time`, `override_title`, `override_date date`, `completed_at` | Al arrastrar/redimensionar un bloque **solo para hoy**, se guarda aquí sin dañar la rutina semanal |
 | `boards` | `name`, `category_id`, `position` | "Personal", "Startup MVP", "Empleo Backend", "Inglés" |
 | `board_columns` | `board_id`, `name`, `position`, `is_done boolean` | Por hacer / En progreso / Hecho |
 | `tasks` | `board_id`, `column_id`, `cycle_goal_id`, `title`, `notes_md`, `priority` (1–4), `category_id`, `due_at`, `planned_date`, `estimate_min`, `position numeric`, `completed_at`, `rrule` | `position numeric` (fractional indexing para DnD sin reescribir toda la columna) |
 | `checklist_items` | `task_id`, `text`, `done`, `position` | Subtareas |
-| `habits` | `name`, `category_id`, `polarity` (`build` \| `avoid`), `kind` (`check` \| `count` \| `duration`), `target_value`, `unit`, `rrule`, `remind_at time`, `points_weight smallint` (1–5), `start_date` | `build` = construir (Agua 3 L, Skincare, Lectura 45 m); `avoid` = **hábito a eliminar** (0 Shorts/TikTok/Porn, 0 masas, 0 comida rápida, celular fuera de cama 21:45) |
+| `habits` | `name`, `category_id`, `polarity` (`build` \| `avoid`), `kind` (`check` \| `count` \| `duration`), `target_value`, `unit`, `weekdays smallint[]`, `rrule`, `remind_at time`, `points_weight smallint` (1–5), `start_date`, `position smallint` | `build` = construir (Agua 3 L, Skincare, Lectura 45 m); `avoid` = **hábito a eliminar** (0 Shorts/TikTok/Porn, 0 masas, 0 comida rápida, celular fuera de cama 21:45) |
 | `habit_logs` | `habit_id`, `local_date`, `status` (`done` \| `skipped` \| `relapsed`), `value`, `note` | `unique (habit_id, local_date)`. Para `avoid`: pendientes ("en curso") durante el día; `done` = día limpio confirmado en el check-in 20:45 (o día anterior), `relapsed` = recaída registrable en cualquier momento |
 | `daily_checkins` | `local_date` (unique por dueño), `score smallint` (0–100), `score_breakdown jsonb`, `mood` (1–5), `energy` (1–5), `sleep_hours numeric(3,1)`, `wins_note`, `improve_note`, `checked_in_at` | Check-in nocturno (20:45) + snapshot congelado del puntaje y desglose para no alterar historial pasado |
-| `reminders` | `title`, `body`, `remind_at`, `rrule`, `source_type`, `source_id`, `status`, `scheduler_name` | Vinculado a EventBridge Scheduler |
-| `shopping_lists` | `name`, `category_id` | Supermercado, Farmacia, Casa |
-| `shopping_items` | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `checked_at`, `recipe_id` | Opción "Pasar a gasto" al comprar |
+| `reminders` (F2) | `title`, `body`, `remind_at`, `rrule`, `source_type`, `source_id`, `status`, `scheduler_name` | Vinculado a EventBridge Scheduler |
+| `shopping_lists` (F2) | `name`, `category_id` | Supermercado, Farmacia, Casa |
+| `shopping_items` (F2) | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `checked_at`, `recipe_id` | Opción "Pasar a gasto" al comprar |
 
-Funciones RPC:
-- `agenda_range(from_date, to_date)`: expande `schedule_blocks` + `schedule_exceptions` + `tasks(planned_date)` + `reminders`.
-- `move_schedule_block(block_id, scope, local_date, new_weekday, new_start, new_end)`: maneja el drop/resize del calendario tanto para **solo este día** (`override`) como para **toda la serie** (`series`).
-- `daily_score_breakdown(local_date)`: calcula el **punteo 0–100** con **normalización dinámica** sobre los componentes aplicables ese día (usando `profiles.score_weights` y `habits.points_weight` 1–5); al cerrar el check-in congela `score` y `score_breakdown` en `daily_checkins`.
-- `habit_streaks()`: racha actual, mejor racha y % últimos 30/60 días.
+Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `authenticated`):
+- `ensure_default_board()`: crea de forma idempotente el tablero `"Personal"` (`Por hacer` / `En progreso` / `Hecho`) si el usuario aún no tiene tableros.
+- `agenda_range(p_from_date, p_to_date)`: expande `schedule_blocks` recurrentes y puntuales, aplicando `schedule_exceptions` (`skip` / `override`, incluidos bloques movidos desde fuera del rango).
+- `move_schedule_block(p_block_id, p_scope, p_local_date, p_new_weekday, p_new_start, p_new_end, p_new_date)`: maneja drop/resize para **solo este día** (`day` → `override`) o **toda la serie** (`series`).
+- `daily_score_breakdown(p_local_date)`: calcula el **punteo 0–100** con **normalización dinámica** sobre los componentes aplicables ese día (usando `profiles.score_weights` y `habits.points_weight` 1–5); al cerrar el check-in congela `score` y `score_breakdown` en `daily_checkins`.
+- `habit_streaks(p_reference_date)`: racha actual, mejor racha y cumplimiento de últimos 30/60 días.
 
 ### 4.3 `fitness`: capturas desplazadas, series individuales, baile/MMA y progreso (F3)
 
@@ -339,21 +346,31 @@ Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
 
 ### 4.9 `dashboard`: Hoy (F1)
 
-Sin tablas propias. RPC `today_overview(local_date)` devuelve en **una sola consulta**: punteo del día, bloque horario actual y siguiente, hábitos del día (`build` y `avoid`), tareas planificadas, sesión de ejercicio, comidas limpias/macros, minutos leídos y gasto del día en BOB.
+Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta** (alcance F1): `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score` y `heatmap` de los últimos 60 días (en F3/F4/F5/F6 se agregarán ejercicio, dinero, lectura y nutrición).
+
+### 4.10 Migraciones aplicadas y scripts de verificación RLS
+
+| Archivo | Fase | Contenido |
+| --- | --- | --- |
+| `apps/web/migrations/20261222233000_init_core.sql` | F0 | Esquema `private` (`touch_updated_at`), `profiles`, `life_categories`, RLS y RPC `ensure_core_bootstrap` |
+| `apps/web/migrations/20261223030000_init_planner_and_dashboard.sql` | F1 | 11 tablas de `planner` + `daily_checkins` + 6 RPCs (`ensure_default_board`, `agenda_range`, `move_schedule_block`, `daily_score_breakdown`, `habit_streaks`, `today_overview`) |
+| `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
+| `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 
 ## 5. Route Handlers (`apps/web/src/app/api`)
 
-| Ruta | Métodos | Módulo | Función |
-| --- | --- | --- | --- |
-| `/api/planner/import-schedule` | POST | planner | Importa `.xlsx` (detectando colores de `docs/plantillas/horario_60_dias.xlsx` y secciones opcionales de columna `J`) o `.csv` agrupando franjas contiguas (con vista previa) |
-| `/api/planner/reminders` | POST/PATCH/DELETE | planner | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
-| `/api/push/subscribe` | POST/DELETE | notifications | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
-| `/api/fitness/parse-tile` | POST | fitness | Recibe una franja vertical en memoria de captura desplazada → OpenRouter Vision → JSON validado con Zod (descarta imagen) |
-| `/api/fitness/parse-text` | POST | fitness | Parsea resumen en texto plano |
-| `/api/nutrition/search` | GET | nutrition | Búsqueda unificada (Local → USDA + Open Food Facts) |
-| `/api/nutrition/barcode/[code]` | GET | nutrition | Consulta código de barras en Open Food Facts |
-| `/api/nutrition/parse-meal-photo` | POST | nutrition | Recibe foto de comida en memoria → OpenRouter Vision → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
-| `/api/ai/[feature]` | POST | ai | Alternativas de comidas, revisión semanal (con rate limit) |
+| Ruta | Métodos | Módulo | Estado | Función |
+| --- | --- | --- | --- | --- |
+| `/api/session` | GET | core | ✅ F0 | Verifica y devuelve la sesión activa del usuario autenticado (`401` si no hay sesión) |
+| `/api/planner/import-schedule` | POST | planner | ✅ F1 | Importa `.xlsx` (`docs/plantillas/horario_60_dias.xlsx` con colores y columna `J`) o `.csv` (máx. 2 MB, validación de sesión y `Origin`, vista previa JSON sin escritura directa) |
+| `/api/planner/reminders` | POST/PATCH/DELETE | planner | ⏳ F2 | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
+| `/api/push/subscribe` | POST/DELETE | notifications | ⏳ F2 | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
+| `/api/fitness/parse-tile` | POST | fitness | ⏳ F3 | Recibe una franja vertical en memoria de captura desplazada → OpenRouter Vision → JSON validado con Zod (descarta imagen) |
+| `/api/fitness/parse-text` | POST | fitness | ⏳ F3 | Parsea resumen en texto plano |
+| `/api/nutrition/search` | GET | nutrition | ⏳ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
+| `/api/nutrition/barcode/[code]` | GET | nutrition | ⏳ F6 | Consulta código de barras en Open Food Facts |
+| `/api/nutrition/parse-meal-photo` | POST | nutrition | ⏳ F6 | Recibe foto de comida en memoria → OpenRouter Vision → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
+| `/api/ai/[feature]` | POST | ai | ⏳ F7 | Alternativas de comidas, revisión semanal (con rate limit) |
 
 ## 6. Jobs en Go (`services/jobs`)
 
