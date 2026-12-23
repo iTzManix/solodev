@@ -1,0 +1,12 @@
+{
+  "name": "solodev-monorepo",
+  "private": true,
+  "scripts": {
+    "dev": "bun --cwd apps/web dev",
+    "build": "bun --cwd apps/web build",
+    "lint": "bun --cwd apps/web lint",
+    "typecheck": "bun --cwd apps/web typecheck",
+    "test": "bun --cwd apps/web test",
+    "format:check": "bun --cwd apps/web format:check"
+  }
+}

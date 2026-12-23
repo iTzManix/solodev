@@ -1,0 +1,272 @@
+/* ==========================================================================
+   solodev Design Tokens — Notion / Vercel / Linear (Anti-AI-Slop)
+   Regla: Primitivos solo dentro de este archivo. Componentes solo consumen
+   tokens semánticos (vía variables CSS o Tailwind @theme inline).
+   ========================================================================== */
+
+:root {
+  /* --- 1. Primitivos --- */
+  --p-white: #ffffff;
+  --p-black: #0a0a0a;
+
+  --p-neutral-50: #fafafa;
+  --p-neutral-100: #f4f4f5;
+  --p-neutral-150: #efeff2;
+  --p-neutral-200: #ebebef;
+  --p-neutral-250: #e4e4e7;
+  --p-neutral-300: #d4d4d8;
+  --p-neutral-400: #a1a1aa;
+  --p-neutral-500: #71717a;
+  --p-neutral-600: #52525b;
+  --p-neutral-700: #424242;
+  --p-neutral-750: #2e2e2e;
+  --p-neutral-800: #27272a;
+  --p-neutral-825: #242424;
+  --p-neutral-850: #222222;
+  --p-neutral-875: #1c1c1c;
+  --p-neutral-900: #171717;
+  --p-neutral-925: #141414;
+  --p-neutral-950: #111111;
+  --p-neutral-975: #0a0a0a;
+
+  --p-blue-400: #60a5fa;
+  --p-blue-500: #3b82f6;
+  --p-blue-600: #2563eb;
+
+  --p-emerald-400: #34d399;
+  --p-emerald-600: #059669;
+
+  --p-green-400: #4ade80;
+  --p-green-600: #16a34a;
+  --p-green-700: #15803d;
+
+  --p-amber-400: #fbbf24;
+  --p-amber-600: #d97706;
+  --p-amber-700: #b45309;
+
+  --p-violet-400: #a78bfa;
+  --p-violet-600: #7c3aed;
+
+  --p-cyan-400: #22d3ee;
+  --p-cyan-600: #0891b2;
+
+  --p-rose-400: #fb7185;
+  --p-rose-600: #e11d48;
+
+  --p-indigo-400: #818cf8;
+  --p-indigo-600: #4f46e5;
+
+  --p-red-400: #f87171;
+  --p-red-600: #dc2626;
+
+  /* --- 2. Escala, radios, movimiento y capas (invariantes de tema) --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 260ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --z-sticky: 10;
+  --z-nav: 20;
+  --z-drag: 30;
+  --z-sheet: 40;
+  --z-modal: 50;
+  --z-toast: 60;
+
+  /* --- 3. Semánticos: Light mode --- */
+  color-scheme: light;
+
+  --bg-canvas: var(--p-white);
+  --bg-subtle: var(--p-neutral-50);
+  --surface-1: var(--p-white);
+  --surface-2: var(--p-neutral-100);
+  --surface-3: var(--p-neutral-250);
+
+  --border-subtle: var(--p-neutral-200);
+  --border-default: var(--p-neutral-300);
+  --border-strong: var(--p-neutral-400);
+
+  --text-primary: var(--p-neutral-900);
+  --text-secondary: var(--p-neutral-600);
+  --text-muted: var(--p-neutral-500);
+
+  --action-primary-bg: var(--p-neutral-900);
+  --action-primary-fg: var(--p-white);
+  --action-primary-hover: var(--p-neutral-800);
+
+  --accent-focus: var(--p-blue-600);
+  --overlay: rgb(9 9 11 / 0.45);
+
+  /* Categorías (Light) */
+  --cat-deep_work-icon: var(--p-blue-600);
+  --cat-fitness-icon: var(--p-emerald-600);
+  --cat-nutrition-icon: var(--p-amber-700);
+  --cat-study-icon: var(--p-violet-600);
+  --cat-routine-icon: var(--p-cyan-600);
+  --cat-money-icon: var(--p-green-700);
+  --cat-leisure-icon: var(--p-rose-600);
+  --cat-sleep-icon: var(--p-indigo-600);
+  --cat-zinc-icon: var(--p-neutral-600);
+
+  --cat-mix-bg: 10%;
+  --cat-mix-border: 30%;
+
+  --cat-deep_work-bg: color-mix(in oklab, var(--cat-deep_work-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-deep_work-border: color-mix(in oklab, var(--cat-deep_work-icon) var(--cat-mix-border), transparent);
+  --cat-fitness-bg: color-mix(in oklab, var(--cat-fitness-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-fitness-border: color-mix(in oklab, var(--cat-fitness-icon) var(--cat-mix-border), transparent);
+  --cat-nutrition-bg: color-mix(in oklab, var(--cat-nutrition-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-nutrition-border: color-mix(in oklab, var(--cat-nutrition-icon) var(--cat-mix-border), transparent);
+  --cat-study-bg: color-mix(in oklab, var(--cat-study-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-study-border: color-mix(in oklab, var(--cat-study-icon) var(--cat-mix-border), transparent);
+  --cat-routine-bg: color-mix(in oklab, var(--cat-routine-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-routine-border: color-mix(in oklab, var(--cat-routine-icon) var(--cat-mix-border), transparent);
+  --cat-money-bg: color-mix(in oklab, var(--cat-money-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-money-border: color-mix(in oklab, var(--cat-money-icon) var(--cat-mix-border), transparent);
+  --cat-leisure-bg: color-mix(in oklab, var(--cat-leisure-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-leisure-border: color-mix(in oklab, var(--cat-leisure-icon) var(--cat-mix-border), transparent);
+  --cat-sleep-bg: color-mix(in oklab, var(--cat-sleep-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-sleep-border: color-mix(in oklab, var(--cat-sleep-icon) var(--cat-mix-border), transparent);
+  --cat-zinc-bg: color-mix(in oklab, var(--cat-zinc-icon) var(--cat-mix-bg), var(--surface-1));
+  --cat-zinc-border: color-mix(in oklab, var(--cat-zinc-icon) var(--cat-mix-border), transparent);
+
+  /* Estados y gráficas (Light) */
+  --status-success: var(--p-green-600);
+  --status-warning: var(--p-amber-600);
+  --status-danger: var(--p-red-600);
+  --status-failure-set: var(--p-rose-600);
+
+  --status-success-bg: color-mix(in oklab, var(--status-success) 10%, var(--surface-1));
+  --status-warning-bg: color-mix(in oklab, var(--status-warning) 10%, var(--surface-1));
+  --status-danger-bg: color-mix(in oklab, var(--status-danger) 10%, var(--surface-1));
+
+  --skeleton-base: var(--p-neutral-150);
+  --skeleton-highlight: #f8f8fa;
+
+  --chart-grid: var(--p-neutral-250);
+  --chart-axis: var(--p-neutral-500);
+  --chart-1: var(--cat-deep_work-icon);
+  --chart-2: var(--cat-fitness-icon);
+  --chart-3: var(--cat-study-icon);
+  --chart-4: var(--cat-nutrition-icon);
+  --chart-5: var(--cat-leisure-icon);
+  --chart-6: var(--cat-routine-icon);
+}
+
+/* --- Semánticos: Dark mode (por defecto) --- */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-canvas: var(--p-neutral-975);
+  --bg-subtle: var(--p-neutral-950);
+  --surface-1: var(--p-neutral-925);
+  --surface-2: var(--p-neutral-875);
+  --surface-3: var(--p-neutral-825);
+
+  --border-subtle: var(--p-neutral-850);
+  --border-default: var(--p-neutral-750);
+  --border-strong: var(--p-neutral-700);
+
+  --text-primary: #ededed;
+  --text-secondary: var(--p-neutral-400);
+  --text-muted: var(--p-neutral-500);
+
+  --action-primary-bg: var(--p-neutral-50);
+  --action-primary-fg: var(--p-neutral-975);
+  --action-primary-hover: var(--p-neutral-250);
+
+  --accent-focus: var(--p-blue-500);
+  --overlay: rgb(0 0 0 / 0.72);
+
+  /* Categorías (Dark) */
+  --cat-deep_work-icon: var(--p-blue-400);
+  --cat-fitness-icon: var(--p-emerald-400);
+  --cat-nutrition-icon: var(--p-amber-400);
+  --cat-study-icon: var(--p-violet-400);
+  --cat-routine-icon: var(--p-cyan-400);
+  --cat-money-icon: var(--p-green-400);
+  --cat-leisure-icon: var(--p-rose-400);
+  --cat-sleep-icon: var(--p-indigo-400);
+  --cat-zinc-icon: var(--p-neutral-400);
+
+  --cat-mix-bg: 12%;
+  --cat-mix-border: 32%;
+
+  /* Estados y gráficas (Dark) */
+  --status-success: var(--p-emerald-400);
+  --status-warning: var(--p-amber-400);
+  --status-danger: var(--p-red-400);
+  --status-failure-set: var(--p-rose-400);
+
+  --skeleton-base: #1b1b1b;
+  --skeleton-highlight: #2a2a2a;
+
+  --chart-grid: var(--p-neutral-850);
+  --chart-axis: var(--p-neutral-500);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+
+    --bg-canvas: var(--p-neutral-975);
+    --bg-subtle: var(--p-neutral-950);
+    --surface-1: var(--p-neutral-925);
+    --surface-2: var(--p-neutral-875);
+    --surface-3: var(--p-neutral-825);
+
+    --border-subtle: var(--p-neutral-850);
+    --border-default: var(--p-neutral-750);
+    --border-strong: var(--p-neutral-700);
+
+    --text-primary: #ededed;
+    --text-secondary: var(--p-neutral-400);
+    --text-muted: var(--p-neutral-500);
+
+    --action-primary-bg: var(--p-neutral-50);
+    --action-primary-fg: var(--p-neutral-975);
+    --action-primary-hover: var(--p-neutral-250);
+
+    --accent-focus: var(--p-blue-500);
+    --overlay: rgb(0 0 0 / 0.72);
+
+    --cat-deep_work-icon: var(--p-blue-400);
+    --cat-fitness-icon: var(--p-emerald-400);
+    --cat-nutrition-icon: var(--p-amber-400);
+    --cat-study-icon: var(--p-violet-400);
+    --cat-routine-icon: var(--p-cyan-400);
+    --cat-money-icon: var(--p-green-400);
+    --cat-leisure-icon: var(--p-rose-400);
+    --cat-sleep-icon: var(--p-indigo-400);
+    --cat-zinc-icon: var(--p-neutral-400);
+
+    --cat-mix-bg: 12%;
+    --cat-mix-border: 32%;
+
+    --status-success: var(--p-emerald-400);
+    --status-warning: var(--p-amber-400);
+    --status-danger: var(--p-red-400);
+    --status-failure-set: var(--p-rose-400);
+
+    --skeleton-base: #1b1b1b;
+    --skeleton-highlight: #2a2a2a;
+
+    --chart-grid: var(--p-neutral-850);
+    --chart-axis: var(--p-neutral-500);
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "solodev",
+  "deploy": {
+    "install": "bun install --frozen-lockfile",
+    "build": "npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "appName": "solodev",
+      "emailAndPassword": {
+        "enabled": true,
+        "disableSignUp": true,
+        "minPasswordLength": 12
+      },
+      "trustedOrigins": [
+        "http://localhost:3000"
+      ]
+    }
+  },
+  "env": {
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "solodev",
+          "emailAndPassword": {
+            "enabled": true,
+            "disableSignUp": true,
+            "minPasswordLength": 12
+          }
+        }
+      }
+    }
+  }
+}
