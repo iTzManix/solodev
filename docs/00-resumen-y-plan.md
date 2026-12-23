@@ -110,15 +110,15 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 
 ## 8. Estado actual del proyecto (post-F3)
 
-- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `v39c8o3fmj`).
+- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `wjvfuin619`).
 - ✅ **Servicio Go `solodev-jobs-preview`** desplegado vía CloudFormation en `us-east-2` (2 Lambdas `provided.al2023`/`arm64`, DynamoDB `PAY_PER_REQUEST` + SSE, EventBridge Scheduler `America/La_Paz`, HTTP API v2 con throttling `20/10` y logs a 14 días), enlazado a Amplify vía `JOBS_API_URL`, `VAPID_PUBLIC_KEY` y `JOBS_API_SECRET` (`--secret`).
 - ✅ **IA transitoria enlazada:** `GEMINI_API_KEY` configurada en Amplify `preview` (`--secret`) y `.env.local`, detrás de `AiProvider` (`GeminiProvider`: `gemini-helium` → fallback automático `gemini-3.1-flash-lite`, `OpenRouterProvider` opcional y `NullProvider`).
-- ✅ **Migraciones SQL aplicadas:** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2) y `20261223060000_init_fitness_and_ai.sql` (F3).
-- ℹ️ **Auditoría RLS/seguridad:** F0–F2 verificadas con `db lint` en `(0 rows)`. Para F3 queda pendiente ejecutar `aws amplifygen3 db lint --env preview` una vez iniciado el daemon de Kiri/Docker (y `scripts/check-rls-fitness.mjs` si se desean probar 2 usuarios).
+- ✅ **Migraciones SQL aplicadas:** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2), `20261223060000_init_fitness_and_ai.sql` (F3) y `20261223070000_index_workout_sets_exercise_fk.sql` (F3: índice FK).
+- ✅ **Auditoría RLS/seguridad en verde:** `aws amplifygen3 db lint --env preview` ejecutado con **`(0 rows)`** (cero hallazgos en F0–F3).
 - ✅ **Calidad local en verde:** `bun test` (**53 pruebas pasando**, 192 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**20/20 rutas** + `Proxy`).
 - ✅ **Herramientas:** Bun 1.5.0, Node.js 24.13.1, Go 1.27.4, AWS CLI v2.44.6 (`aws login`, `us-east-2`) y plantilla `docs/plantillas/horario_60_dias.xlsx`.
 - ℹ️ Entorno de contenedores local: `kiri` en lugar de Docker Desktop; el despliegue y las pruebas de backend se ejecutan contra `preview` en la nube.
-- ⏳ Pendientes operativos: iniciar Kiri y correr `aws amplifygen3 db lint --env preview`, crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings) y conectar remoto en GitHub (`git remote add origin ...`).
+- ⏳ Pendiente operativo: crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).
 - 🔜 **Siguiente fase:** **F4 (Dinero y Negocios: BOB/USD, presupuestos, suscripciones, Regla 48 h con Web Push y Startup)**.
 
 ## 9. Índice de documentos
