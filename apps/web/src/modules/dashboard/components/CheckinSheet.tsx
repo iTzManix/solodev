@@ -29,6 +29,7 @@ function CheckinFormBody({
   initialLogs,
   keyBlocks,
   weights,
+  lifestyle,
   existingCheckin,
   onSaved,
 }: {
@@ -37,6 +38,7 @@ function CheckinFormBody({
   initialLogs: HabitLogRow[];
   keyBlocks: AgendaBlock[];
   weights: ScoreWeights;
+  lifestyle?: { earned: number; possible: number };
   existingCheckin: DailyCheckinRow | null;
   onSaved: () => Promise<void>;
 }) {
@@ -83,8 +85,9 @@ function CheckinFormBody({
         logsByHabitId: draftStatuses,
         keyBlocks,
         localDate: targetDate,
+        lifestyle,
       }),
-    [keyBlocks, draftStatuses, scheduledHabits, targetDate, weights],
+    [keyBlocks, draftStatuses, scheduledHabits, targetDate, weights, lifestyle],
   );
 
   const setStatus = (habitId: string, next: HabitLogStatus | null) => {
@@ -411,6 +414,7 @@ export function CheckinSheet({
   todayLogs,
   todayKeyBlocks,
   weights,
+  todayLifestyle,
   todayCheckin,
   onSaved,
 }: {
@@ -422,6 +426,7 @@ export function CheckinSheet({
   todayLogs: HabitLogRow[];
   todayKeyBlocks: AgendaBlock[];
   weights: ScoreWeights;
+  todayLifestyle?: { earned: number; possible: number };
   todayCheckin: DailyCheckinRow | null;
   onSaved: () => Promise<void>;
 }) {
@@ -492,6 +497,7 @@ export function CheckinSheet({
           initialLogs={activeLogs}
           keyBlocks={dayMode === 'today' ? todayKeyBlocks : []}
           weights={weights}
+          lifestyle={dayMode === 'today' ? todayLifestyle : undefined}
           existingCheckin={dayMode === 'today' ? todayCheckin : null}
           onSaved={async () => {
             await onSaved();

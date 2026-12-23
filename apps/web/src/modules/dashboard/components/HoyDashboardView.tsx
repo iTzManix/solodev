@@ -14,6 +14,7 @@ import {
   Sparkles,
   Square,
   Target,
+  Utensils,
   Wallet,
 } from 'lucide-react';
 import { formatMoneyFromCents } from '@/shared/lib/money';
@@ -117,6 +118,10 @@ export function HoyDashboardView({
       logsByHabitId,
       keyBlocks: data.agenda_blocks,
       localDate: data.local_date,
+      lifestyle: {
+        earned: data.score.buckets.lifestyle.earned,
+        possible: data.score.buckets.lifestyle.possible,
+      },
     });
   }, [data, logsByHabitId]);
 
@@ -751,6 +756,47 @@ export function HoyDashboardView({
             </Card>
           ) : null}
 
+          {data.nutrition_today ? (
+            <Card>
+              <CardHeader
+                title="Nutrición"
+                action={
+                  <Link
+                    href="/nutricion"
+                    className="text-[12px] text-text-secondary hover:text-text-primary inline-flex items-center gap-1"
+                  >
+                    <span>Abrir</span>
+                    <ArrowRight className="size-3" />
+                  </Link>
+                }
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Utensils
+                    className="size-4 shrink-0"
+                    style={{ color: 'var(--cat-nutrition-icon)' }}
+                    strokeWidth={1.75}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium text-text-primary truncate">
+                      {data.nutrition_today.clean_meals_count}/{data.nutrition_today.clean_meals_target}{' '}
+                      limpias · {Math.round(Number(data.nutrition_today.kcal))} kcal
+                    </p>
+                    <p className="text-[12px] font-mono tabular-nums text-text-muted">
+                      P {Math.round(Number(data.nutrition_today.protein_g))}g · Agua{' '}
+                      {data.nutrition_today.water_ml} ml
+                    </p>
+                  </div>
+                </div>
+                <Link href="/nutricion?new=quick" className="shrink-0">
+                  <Button variant="secondary" size="sm">
+                    Comida
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          ) : null}
+
           {data.active_cycle ? (
             <Card>
               <CardHeader
@@ -814,6 +860,10 @@ export function HoyDashboardView({
         todayLogs={data.habit_logs_today}
         todayKeyBlocks={data.agenda_blocks.filter((b) => b.is_key_block)}
         weights={data.profile.score_weights}
+        todayLifestyle={{
+          earned: data.score.buckets.lifestyle.earned,
+          possible: data.score.buckets.lifestyle.possible,
+        }}
         todayCheckin={data.checkin}
         onSaved={() => load(data.profile.timezone)}
       />

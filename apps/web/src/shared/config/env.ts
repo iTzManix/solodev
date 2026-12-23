@@ -113,3 +113,16 @@ export function readAiEnv(): AiEnv {
     OPENROUTER_MODEL_VISION: 'google/gemma-3-27b-it:free',
   };
 }
+
+export type NutritionEnv = {
+  usdaApiKey: string;
+  usingDemoKey: boolean;
+};
+
+export function readNutritionEnv(): NutritionEnv {
+  const raw = process.env.USDA_API_KEY?.trim();
+  if (raw && raw.length >= 10) {
+    return { usdaApiKey: raw, usingDemoKey: false };
+  }
+  return { usdaApiKey: 'DEMO_KEY', usingDemoKey: true };
+}

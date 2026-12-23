@@ -191,6 +191,20 @@ export type TodayOverviewPayload = {
     } | null;
     reading_streak: number;
   };
+  nutrition_today?: {
+    kcal: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+    kcal_target: number;
+    protein_target: number;
+    clean_meals_count: number;
+    clean_meals_target: number;
+    total_meals_count: number;
+    water_ml: number;
+    water_ml_target: number;
+    clean_streak: number;
+  };
 };
 
 export type ImportedScheduleBlock = {

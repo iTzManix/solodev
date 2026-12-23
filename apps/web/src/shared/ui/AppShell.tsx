@@ -10,6 +10,7 @@ import {
   BookText,
   Brain,
   CalendarDays,
+  Camera,
   CheckSquare,
   Dumbbell,
   FileSpreadsheet,
@@ -42,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/hoy', label: 'Hoy', icon: Sun, colorVar: '--cat-routine-icon' },
   { href: '/planner', label: 'Planner', icon: CalendarDays, colorVar: '--cat-deep_work-icon' },
   { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon' },
-  { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon', phase: 'F6' },
+  { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon' },
   { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon' },
   { href: '/dinero', label: 'Dinero', icon: Wallet, colorVar: '--cat-money-icon' },
   { href: '/compras', label: 'Compras', icon: ShoppingBag, colorVar: '--cat-leisure-icon' },
@@ -323,6 +324,18 @@ export function AppShell({
               colorVar: '--cat-fitness-icon',
             },
             {
+              href: '/nutricion?new=quick',
+              label: 'Registrar comida (1 toque)',
+              icon: Utensils,
+              colorVar: '--cat-nutrition-icon',
+            },
+            {
+              href: '/nutricion?new=photo',
+              label: 'Escanear plato con foto IA',
+              icon: Camera,
+              colorVar: '--cat-nutrition-icon',
+            },
+            {
               href: '/mente?tab=libros&new=reading',
               label: 'Sesión de lectura',
               icon: BookOpen,
@@ -402,9 +415,6 @@ export function AppShell({
               </Link>
             );
           })}
-          <p className="text-[12px] text-text-secondary pt-2">
-            En F6 se añadirá aquí el registro rápido de comida.
-          </p>
         </div>
       </Sheet>
 

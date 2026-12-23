@@ -652,6 +652,181 @@ export type MeditationSessionRow = {
   updated_at: string;
 };
 
+export type FoodSource = 'usda' | 'openfoodfacts' | 'fatsecret' | 'custom';
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+export type MealEntryMode = 'quick_clean' | 'detailed' | 'photo_vision';
+export type NutriScore = 'a' | 'b' | 'c' | 'd' | 'e';
+
+export type DietPlanRules = {
+  clean_meals_target: number;
+  rule_one_third: boolean;
+  avoid_pastries: boolean;
+  avoid_fast_food: boolean;
+};
+
+export type DietPlanRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  kcal_target: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+  fiber_g: number;
+  water_ml_target: number;
+  active_from: string | null;
+  active_until: string | null;
+  is_active: boolean;
+  rules: DietPlanRules;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type FoodRow = {
+  id: string;
+  owner_id: string;
+  external_source: FoodSource;
+  external_id: string | null;
+  barcode: string | null;
+  name: string;
+  name_es: string;
+  brand: string;
+  category: string;
+  kcal_100g: number;
+  protein_100g: number;
+  carbs_100g: number;
+  fat_100g: number;
+  fiber_100g: number | null;
+  sugar_100g: number | null;
+  sodium_mg_100g: number | null;
+  nutriscore: NutriScore | null;
+  is_clean: boolean;
+  tags: string[];
+  raw_meta: Record<string, unknown>;
+  cached_until: string | null;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type FoodServingRow = {
+  id: string;
+  owner_id: string;
+  food_id: string;
+  external_serving_id: string | null;
+  label: string;
+  grams: number;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RecipeRow = {
+  id: string;
+  owner_id: string;
+  title: string;
+  instructions_md: string;
+  servings: number;
+  prep_min: number | null;
+  meal_slot: MealSlot;
+  is_clean: boolean;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type RecipeIngredientRow = {
+  id: string;
+  owner_id: string;
+  recipe_id: string;
+  food_id: string;
+  serving_id: string | null;
+  quantity: number;
+  grams: number;
+  note: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type RecipeMacrosViewRow = {
+  recipe_id: string;
+  owner_id: string;
+  title: string;
+  servings: number;
+  ingredient_count: number;
+  total_kcal: number;
+  total_protein_g: number;
+  total_carbs_g: number;
+  total_fat_g: number;
+  total_fiber_g: number;
+  per_serving_kcal: number;
+  per_serving_protein_g: number;
+  per_serving_carbs_g: number;
+  per_serving_fat_g: number;
+  per_serving_fiber_g: number;
+};
+
+export type MealPlanEntryRow = {
+  id: string;
+  owner_id: string;
+  local_date: string;
+  slot: MealSlot;
+  recipe_id: string | null;
+  food_id: string | null;
+  label: string;
+  servings: number;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MealLogRow = {
+  id: string;
+  owner_id: string;
+  eaten_at: string;
+  local_date: string;
+  slot: MealSlot;
+  entry_mode: MealEntryMode;
+  label: string;
+  recipe_id: string | null;
+  food_id: string | null;
+  serving_id: string | null;
+  quantity: number;
+  grams: number | null;
+  kcal: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  is_clean_meal: boolean;
+  rule_one_third_ok: boolean;
+  ai_items: Array<Record<string, unknown>>;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FoodSwapRow = {
+  id: string;
+  owner_id: string;
+  food_id: string;
+  alternative_food_id: string;
+  reason: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WaterLogRow = {
+  id: string;
+  owner_id: string;
+  local_date: string;
+  amount_ml: number;
+  logged_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -1506,9 +1681,254 @@ export type Database = {
         Update: Partial<Pick<MeditationSessionRow, 'started_at' | 'local_date' | 'minutes' | 'technique' | 'note'>>;
         Relationships: [];
       };
+      diet_plans: {
+        Row: DietPlanRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          kcal_target?: number;
+          protein_g?: number;
+          carbs_g?: number;
+          fat_g?: number;
+          fiber_g?: number;
+          water_ml_target?: number;
+          active_from?: string | null;
+          active_until?: string | null;
+          is_active?: boolean;
+          rules?: DietPlanRules;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            DietPlanRow,
+            | 'name'
+            | 'kcal_target'
+            | 'protein_g'
+            | 'carbs_g'
+            | 'fat_g'
+            | 'fiber_g'
+            | 'water_ml_target'
+            | 'active_from'
+            | 'active_until'
+            | 'is_active'
+            | 'rules'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      foods: {
+        Row: FoodRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          external_source?: FoodSource;
+          external_id?: string | null;
+          barcode?: string | null;
+          name: string;
+          name_es?: string;
+          brand?: string;
+          category?: string;
+          kcal_100g?: number;
+          protein_100g?: number;
+          carbs_100g?: number;
+          fat_100g?: number;
+          fiber_100g?: number | null;
+          sugar_100g?: number | null;
+          sodium_mg_100g?: number | null;
+          nutriscore?: NutriScore | null;
+          is_clean?: boolean;
+          tags?: string[];
+          raw_meta?: Record<string, unknown>;
+          cached_until?: string | null;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            FoodRow,
+            | 'barcode'
+            | 'name'
+            | 'name_es'
+            | 'brand'
+            | 'category'
+            | 'kcal_100g'
+            | 'protein_100g'
+            | 'carbs_100g'
+            | 'fat_100g'
+            | 'fiber_100g'
+            | 'sugar_100g'
+            | 'sodium_mg_100g'
+            | 'nutriscore'
+            | 'is_clean'
+            | 'tags'
+            | 'raw_meta'
+            | 'cached_until'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      food_servings: {
+        Row: FoodServingRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          food_id: string;
+          external_serving_id?: string | null;
+          label: string;
+          grams: number;
+          is_default?: boolean;
+        };
+        Update: Partial<Pick<FoodServingRow, 'label' | 'grams' | 'is_default'>>;
+        Relationships: [];
+      };
+      recipes: {
+        Row: RecipeRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          title: string;
+          instructions_md?: string;
+          servings?: number;
+          prep_min?: number | null;
+          meal_slot?: MealSlot;
+          is_clean?: boolean;
+          tags?: string[];
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            RecipeRow,
+            'title' | 'instructions_md' | 'servings' | 'prep_min' | 'meal_slot' | 'is_clean' | 'tags' | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      recipe_ingredients: {
+        Row: RecipeIngredientRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          recipe_id: string;
+          food_id: string;
+          serving_id?: string | null;
+          quantity?: number;
+          grams: number;
+          note?: string;
+        };
+        Update: Partial<Pick<RecipeIngredientRow, 'food_id' | 'serving_id' | 'quantity' | 'grams' | 'note'>>;
+        Relationships: [];
+      };
+      meal_plan_entries: {
+        Row: MealPlanEntryRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          local_date: string;
+          slot: MealSlot;
+          recipe_id?: string | null;
+          food_id?: string | null;
+          label?: string;
+          servings?: number;
+          notes?: string;
+        };
+        Update: Partial<
+          Pick<MealPlanEntryRow, 'local_date' | 'slot' | 'recipe_id' | 'food_id' | 'label' | 'servings' | 'notes'>
+        >;
+        Relationships: [];
+      };
+      meal_logs: {
+        Row: MealLogRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          eaten_at?: string;
+          local_date: string;
+          slot: MealSlot;
+          entry_mode?: MealEntryMode;
+          label: string;
+          recipe_id?: string | null;
+          food_id?: string | null;
+          serving_id?: string | null;
+          quantity?: number;
+          grams?: number | null;
+          kcal?: number | null;
+          protein_g?: number | null;
+          carbs_g?: number | null;
+          fat_g?: number | null;
+          is_clean_meal?: boolean;
+          rule_one_third_ok?: boolean;
+          ai_items?: Array<Record<string, unknown>>;
+          notes?: string;
+        };
+        Update: Partial<
+          Pick<
+            MealLogRow,
+            | 'eaten_at'
+            | 'local_date'
+            | 'slot'
+            | 'entry_mode'
+            | 'label'
+            | 'recipe_id'
+            | 'food_id'
+            | 'serving_id'
+            | 'quantity'
+            | 'grams'
+            | 'kcal'
+            | 'protein_g'
+            | 'carbs_g'
+            | 'fat_g'
+            | 'is_clean_meal'
+            | 'rule_one_third_ok'
+            | 'ai_items'
+            | 'notes'
+          >
+        >;
+        Relationships: [];
+      };
+      food_swaps: {
+        Row: FoodSwapRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          food_id: string;
+          alternative_food_id: string;
+          reason?: string;
+        };
+        Update: Partial<Pick<FoodSwapRow, 'reason'>>;
+        Relationships: [];
+      };
+      water_logs: {
+        Row: WaterLogRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          local_date: string;
+          amount_ml: number;
+          logged_at?: string;
+        };
+        Update: Partial<Pick<WaterLogRow, 'amount_ml' | 'logged_at'>>;
+        Relationships: [];
+      };
     };
-    Views: Record<string, never>;
+    Views: {
+      recipe_macros: {
+        Row: RecipeMacrosViewRow;
+        Relationships: [];
+      };
+    };
     Functions: {
+      ensure_nutrition_bootstrap: {
+        Args: Record<string, never>;
+        Returns: unknown;
+      };
+      nutrition_overview: {
+        Args: {
+          p_reference_date: string;
+        };
+        Returns: unknown;
+      };
       ensure_core_bootstrap: {
         Args: {
           p_display_name?: string;
