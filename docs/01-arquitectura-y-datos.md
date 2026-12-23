@@ -113,7 +113,8 @@ C:\dev\solodev\
 │           │   ├── nutrition/
 │           │   ├── mind/
 │           │   ├── money/
-│           │   ├── notifications/
+│           │   ├── notifications/   # Web Push, dispositivos, recordatorios (F2)
+│           │   ├── shopping/        # Listas táctiles de compras + subtotal BOB (F2)
 │           │   └── ai/
 │           ├── shared/
 │           │   ├── ui/              # Design system tokenizado (Button, Sheet, Skeleton, Chart...)
@@ -124,19 +125,20 @@ C:\dev\solodev\
 │               ├── tokens.css       # Primitivos + semánticos dark/light + categorías
 │               └── globals.css      # Tailwind v4 @theme inline + utilidades base
 └── services/
-    └── jobs/                        # Go: AWS Lambda (SAM)
+    └── jobs/                        # Go: AWS Lambda (CloudFormation + scripts/deploy.ps1)
         ├── go.mod
         ├── template.yaml
+        ├── scripts/deploy.ps1
         ├── cmd/
-        │   ├── reminder-dispatcher/
-        │   ├── daily-digest/
-        │   └── weekly-backup/
+        │   ├── jobs-api/            # HTTP API v2 interna (X-Jobs-Secret)
+        │   ├── reminder-dispatcher/ # Invocada por EventBridge Scheduler → Web Push
+        │   ├── gen-vapid/           # Utilidad local para generar llaves VAPID + secreto
+        │   ├── daily-digest/        # (F7)
+        │   └── weekly-backup/       # (F7)
         └── internal/
             ├── modules/
-            │   ├── reminders/       # handler.go, service.go, repository.go, model.go, *_test.go
-            │   ├── digest/
-            │   └── backup/
-            └── platform/            # amplifyapi (SigV4), webpush, clock (La Paz), config
+            │   └── reminders/       # model.go, repository.go, scheduler.go, service.go, http_handler.go, service_test.go
+            └── platform/            # config, webpush
 ```
 
 ### 2.1 Anatomía fija de un módulo (`apps/web/src/modules/<nombre>`)
@@ -228,9 +230,10 @@ RPC `ensure_core_bootstrap(p_display_name)` (`security invoker`, `set search_pat
 | `habits` | `name`, `category_id`, `polarity` (`build` \| `avoid`), `kind` (`check` \| `count` \| `duration`), `target_value`, `unit`, `weekdays smallint[]`, `rrule`, `remind_at time`, `points_weight smallint` (1–5), `start_date`, `position smallint` | `build` = construir (Agua 3 L, Skincare, Lectura 45 m); `avoid` = **hábito a eliminar** (0 Shorts/TikTok/Porn, 0 masas, 0 comida rápida, celular fuera de cama 21:45) |
 | `habit_logs` | `habit_id`, `local_date`, `status` (`done` \| `skipped` \| `relapsed`), `value`, `note` | `unique (habit_id, local_date)`. Para `avoid`: pendientes ("en curso") durante el día; `done` = día limpio confirmado en el check-in 20:45 (o día anterior), `relapsed` = recaída registrable en cualquier momento |
 | `daily_checkins` | `local_date` (unique por dueño), `score smallint` (0–100), `score_breakdown jsonb`, `mood` (1–5), `energy` (1–5), `sleep_hours numeric(3,1)`, `wins_note`, `improve_note`, `checked_in_at` | Check-in nocturno (20:45) + snapshot congelado del puntaje y desglose para no alterar historial pasado |
-| `reminders` (F2) | `title`, `body`, `remind_at`, `rrule`, `source_type`, `source_id`, `status`, `scheduler_name` | Vinculado a EventBridge Scheduler |
-| `shopping_lists` (F2) | `name`, `category_id` | Supermercado, Farmacia, Casa |
-| `shopping_items` (F2) | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `checked_at`, `recipe_id` | Opción "Pasar a gasto" al comprar |
+| `push_devices` (F2) | `device_id`, `label`, `platform` (`android`/`desktop`/`ios`/`other`), `endpoint_hash`, `user_agent`, `enabled`, `last_seen_at` | `unique (owner_id, device_id)`. Solo metadatos en Postgres; llaves/endpoint push viven en DynamoDB |
+| `reminders` (F2) | `title`, `body`, `remind_at`, `local_date`, `local_time`, `rrule`, `source_type`, `source_id`, `status` (`scheduled`/`paused`/`fired`/`cancelled`), `scheduler_name` (unique), `target_url` | Sincronizado con EventBridge Scheduler vía `/api/planner/reminders` → Go `jobs-api` |
+| `shopping_lists` (F2) | `name`, `category_id`, `position`, `archived_at` | Semilla por defecto vía RPC `ensure_default_shopping_lists()`: Supermercado, Farmacia, Casa |
+| `shopping_items` (F2) | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `notes`, `checked_at`, `position`, `recipe_id` | Checklist táctil con subtotal en centavos BOB; "Pasar a gasto" se conecta en F4 |
 
 Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `authenticated`):
 - `ensure_default_board()`: crea de forma idempotente el tablero `"Personal"` (`Por hacer` / `En progreso` / `Hecho`) si el usuario aún no tiene tableros.
@@ -238,6 +241,7 @@ Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `a
 - `move_schedule_block(p_block_id, p_scope, p_local_date, p_new_weekday, p_new_start, p_new_end, p_new_date)`: maneja drop/resize para **solo este día** (`day` → `override`) o **toda la serie** (`series`).
 - `daily_score_breakdown(p_local_date)`: calcula el **punteo 0–100** con **normalización dinámica** sobre los componentes aplicables ese día (usando `profiles.score_weights` y `habits.points_weight` 1–5); al cerrar el check-in congela `score` y `score_breakdown` en `daily_checkins`.
 - `habit_streaks(p_reference_date)`: racha actual, mejor racha y cumplimiento de últimos 30/60 días.
+- `ensure_default_shopping_lists()`: crea de forma idempotente `Supermercado`, `Farmacia` y `Casa` (con lock transaccional por usuario) si el usuario no tiene listas activas.
 
 ### 4.3 `fitness`: capturas desplazadas, series individuales, baile/MMA y progreso (F3)
 
