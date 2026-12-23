@@ -366,7 +366,7 @@ Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `a
 
 ### 4.9 `dashboard`: Hoy (F1, extendido en F3 y F4)
 
-Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta**: `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score`, `heatmap` (últimos 60 días), `fitness_today` + `fitness_week` (F3), `money_today` (F4) y `mind_today` (F5). En F6 se agregará nutrición.
+Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta**: `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score` (con bucket `lifestyle` alimentado desde comidas limpias), `heatmap` (últimos 60 días), `fitness_today` + `fitness_week` (F3), `money_today` (F4), `mind_today` (F5) y `nutrition_today` (F6).
 
 ### 4.10 Migraciones aplicadas y scripts de verificación RLS
 
@@ -379,12 +379,14 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `apps/web/migrations/20261223070000_index_workout_sets_exercise_fk.sql` | F3 | Índice de cobertura en `workout_sets(exercise_id)` para FK `workout_sets_exercise_id_fkey` (`db lint` en `(0 rows)`) |
 | `apps/web/migrations/20261223080000_init_money.sql` | F4 | 7 tablas (`accounts`, `money_categories`, `ventures`, `subscriptions`, `transactions`, `budgets`, `purchase_cooldowns`) + 2 RPCs (`ensure_money_bootstrap`, `money_overview`) + `today_overview` extendido con `money_today` |
 | `apps/web/migrations/20261223140000_init_mind.sql` | F5 | 5 tablas (`books`, `reading_sessions`, `book_notes`, `journal_entries`, `meditation_sessions`) + columnas `reading_habit_id`/`meditation_habit_id` en `profiles` + 3 RPCs (`log_reading_session`, `log_meditation_session`, `mind_overview`) + `today_overview` extendido con `mind_today` |
+| `apps/web/migrations/20261223180000_init_nutrition.sql` | F6 | 9 tablas (`diet_plans`, `foods`, `food_servings`, `recipes`, `recipe_ingredients`, `meal_plan_entries`, `meal_logs`, `food_swaps`, `water_logs`) + vista `recipe_macros` (`security_invoker = true`) + FK `shopping_items.recipe_id` + 2 RPCs (`ensure_nutrition_bootstrap`, `nutrition_overview`) + `daily_score_breakdown` (`lifestyle`) + `today_overview` extendido con `nutrition_today` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 | `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
 | `apps/web/scripts/check-rls-fitness.mjs` | F3 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 6 tablas de F3 |
 | `apps/web/scripts/check-rls-money.mjs` | F4 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 7 tablas de F4 |
 | `apps/web/scripts/check-rls-mind.mjs` | F5 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 5 tablas de F5 |
+| `apps/web/scripts/check-rls-nutrition.mjs` | F6 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 9 tablas y vista `recipe_macros` de F6 |
 
 ## 5. Route Handlers (`apps/web/src/app/api`)
 
@@ -397,9 +399,9 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `/api/push/test` | POST | notifications | ✅ F2 | Envía una notificación Web Push de prueba al dispositivo autenticado vía servicio Go |
 | `/api/fitness/parse-tile` | POST | fitness | ✅ F3 | Recibe una franja vertical en memoria de captura desplazada → Gemini Vision (`gemini-helium` → `gemini-3.1-flash-lite`) → JSON validado con Zod (descarta imagen) |
 | `/api/fitness/parse-text` | POST | fitness | ✅ F3 | Parsea resumen en texto plano de forma determinista (series `1, 2, 3, F, W, D`, kg/lbs) |
-| `/api/nutrition/search` | GET | nutrition | ⏳ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
-| `/api/nutrition/barcode/[code]` | GET | nutrition | ⏳ F6 | Consulta código de barras en Open Food Facts |
-| `/api/nutrition/parse-meal-photo` | POST | nutrition | ⏳ F6 | Recibe foto de comida en memoria → OpenRouter Vision → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
+| `/api/nutrition/search` | GET | nutrition | ✅ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
+| `/api/nutrition/barcode/[code]` | GET | nutrition | ✅ F6 | Consulta código de barras en catálogo local y Open Food Facts |
+| `/api/nutrition/parse-meal-photo` | POST | nutrition | ✅ F6 | Recibe foto de comida en memoria → Gemini Vision (`gemini-helium` → `gemini-3.1-flash-lite`) → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
 | `/api/ai/[feature]` | POST | ai | ⏳ F7 | Alternativas de comidas, revisión semanal (con rate limit) |
 
 ## 6. Jobs en Go (`services/jobs`)

@@ -1,6 +1,6 @@
 # solodev: resumen y plan
 
-> Estado: **F0, F1, F2, F3, F4 y F5 completadas y desplegadas en `preview` (`us-east-2`)**. Última revisión: 2026-12-23.
+> Estado: **F0, F1, F2, F3, F4, F5 y F6 completadas y desplegadas en `preview` (`us-east-2`)**. Última revisión: 2026-12-23.
 > Ubicación del repositorio: `C:\dev\solodev` (fuera de OneDrive).
 > Dispositivos objetivo: **Android (PWA)** + **PC (navegador)**.
 > Zona horaria por defecto: `America/La_Paz` (UTC−4). Moneda principal: **BOB** (con soporte opcional para USD).
@@ -105,21 +105,22 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 | ✅ **F3. Ejercicio** | Registro manual rápido (gym, baile, MMA, calistenia, cardio, caminata) + parser determinista de texto (`/api/fitness/parse-text`) + carga de **captura desplazada** procesada en memoria **franja por franja** (`/api/fitness/parse-tile`, progreso `1/N`, reintento individual, Gemini Vision `gemini-helium` → `gemini-3.1-flash-lite` sin guardar imagen) con borrador editable (`1,2,3,F`, volumen, carga muscular, sentimiento), **racha semanal por meta**, medidas corporales y gráficas Recharts lazy-loaded | Subo una captura desplazada real y los datos quedan guardados en < 30 s |
 | ✅ **F4. Dinero y Negocios** | Cuentas con saldo vivo opcional (BOB/USD con tasa manual configurable y editable por transacción), gastos/ingresos/transferencias rápidos (< 10 s), categorías, presupuestos (alertas 80 % / 100 %), suscripciones con aviso Web Push y acción "Cobrar", **Regla 48 h con aviso Web Push al vencer**, Startup vinculable a Kanban, enlace Compras → Gasto y gráficas Recharts lazy-loaded (30d/12s/6m) | Registro mis gastos un mes completo |
 | ✅ **F5. Mente** | 3 pestañas en `/mente`: Libros (libro activo + cronómetro por timestamp en `localStorage` + cola ordenada del ciclo 60d + Kanban DnD lazy + notas con buscador), Diario (múltiples entradas/día, Markdown seguro con `react-markdown` sin `rehype-raw`, 4 plantillas rápidas: Libre / Reflexión / Revisión diaria / Revisión semanal) y Meditación (temporizador regresivo por timestamp con aviso Web Audio + vibración e historial), más vinculación opcional explícita con hábitos de Planner y gráficas Recharts lazy (`págs/min` y minutos/día) | Veo mi ritmo real de lectura y constancia |
-| ⏳ **F6. Nutrición** | Registro híbrido (1 toque para comida limpia/plantilla + modo detallado opcional USDA + escáner código de barras Open Food Facts + **foto de plato transitoria vía Gemini Vision / IA (OpenRouter opcional) → JSON editable sin guardar imagen**), alimentos propios, recetas, plan semanal, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas y lista de compras | Sigo y registro mis comidas una semana entera |
+| ✅ **F6. Nutrición** | Registro híbrido (1 toque para comidas limpias/plantillas + "Repetir ayer" + modo detallado con catálogo local/USDA/Open Food Facts + escáner código de barras + **foto de plato transitoria vía Gemini Vision → JSON editable sin guardar imagen**), agua diaria con presets, recetas con vista `recipe_macros` (`security_invoker`), plan semanal conectado a `/compras`, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas (`food_swaps`) y gráficas Recharts lazy | Sigo y registro mis comidas una semana entera |
 | ⏳ **F7. IA y Pulido** | Sugerencias de recetas/alternativas con Gemini / OpenRouter opcional, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup semanal en S3, passkeys (huella Android / Windows Hello) | Todo funciona incluso si la IA está caída |
 
-## 8. Estado actual del proyecto (post-F5)
+## 8. Estado actual del proyecto (post-F6)
 
-- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `iq9hgyf7i0`).
+- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `x23c0p8uh9`).
 - ✅ **Servicio Go `solodev-jobs-preview`** desplegado vía CloudFormation en `us-east-2` y **Web Push operativo** (`JOBS_API_URL`, `VAPID_PUBLIC_KEY` y `JOBS_API_SECRET` enlazados en `preview`).
 - ✅ **IA transitoria enlazada:** `GEMINI_API_KEY` configurada en Amplify `preview` (`--secret`) y `.env.local`, detrás de `AiProvider` (`GeminiProvider`: `gemini-helium` → fallback automático `gemini-3.1-flash-lite`, `OpenRouterProvider` opcional y `NullProvider`).
-- ✅ **Migraciones SQL aplicadas (7):** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2), `20261223060000_init_fitness_and_ai.sql` (F3), `20261223070000_index_workout_sets_exercise_fk.sql` (F3: índice FK), `20261223080000_init_money.sql` (F4) y `20261223140000_init_mind.sql` (F5).
-- ✅ **Auditoría RLS/seguridad en verde:** `aws amplifygen3 db lint --env preview` ejecutado con **`(0 rows)`** (cero hallazgos en F0–F5).
-- ✅ **Calidad local en verde:** `bun test` (**76 pruebas pasando**, 264 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**20/20 rutas** + `Proxy`).
+- ✅ **Migraciones SQL aplicadas (8):** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2), `20261223060000_init_fitness_and_ai.sql` (F3), `20261223070000_index_workout_sets_exercise_fk.sql` (F3: índice FK), `20261223080000_init_money.sql` (F4), `20261223140000_init_mind.sql` (F5) y `20261223180000_init_nutrition.sql` (F6).
+- ✅ **Auditoría RLS/seguridad en verde:** `aws amplifygen3 db lint --env preview` ejecutado con **`(0 rows)`** (cero hallazgos en F0–F6).
+- ✅ **Calidad local en verde:** `bun test` (**87 pruebas pasando**, 301 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**22/22 rutas** + `Proxy`).
 - ✅ **Herramientas:** Bun 1.5.0, Node.js 24.13.1, Go 1.27.4, AWS CLI v2.44.6 (`aws login`, `us-east-2`) y plantilla `docs/plantillas/horario_60_dias.xlsx`.
-- ✅ **Remoto GitHub conectado:** `https://github.com/iTzManix/solodev.git` (`main` en GitHub; F5 lista en `feat/f5-mind`).
+- ✅ **Remoto GitHub conectado:** `https://github.com/iTzManix/solodev.git` (`main` en GitHub; F5 en `feat/f5-mind` y F6 lista en `feat/f6-nutrition`).
+- ⏳ Opcional en F6: configurar `USDA_API_KEY` con `aws amplifygen3 var set USDA_API_KEY --secret` para subir de `DEMO_KEY` a 1,000 req/h.
 - ⏳ Pendiente operativo: crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).
-- 🔜 **Siguiente fase:** **F6 (Nutrición: registro híbrido, USDA + Open Food Facts, código de barras y foto de plato transitoria)**.
+- 🔜 **Siguiente paso:** repasada de **QA integral (F0–F6)** y luego **F7 (IA y Pulido: sugerencias, revisión semanal automatizada, dashboard cruzado, backup semanal en S3 y passkeys)**.
 
 ## 9. Índice de documentos
 
