@@ -327,8 +327,15 @@ Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
 | `books` | `title`, `author`, `total_pages`, `current_page`, `status` (`to_read` \| `reading` \| `finished` \| `dropped`), `position numeric`, `reading_order smallint`, `cycle_id`, `started_on`, `finished_on`, `rating smallint` | `status` + `position` = Kanban; `reading_order` = cola de lectura del ciclo (4 libros en `horario_60_dias.xlsx`) |
 | `reading_sessions` | `book_id`, `started_at`, `local_date`, `minutes smallint`, `page_from smallint`, `page_to smallint`, `pages_read` (generada) | Calcula `páginas / minuto` y alimenta el hábito de lectura |
 | `book_notes` | `book_id`, `chapter`, `page`, `kind` (`quote` \| `idea` \| `summary`), `content_md` | |
-| `journal_entries` | `local_date`, `title`, `content_md`, `mood` (1–5), `energy` (1–5), `tags text[]` | |
-| `meditation_sessions` | `started_at`, `local_date`, `minutes`, `technique`, `note` | |
+| `journal_entries` | `local_date`, `title`, `template_kind` (`free` \| `reflection` \| `daily_review` \| `weekly_review`), `content_md`, `mood` (1–5), `energy` (1–5), `tags text[]`, `archived_at` | Múltiples entradas por día; Markdown seguro (`react-markdown` + `remark-gfm`, `skipHtml`, sin `rehype-raw`, `sanitizeSafeUrl`) |
+| `meditation_sessions` | `started_at`, `local_date`, `minutes`, `technique`, `note` | Temporizador regresivo por timestamp con aviso Web Audio + vibración |
+
+Columnas opcionales en `profiles` (F5): `reading_habit_id` y `meditation_habit_id` (FK nullable a `habits`, con índices propios) para sincronización explícita hacia `habit_logs`.
+
+Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `authenticated`):
+- `log_reading_session(p_book_id, p_started_at, p_local_date, p_minutes, p_page_from, p_page_to, p_note, p_mark_finished)`: inserta la sesión, actualiza `books.current_page`/estado/`started_on`/`finished_on` de forma atómica y sincroniza opcionalmente `profiles.reading_habit_id` cuando alcanza la meta diaria.
+- `log_meditation_session(p_started_at, p_local_date, p_minutes, p_technique, p_note)`: inserta la sesión de meditación y sincroniza opcionalmente `profiles.meditation_habit_id`.
+- `mind_overview(p_reference_date)`: devuelve en una sola consulta el ciclo activo, hábitos vinculables, biblioteca enriquecida con `págs/min`, sesiones y notas recientes, series de 30 días, ritmo por libro y por semana (12s), rachas de lectura/meditación y resumen del diario.
 
 ### 4.6 `money`: finanzas en BOB/USD, presupuestos, suscripciones, Regla 48 h y Startup (F4)
 
@@ -359,7 +366,7 @@ Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `a
 
 ### 4.9 `dashboard`: Hoy (F1, extendido en F3 y F4)
 
-Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta**: `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score`, `heatmap` (últimos 60 días), `fitness_today` + `fitness_week` (F3) y `money_today` (F4). En F5 y F6 se agregarán lectura y nutrición.
+Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta**: `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score`, `heatmap` (últimos 60 días), `fitness_today` + `fitness_week` (F3), `money_today` (F4) y `mind_today` (F5). En F6 se agregará nutrición.
 
 ### 4.10 Migraciones aplicadas y scripts de verificación RLS
 
@@ -371,11 +378,13 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `apps/web/migrations/20261223060000_init_fitness_and_ai.sql` | F3 | 6 tablas (`exercises`, `workout_sessions`, `workout_sets`, `fitness_goals`, `body_metrics`, `ai_requests`) + 3 RPCs (`save_workout_session`, `fitness_summary`, `exercise_progression`) + `today_overview` extendido con `fitness_today` y `fitness_week` |
 | `apps/web/migrations/20261223070000_index_workout_sets_exercise_fk.sql` | F3 | Índice de cobertura en `workout_sets(exercise_id)` para FK `workout_sets_exercise_id_fkey` (`db lint` en `(0 rows)`) |
 | `apps/web/migrations/20261223080000_init_money.sql` | F4 | 7 tablas (`accounts`, `money_categories`, `ventures`, `subscriptions`, `transactions`, `budgets`, `purchase_cooldowns`) + 2 RPCs (`ensure_money_bootstrap`, `money_overview`) + `today_overview` extendido con `money_today` |
+| `apps/web/migrations/20261223140000_init_mind.sql` | F5 | 5 tablas (`books`, `reading_sessions`, `book_notes`, `journal_entries`, `meditation_sessions`) + columnas `reading_habit_id`/`meditation_habit_id` en `profiles` + 3 RPCs (`log_reading_session`, `log_meditation_session`, `mind_overview`) + `today_overview` extendido con `mind_today` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 | `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
 | `apps/web/scripts/check-rls-fitness.mjs` | F3 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 6 tablas de F3 |
 | `apps/web/scripts/check-rls-money.mjs` | F4 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 7 tablas de F4 |
+| `apps/web/scripts/check-rls-mind.mjs` | F5 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 5 tablas de F5 |
 
 ## 5. Route Handlers (`apps/web/src/app/api`)
 
