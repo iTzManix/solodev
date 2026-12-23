@@ -2,7 +2,7 @@
 
 Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de mi vida: horario interactivo con drag-and-drop, tareas Kanban, hábitos, punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA/OFF), lectura/diario y finanzas en BOB/USD.
 
-> Estado: **en desarrollo — F0, F1 y F2 completadas y desplegadas en `preview` (`us-east-2`)**. Ubicación: `C:\dev\solodev`.
+> Estado: **en desarrollo — F0, F1, F2 y F3 completadas y desplegadas en `preview` (`us-east-2`)**. Ubicación: `C:\dev\solodev`.
 
 ## Documentación
 
@@ -15,7 +15,7 @@ Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de 
 
 ## Stack actual
 
-Bun 1.5 + Next.js 16.5.3 + React 19.3 (TypeScript 5.9 strict) · Tailwind CSS v4 (100 % tokens) · `@dnd-kit` (Kanban) · `exceljs` (server-only, importador `.xlsx`) · AWS Amplify Gen 3 (`us-east-2`: PostgreSQL 17, Better Auth, Data API, hosting) · Go 1.24+ en AWS Lambda (`services/jobs`: HTTP API v2, EventBridge Scheduler, DynamoDB, Web Push) · USDA FoodData Central + Open Food Facts (F6) · OpenRouter (IA opcional).
+Bun 1.5 + Next.js 16.5.3 + React 19.3 (TypeScript 5.9 strict) · Tailwind CSS v4 (100 % tokens) · `@dnd-kit` (Kanban) · `recharts` (lazy-loaded) · `exceljs` (server-only, importador `.xlsx`) · AWS Amplify Gen 3 (`us-east-2`: PostgreSQL 17, Better Auth, Data API, hosting) · Go 1.24+ en AWS Lambda (`services/jobs`: HTTP API v2, EventBridge Scheduler, DynamoDB, Web Push) · Google Gemini API (`gemini-helium` → fallback `gemini-3.1-flash-lite`) · USDA FoodData Central + Open Food Facts (F6) · OpenRouter (opcional).
 
 Zona horaria por defecto: `America/La_Paz` · Moneda principal: `BOB`.
 

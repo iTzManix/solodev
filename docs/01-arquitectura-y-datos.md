@@ -359,9 +359,11 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `apps/web/migrations/20261222233000_init_core.sql` | F0 | Esquema `private` (`touch_updated_at`), `profiles`, `life_categories`, RLS y RPC `ensure_core_bootstrap` |
 | `apps/web/migrations/20261223030000_init_planner_and_dashboard.sql` | F1 | 11 tablas de `planner` + `daily_checkins` + 6 RPCs (`ensure_default_board`, `agenda_range`, `move_schedule_block`, `daily_score_breakdown`, `habit_streaks`, `today_overview`) |
 | `apps/web/migrations/20261223040000_init_reminders_and_shopping.sql` | F2 | 4 tablas (`push_devices`, `reminders`, `shopping_lists`, `shopping_items`) + RPC `ensure_default_shopping_lists` |
+| `apps/web/migrations/20261223060000_init_fitness_and_ai.sql` | F3 | 6 tablas (`exercises`, `workout_sessions`, `workout_sets`, `fitness_goals`, `body_metrics`, `ai_requests`) + 3 RPCs (`save_workout_session`, `fitness_summary`, `exercise_progression`) + `today_overview` extendido con `fitness_today` y `fitness_week` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 | `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
+| `apps/web/scripts/check-rls-fitness.mjs` | F3 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 6 tablas de F3 |
 
 ## 5. Route Handlers (`apps/web/src/app/api`)
 
@@ -372,8 +374,8 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `/api/planner/reminders` | POST/PATCH/DELETE | planner | ✅ F2 | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
 | `/api/push/subscribe` | POST/DELETE | notifications | ✅ F2 | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
 | `/api/push/test` | POST | notifications | ✅ F2 | Envía una notificación Web Push de prueba al dispositivo autenticado vía servicio Go |
-| `/api/fitness/parse-tile` | POST | fitness | ⏳ F3 | Recibe una franja vertical en memoria de captura desplazada → Gemini Vision → JSON validado con Zod (descarta imagen) |
-| `/api/fitness/parse-text` | POST | fitness | ⏳ F3 | Parsea resumen en texto plano |
+| `/api/fitness/parse-tile` | POST | fitness | ✅ F3 | Recibe una franja vertical en memoria de captura desplazada → Gemini Vision (`gemini-helium` → `gemini-3.1-flash-lite`) → JSON validado con Zod (descarta imagen) |
+| `/api/fitness/parse-text` | POST | fitness | ✅ F3 | Parsea resumen en texto plano de forma determinista (series `1, 2, 3, F, W, D`, kg/lbs) |
 | `/api/nutrition/search` | GET | nutrition | ⏳ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
 | `/api/nutrition/barcode/[code]` | GET | nutrition | ⏳ F6 | Consulta código de barras en Open Food Facts |
 | `/api/nutrition/parse-meal-photo` | POST | nutrition | ⏳ F6 | Recibe foto de comida en memoria → OpenRouter Vision → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
