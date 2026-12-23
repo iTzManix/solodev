@@ -233,7 +233,7 @@ RPC `ensure_core_bootstrap(p_display_name)` (`security invoker`, `set search_pat
 | `push_devices` (F2) | `device_id`, `label`, `platform` (`android`/`desktop`/`ios`/`other`), `endpoint_hash`, `user_agent`, `enabled`, `last_seen_at` | `unique (owner_id, device_id)`. Solo metadatos en Postgres; llaves/endpoint push viven en DynamoDB |
 | `reminders` (F2) | `title`, `body`, `remind_at`, `local_date`, `local_time`, `rrule`, `source_type`, `source_id`, `status` (`scheduled`/`paused`/`fired`/`cancelled`), `scheduler_name` (unique), `target_url` | Sincronizado con EventBridge Scheduler vía `/api/planner/reminders` → Go `jobs-api` |
 | `shopping_lists` (F2) | `name`, `category_id`, `position`, `archived_at` | Semilla por defecto vía RPC `ensure_default_shopping_lists()`: Supermercado, Farmacia, Casa |
-| `shopping_items` (F2) | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `notes`, `checked_at`, `position`, `recipe_id` | Checklist táctil con subtotal en centavos BOB; "Pasar a gasto" se conecta en F4 |
+| `shopping_items` (F2) | `list_id`, `name`, `quantity`, `unit`, `est_price_bob`, `notes`, `checked_at`, `position`, `recipe_id` | Checklist táctil con subtotal en centavos BOB; `"Pasar comprados a gasto →"` conectado a `/dinero?new=expense` (F4) |
 
 Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `authenticated`):
 - `ensure_default_board()`: crea de forma idempotente el tablero `"Personal"` (`Por hacer` / `En progreso` / `Hecho`) si el usuario aún no tiene tableros.
@@ -289,6 +289,11 @@ sequenceDiagram
 - Enviar franja por franja evita exceder el límite de **60 s** del router de Amplify y permite reintentar una sola franja si un modelo `:free` aplica rate limit.
 - Si la IA falla o no hay IA activa: las imágenes se descartan igual y se abre el formulario rápido con autocompletado de ejercicios previos ("Repetir última sesión Push").
 
+Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `authenticated`):
+- `save_workout_session(p_payload)`: guarda/actualiza de forma atómica `workout_sessions` + `workout_sets` resolviendo/creando `exercises` y recalculando totales.
+- `fitness_summary(p_reference_date)`: volumen y sesiones de últimas 12 semanas, semana actual, racha semanal por meta, `muscle_load_30d` ponderado, metas activas y última medida corporal.
+- `exercise_progression(p_exercise_id, p_limit)`: historial cronológico por sesión con peso máximo, 1RM estimado (Epley), volumen, series efectivas/al fallo y PRs.
+
 ### 4.4 `nutrition`: tabla canónica para USDA + Open Food Facts (F6)
 
 Diseñada para ser **100 % compatible con USDA FoodData Central y Open Food Facts** (y preparada con `cached_until` por si alguna vez se conecta una API con TTL de caché como FatSecret):
@@ -333,9 +338,13 @@ Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
 | `money_categories` | `name`, `kind` (`income` \| `expense`), `parent_id`, `icon`, `color_token` | Pasajes, Alimentación, Gym/Salud, Vivienda, Educación, Suscripciones, Ocio, Startup |
 | `transactions` | `account_id`, `category_id`, `kind` (`income` \| `expense` \| `transfer`), `amount numeric(14,2)`, `currency`, `exchange_rate numeric(10,4)`, `amount_bob numeric(14,2)`, `occurred_at`, `local_date`, `description`, `merchant`, `subscription_id`, `transfer_account_id`, `venture_id` | `amount > 0` siempre; para USD usa `profiles.default_usd_bob_rate` editable por transacción para calcular `amount_bob` real en Bolivia |
 | `budgets` | `category_id`, `period` (`weekly` \| `monthly`), `amount_bob numeric(14,2)`, `starts_on` | Alertas visuales al 80 % y 100 % |
-| `subscriptions` | `name`, `amount`, `currency`, `cycle` (`monthly` \| `yearly` \| `weekly`), `next_charge_on`, `category_id`, `account_id`, `remind_days_before` | Crea recordatorio antes del cobro |
-| `purchase_cooldowns` | `item_name`, `est_amount_bob numeric(14,2)`, `reason`, `unlocks_at timestamptz` (`now() + interval '48 hours'`), `reminder_id uuid`, `decision` (`waiting` \| `bought` \| `skipped`), `decided_at`, `transaction_id` | **Regla 48 h** contra gastos impulsivos: programa notificación Web Push al cumplirse `unlocks_at` y mide cuánto dinero ahorraste al decir "no" |
+| `subscriptions` | `name`, `amount`, `currency`, `cycle` (`monthly` \| `yearly` \| `weekly`), `next_charge_on`, `category_id`, `account_id`, `remind_days_before`, `reminder_id`, `is_active`, `notes` | Crea recordatorio Web Push antes del cobro y permite registrar el cobro avanzando `next_charge_on` |
+| `purchase_cooldowns` | `item_name`, `est_amount_bob numeric(14,2)`, `reason`, `category_id`, `unlocks_at timestamptz` (`now() + interval '48 hours'`), `reminder_id uuid`, `decision` (`waiting` \| `bought` \| `skipped`), `decided_at`, `transaction_id` | **Regla 48 h** contra gastos impulsivos: programa notificación Web Push al cumplirse `unlocks_at` y mide cuánto dinero ahorraste al decir "no" |
 | `ventures` | `name`, `stage` (`idea` \| `validating` \| `building` \| `launched` \| `paused`), `description`, `board_id` | Startup MVP en Go + finanzas asociadas |
+
+Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `authenticated`):
+- `ensure_money_bootstrap()`: crea de forma idempotente 3 cuentas (`Efectivo`, `Banco / QR`, `Tarjeta USD`, todas `track_balance = false`) y 12 categorías base (9 gasto + 3 ingreso) con lock transaccional por usuario.
+- `money_overview(p_reference_date)`: devuelve en una sola consulta resúmenes de hoy/semana/mes, gastos por categoría, tendencias `30d`/`12s`/`6m`, saldos vivos opcionales por cuenta, progreso de presupuestos (`ok`/`warning`/`exceeded`), ahorro en Regla 48 h, equivalente mensual de suscripciones y finanzas por proyecto Startup.
 
 ### 4.7 `notifications` (F2)
 
@@ -343,14 +352,14 @@ Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
 - DynamoDB `push_subscriptions`: `endpoint`, `p256dh`, `auth` por usuario — propiedad exclusiva del servicio Go `services/jobs` (la Lambda lo lee **sin despertar Postgres**).
 - Flujo: `POST /api/planner/reminders` guarda en Postgres y llama al endpoint interno autenticado del servicio Go (`JOBS_API_URL` + `JOBS_API_SECRET`) → Go crea/actualiza el schedule en EventBridge (`America/La_Paz`) con payload autocontenido → a la hora exacta, EventBridge dispara `reminder-dispatcher` (Go) → envía Web Push al Android. Así Next.js en Amplify permanece en modo `scoped` sin SDK ni permisos IAM de EventBridge/DynamoDB.
 
-### 4.8 `ai` (F7, opcional)
+### 4.8 `ai` (F3 operativa, F7 ampliación)
 
-- Tabla `ai_requests`: `feature`, `model`, `input_tokens`, `output_tokens`, `status`, `latency_ms`, `created_at` (sin guardar el prompt).
+- Tabla `ai_requests`: `feature`, `provider` (`gemini` \| `openrouter` \| `none`), `model`, `input_tokens`, `output_tokens`, `status`, `latency_ms`, `created_at` (sin guardar el prompt ni imágenes).
 - Interfaz `AiProvider` (`GeminiProvider` con `gemini-helium` y respaldo `gemini-3.1-flash-lite`, `OpenRouterProvider` opcional y `NullProvider`).
 
-### 4.9 `dashboard`: Hoy (F1)
+### 4.9 `dashboard`: Hoy (F1, extendido en F3 y F4)
 
-Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta** (alcance F1): `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score` y `heatmap` de los últimos 60 días (en F3/F4/F5/F6 se agregarán ejercicio, dinero, lectura y nutrición).
+Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola consulta**: `profile`, `categories`, `active_cycle`, `cycle_goals`, `agenda_blocks`, `habits`, `habit_logs_today`, `habit_streaks`, `tasks_today`, `checkin`, `score`, `heatmap` (últimos 60 días), `fitness_today` + `fitness_week` (F3) y `money_today` (F4). En F5 y F6 se agregarán lectura y nutrición.
 
 ### 4.10 Migraciones aplicadas y scripts de verificación RLS
 
