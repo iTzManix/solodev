@@ -25,7 +25,7 @@ flowchart LR
     subgraph Externos["APIs externas (solo desde servidor)"]
         USDA["USDA FoodData Central"]
         OFF["Open Food Facts"]
-        OR["OpenRouter (IA / Vision opcional)"]
+        AI["Google Gemini API / OpenRouter (opcional)"]
     end
 
     M & P --> W
@@ -33,7 +33,7 @@ flowchart LR
     W --> A
     D --> DB
     A --> DB
-    W --> USDA & OFF & OR
+    W --> USDA & OFF & AI
     W -- "HTTP interno (secreto)" --> L
     L --> EB
     EB --> L
@@ -269,7 +269,7 @@ sequenceDiagram
     actor Yo
     participant UI as Cliente Android/PC
     participant API as POST /api/fitness/parse-tile
-    participant IA as OpenRouter Vision (:free)
+    participant IA as Gemini Vision (gemini-helium)
     participant DB as Data API
 
     Yo->>UI: Selecciono captura desplazada (hasta 15 MB)
@@ -287,7 +287,7 @@ sequenceDiagram
 ```
 
 - Enviar franja por franja evita exceder el límite de **60 s** del router de Amplify y permite reintentar una sola franja si un modelo `:free` aplica rate limit.
-- Si OpenRouter falla o no hay IA activa: las imágenes se descartan igual y se abre el formulario rápido con autocompletado de ejercicios previos ("Repetir última sesión Push").
+- Si la IA falla o no hay IA activa: las imágenes se descartan igual y se abre el formulario rápido con autocompletado de ejercicios previos ("Repetir última sesión Push").
 
 ### 4.4 `nutrition`: tabla canónica para USDA + Open Food Facts (F6)
 
@@ -346,7 +346,7 @@ Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
 ### 4.8 `ai` (F7, opcional)
 
 - Tabla `ai_requests`: `feature`, `model`, `input_tokens`, `output_tokens`, `status`, `latency_ms`, `created_at` (sin guardar el prompt).
-- Interfaz `AiProvider` (`OpenRouterProvider` + `NullProvider`).
+- Interfaz `AiProvider` (`GeminiProvider` con `gemini-helium` y respaldo `gemini-3.1-flash-lite`, `OpenRouterProvider` opcional y `NullProvider`).
 
 ### 4.9 `dashboard`: Hoy (F1)
 
@@ -358,8 +358,10 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | --- | --- | --- |
 | `apps/web/migrations/20261222233000_init_core.sql` | F0 | Esquema `private` (`touch_updated_at`), `profiles`, `life_categories`, RLS y RPC `ensure_core_bootstrap` |
 | `apps/web/migrations/20261223030000_init_planner_and_dashboard.sql` | F1 | 11 tablas de `planner` + `daily_checkins` + 6 RPCs (`ensure_default_board`, `agenda_range`, `move_schedule_block`, `daily_score_breakdown`, `habit_streaks`, `today_overview`) |
+| `apps/web/migrations/20261223040000_init_reminders_and_shopping.sql` | F2 | 4 tablas (`push_devices`, `reminders`, `shopping_lists`, `shopping_items`) + RPC `ensure_default_shopping_lists` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
+| `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
 
 ## 5. Route Handlers (`apps/web/src/app/api`)
 
@@ -367,9 +369,10 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | --- | --- | --- | --- | --- |
 | `/api/session` | GET | core | ✅ F0 | Verifica y devuelve la sesión activa del usuario autenticado (`401` si no hay sesión) |
 | `/api/planner/import-schedule` | POST | planner | ✅ F1 | Importa `.xlsx` (`docs/plantillas/horario_60_dias.xlsx` con colores y columna `J`) o `.csv` (máx. 2 MB, validación de sesión y `Origin`, vista previa JSON sin escritura directa) |
-| `/api/planner/reminders` | POST/PATCH/DELETE | planner | ⏳ F2 | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
-| `/api/push/subscribe` | POST/DELETE | notifications | ⏳ F2 | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
-| `/api/fitness/parse-tile` | POST | fitness | ⏳ F3 | Recibe una franja vertical en memoria de captura desplazada → OpenRouter Vision → JSON validado con Zod (descarta imagen) |
+| `/api/planner/reminders` | POST/PATCH/DELETE | planner | ✅ F2 | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
+| `/api/push/subscribe` | POST/DELETE | notifications | ✅ F2 | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
+| `/api/push/test` | POST | notifications | ✅ F2 | Envía una notificación Web Push de prueba al dispositivo autenticado vía servicio Go |
+| `/api/fitness/parse-tile` | POST | fitness | ⏳ F3 | Recibe una franja vertical en memoria de captura desplazada → Gemini Vision → JSON validado con Zod (descarta imagen) |
 | `/api/fitness/parse-text` | POST | fitness | ⏳ F3 | Parsea resumen en texto plano |
 | `/api/nutrition/search` | GET | nutrition | ⏳ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
 | `/api/nutrition/barcode/[code]` | GET | nutrition | ⏳ F6 | Consulta código de barras en Open Food Facts |

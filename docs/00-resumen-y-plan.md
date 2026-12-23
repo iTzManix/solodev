@@ -73,7 +73,7 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | 6 | **Límites de Amplify Basic** | 100 BCU-h/mes, 1 GiB/rama, pausa tras 7 días sin uso, sin PITR | 1 llamada agregada en Hoy (`today_overview`), sin polling agresivo, recordatorios sin tocar Postgres, backup semanal a S3 |
 | 7 | **Cuenta AWS Free Plan dura 6 meses** | Cierre o transición al mes 6 | Alerta de AWS Budgets en **\$1** desde el día 1; al mes 5 evaluar paso a cuenta estándar (Amplify Basic sigue en \$0) |
 | 8 | **Bun en dev vs. Node 24 en Amplify SSR** | Usar `Bun.*` por error y romper el deploy | Regla explícita + lint: prohibido `Bun.*` dentro de `apps/web/src`; Bun se usa para instalar, dev, scripts y tests |
-| 9 | **IA gratuita de OpenRouter** | Rate limits, modelos que rotan o loguean prompts | Interfaz `AiProvider` intercambiable, fallback manual obligatorio, enviar solo el fragmento mínimo (nunca finanzas ni diario) |
+| 9 | **IA gratuita / cuotas de API** | Rate limits, modelos que rotan o errores temporales | Interfaz `AiProvider` intercambiable (`GeminiProvider` con `gemini-helium` → fallback `gemini-3.1-flash-lite`; `OpenRouterProvider` opcional), fallback manual obligatorio, enviar solo el fragmento mínimo (nunca finanzas ni diario) |
 | 10 | **Datos privados sensibles** | Exposición de hábitos, salud o finanzas | Auth obligatoria en 100 % de rutas privadas, RLS en todas las tablas, registro público apagado, CSP estricta |
 
 ## 6. Stack definitivo
@@ -91,7 +91,7 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | Jobs programados | **Go en AWS Lambda + EventBridge Scheduler + DynamoDB** | Servicio aislado dueño de recordatorios (Web Push), resumen diario 20:45 y backup semanal |
 | Almacenamiento | **Amazon S3** (solo F7) | Reservado exclusivamente para backups semanales automatizados (no se guardan capturas de ejercicio, fotos de comidas ni recibos) |
 | Nutrición APIs | **USDA FoodData Central + Open Food Facts** | Detrás de `FoodProvider` en servidor |
-| IA (opcional) | **OpenRouter** (modelos `:free`, incluido Vision) | Parseo transitorio de capturas de rutina y fotos de platos de comida, más sugerencias |
+| IA (opcional) | **Google Gemini API** (`gemini-helium` → fallback `gemini-3.1-flash-lite`) + OpenRouter opcional | Parseo transitorio de capturas de rutina y fotos de platos de comida, más sugerencias |
 
 ## 7. Hoja de ruta (fases verticales)
 

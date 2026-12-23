@@ -20,7 +20,7 @@
 ## 2. Secretos y configuración
 
 1. **NO DEBE** haber secretos en código, `amplify.jsonc`, commits ni variables `NEXT_PUBLIC_*`.
-2. Secretos (API key de USDA, OpenRouter, claves privadas VAPID) **DEBEN** guardarse con `aws amplifygen3 var set <NOMBRE> --secret` (y SSM/Secrets Manager para Lambdas Go).
+2. Secretos (API key de USDA, `GEMINI_API_KEY`, OpenRouter, claves privadas VAPID) **DEBEN** guardarse con `aws amplifygen3 var set <NOMBRE> --secret` (y SSM/Secrets Manager para Lambdas Go).
 3. **NO DEBEN** commitearse: `.env*` (salvo `.env.example` vacío), `.secrets/`, `amplify.local.json`, `.amplify/`, credenciales de AWS.
 4. Variables de entorno **DEBEN** validarse al inicio con Zod (`shared/config/env.ts`). Si falta una requerida, falla rápido.
 5. Nunca pegar Access Keys / Secret Keys de AWS: autenticación únicamente vía `aws login`.
@@ -51,7 +51,7 @@
 | Confiar en `owner_id` enviado en el body | `default auth.uid()` + `with check (owner_id = auth.uid())` |
 | Exponer stack traces o errores crudos de Postgres al cliente | Responder `{ error: { code, message } }`; detalle solo en logs server |
 | Go: `fmt.Sprintf` para SQL, ignorar errores (`_ =`), `panic` en handlers | `fmt.Errorf("...: %w", err)`, `context.Context` con timeout en todo |
-| `fetch` a URLs arbitrarias enviadas por el usuario (SSRF) | Allowlist estricta de hosts (`api.nal.usda.gov`, `world.openfoodfacts.org`, `openrouter.ai`) |
+| `fetch` a URLs arbitrarias enviadas por el usuario (SSRF) | Allowlist estricta de hosts (`generativelanguage.googleapis.com`, `api.nal.usda.gov`, `world.openfoodfacts.org`, `openrouter.ai`) |
 
 ## 4. Compatibilidad Bun y AWS Amplify
 
@@ -82,7 +82,7 @@
    - USDA FoodData Central (CC0) y Open Food Facts (ODbL): cacheables en Postgres (`cached_until = null`).
    - Si en el futuro se integra una fuente con límite temporal de caché (ej. FatSecret, 24 h), **DEBE** llenar `cached_until` y refrescar/purgar antes de expirar.
 
-## 7. IA (OpenRouter)
+## 7. IA (Google Gemini API / OpenRouter)
 
 1. La IA es **opcional**: toda funcionalidad con IA **DEBE** tener flujo manual y la app **DEBE** operar con `ai_enabled = false`.
 2. Llamadas **solo** desde `modules/ai/server`. La clave nunca llega al cliente.
