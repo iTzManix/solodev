@@ -1,0 +1,244 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: solodev F2 serverless jobs service (Go Lambda + EventBridge Scheduler + DynamoDB + Web Push)
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: preview
+    AllowedValues:
+      - preview
+      - production
+  JobsApiSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+  VapidPublicKey:
+    Type: String
+    MinLength: 20
+  VapidPrivateKey:
+    Type: String
+    NoEcho: true
+    MinLength: 20
+  VapidSubject:
+    Type: String
+    Default: mailto:edwinch560@gmail.com
+  Timezone:
+    Type: String
+    Default: America/La_Paz
+
+Resources:
+  PushSubscriptionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub solodev-push-subscriptions-${EnvironmentName}
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: owner_id
+          AttributeType: S
+        - AttributeName: device_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: owner_id
+          KeyType: HASH
+        - AttributeName: device_id
+          KeyType: RANGE
+
+  ReminderScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub solodev-reminders-${EnvironmentName}
+
+  DispatcherLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/solodev-reminder-dispatcher-${EnvironmentName}
+      RetentionInDays: 14
+
+  JobsApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/solodev-jobs-api-${EnvironmentName}
+      RetentionInDays: 14
+
+  DispatcherExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DispatcherPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub ${DispatcherLogGroup.Arn}:*
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt PushSubscriptionsTable.Arn
+
+  ReminderDispatcherFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: DispatcherLogGroup
+    Properties:
+      FunctionName: !Sub solodev-reminder-dispatcher-${EnvironmentName}
+      Runtime: provided.al2023
+      Architectures:
+        - arm64
+      Handler: bootstrap
+      MemorySize: 256
+      Timeout: 15
+      Role: !GetAtt DispatcherExecutionRole.Arn
+      Code: bin/reminder-dispatcher.zip
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref PushSubscriptionsTable
+          VAPID_PUBLIC_KEY: !Ref VapidPublicKey
+          VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
+          VAPID_SUBJECT: !Ref VapidSubject
+          TIMEZONE: !Ref Timezone
+
+  SchedulerInvokeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: InvokeDispatcherOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt ReminderDispatcherFunction.Arn
+
+  JobsApiExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: JobsApiPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub ${JobsApiLogGroup.Arn}:*
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                Resource: !GetAtt PushSubscriptionsTable.Arn
+              - Effect: Allow
+                Action:
+                  - scheduler:CreateSchedule
+                  - scheduler:UpdateSchedule
+                  - scheduler:DeleteSchedule
+                  - scheduler:GetSchedule
+                Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${ReminderScheduleGroup}/*
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt SchedulerInvokeRole.Arn
+
+  JobsApiFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: JobsApiLogGroup
+    Properties:
+      FunctionName: !Sub solodev-jobs-api-${EnvironmentName}
+      Runtime: provided.al2023
+      Architectures:
+        - arm64
+      Handler: bootstrap
+      MemorySize: 256
+      Timeout: 15
+      Role: !GetAtt JobsApiExecutionRole.Arn
+      Code: bin/jobs-api.zip
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref PushSubscriptionsTable
+          SCHEDULER_GROUP: !Ref ReminderScheduleGroup
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerInvokeRole.Arn
+          DISPATCHER_ARN: !GetAtt ReminderDispatcherFunction.Arn
+          JOBS_API_SECRET: !Ref JobsApiSecret
+          VAPID_PUBLIC_KEY: !Ref VapidPublicKey
+          VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
+          VAPID_SUBJECT: !Ref VapidSubject
+          TIMEZONE: !Ref Timezone
+
+  JobsHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub solodev-jobs-http-api-${EnvironmentName}
+      ProtocolType: HTTP
+
+  JobsHttpApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref JobsHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt JobsApiFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  JobsHttpApiDefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref JobsHttpApi
+      RouteKey: $default
+      Target: !Sub integrations/${JobsHttpApiIntegration}
+
+  JobsHttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref JobsHttpApi
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+
+  JobsApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !GetAtt JobsApiFunction.Arn
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${JobsHttpApi}/*/*
+
+Outputs:
+  JobsApiUrl:
+    Description: Base URL of the internal Go jobs HTTP API
+    Value: !GetAtt JobsHttpApi.ApiEndpoint
+  PushSubscriptionsTableName:
+    Description: DynamoDB table storing Web Push subscriptions
+    Value: !Ref PushSubscriptionsTable
+  ScheduleGroupName:
+    Description: EventBridge Scheduler group name
+    Value: !Ref ReminderScheduleGroup

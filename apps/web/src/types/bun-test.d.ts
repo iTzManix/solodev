@@ -16,6 +16,7 @@ declare module 'bun:test' {
     toBeGreaterThanOrEqual(expected: number): void;
     toBeLessThan(expected: number): void;
     toBeLessThanOrEqual(expected: number): void;
+    toThrow(expected?: string | RegExp): void;
     not: Matchers<T>;
   }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarDays, CheckSquare, Flame, Target } from 'lucide-react';
+import { Bell, CalendarDays, CheckSquare, Flame, Target } from 'lucide-react';
 import { useCoreData } from '@/modules/core/hooks/use-core-data';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
 import { Button } from '@/shared/ui/Button';
@@ -13,18 +13,26 @@ import { LazyScheduleCalendar } from '@/modules/planner/components/LazyScheduleC
 import { LazyKanbanBoard } from '@/modules/planner/components/LazyKanbanBoard';
 import { HabitsView } from '@/modules/planner/components/HabitsView';
 import { CycleView } from '@/modules/planner/components/CycleView';
+import { RemindersView } from '@/modules/notifications/components/RemindersView';
 
-type PlannerTab = 'horario' | 'kanban' | 'habitos' | 'ciclo';
+type PlannerTab = 'horario' | 'kanban' | 'habitos' | 'ciclo' | 'recordatorios';
 
 const TABS: Array<{ id: PlannerTab; label: string; icon: typeof CalendarDays }> = [
   { id: 'horario', label: 'Horario', icon: CalendarDays },
   { id: 'kanban', label: 'Kanban', icon: CheckSquare },
   { id: 'habitos', label: 'Hábitos', icon: Flame },
   { id: 'ciclo', label: 'Ciclo 60d', icon: Target },
+  { id: 'recordatorios', label: 'Recordatorios', icon: Bell },
 ];
 
 function isPlannerTab(value: string | null): value is PlannerTab {
-  return value === 'horario' || value === 'kanban' || value === 'habitos' || value === 'ciclo';
+  return (
+    value === 'horario' ||
+    value === 'kanban' ||
+    value === 'habitos' ||
+    value === 'ciclo' ||
+    value === 'recordatorios'
+  );
 }
 
 export function PlannerWorkspace({ userName }: { userName: string | null }) {
@@ -135,8 +143,15 @@ export function PlannerWorkspace({ userName }: { userName: string | null }) {
           todayLocalDate={todayLocal}
           autoOpenNew={autoNew === 'habit'}
         />
-      ) : (
+      ) : tab === 'ciclo' ? (
         <CycleView categories={categories} todayLocalDate={todayLocal} />
+      ) : (
+        <RemindersView
+          timezone={profile.timezone || DEFAULT_TIMEZONE}
+          todayLocalDate={todayLocal}
+          checkinTime={profile.checkin_time || '20:45'}
+          autoOpenNew={autoNew === 'reminder'}
+        />
       )}
     </div>
   );

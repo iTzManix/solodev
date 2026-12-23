@@ -22,6 +22,7 @@ import { Field, Input, Select } from '@/shared/ui/Input';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { ThemeSegmentedControl } from '@/shared/ui/ThemeToggle';
 import { useToast } from '@/shared/ui/Toast';
+import { PushDevicesCard } from '@/modules/notifications/components/PushDevicesCard';
 
 const TIMEZONE_OPTIONS = [
   { value: 'America/La_Paz', label: 'America/La_Paz (UTC−4)' },
@@ -342,6 +343,8 @@ function ProfileSettingsForm({
           </Button>
         </div>
       </form>
+
+      <PushDevicesCard />
 
       <Card>
         <CardHeader

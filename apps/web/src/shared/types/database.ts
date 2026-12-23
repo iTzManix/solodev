@@ -242,6 +242,78 @@ export type DailyCheckinRow = {
   updated_at: string;
 };
 
+export type PushPlatform = 'android' | 'desktop' | 'ios' | 'other';
+
+export type PushDeviceRow = {
+  id: string;
+  owner_id: string;
+  device_id: string;
+  label: string;
+  platform: PushPlatform;
+  endpoint_hash: string;
+  user_agent: string;
+  enabled: boolean;
+  last_seen_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ReminderSourceType =
+  | 'manual'
+  | 'schedule_block'
+  | 'habit'
+  | 'task'
+  | 'subscription'
+  | 'cooldown';
+
+export type ReminderStatus = 'scheduled' | 'paused' | 'fired' | 'cancelled';
+
+export type ReminderRow = {
+  id: string;
+  owner_id: string;
+  title: string;
+  body: string;
+  remind_at: string | null;
+  local_date: string | null;
+  local_time: string | null;
+  rrule: string;
+  source_type: ReminderSourceType;
+  source_id: string | null;
+  status: ReminderStatus;
+  scheduler_name: string;
+  target_url: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type ShoppingListRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  category_id: string | null;
+  position: number;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type ShoppingItemRow = {
+  id: string;
+  owner_id: string;
+  list_id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  est_price_bob: number | null;
+  notes: string;
+  checked_at: string | null;
+  position: number;
+  recipe_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -531,6 +603,108 @@ export type Database = {
         >;
         Relationships: [];
       };
+      push_devices: {
+        Row: PushDeviceRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          device_id: string;
+          label?: string;
+          platform?: PushPlatform;
+          endpoint_hash: string;
+          user_agent?: string;
+          enabled?: boolean;
+          last_seen_at?: string;
+        };
+        Update: Partial<
+          Pick<
+            PushDeviceRow,
+            'label' | 'platform' | 'endpoint_hash' | 'user_agent' | 'enabled' | 'last_seen_at'
+          >
+        >;
+        Relationships: [];
+      };
+      reminders: {
+        Row: ReminderRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          title: string;
+          body?: string;
+          remind_at?: string | null;
+          local_date?: string | null;
+          local_time?: string | null;
+          rrule?: string;
+          source_type?: ReminderSourceType;
+          source_id?: string | null;
+          status?: ReminderStatus;
+          scheduler_name: string;
+          target_url?: string;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            ReminderRow,
+            | 'title'
+            | 'body'
+            | 'remind_at'
+            | 'local_date'
+            | 'local_time'
+            | 'rrule'
+            | 'source_type'
+            | 'source_id'
+            | 'status'
+            | 'scheduler_name'
+            | 'target_url'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      shopping_lists: {
+        Row: ShoppingListRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          category_id?: string | null;
+          position?: number;
+          archived_at?: string | null;
+        };
+        Update: Partial<Pick<ShoppingListRow, 'name' | 'category_id' | 'position' | 'archived_at'>>;
+        Relationships: [];
+      };
+      shopping_items: {
+        Row: ShoppingItemRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          list_id: string;
+          name: string;
+          quantity?: number;
+          unit?: string;
+          est_price_bob?: number | null;
+          notes?: string;
+          checked_at?: string | null;
+          position?: number;
+          recipe_id?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            ShoppingItemRow,
+            | 'list_id'
+            | 'name'
+            | 'quantity'
+            | 'unit'
+            | 'est_price_bob'
+            | 'notes'
+            | 'checked_at'
+            | 'position'
+            | 'recipe_id'
+          >
+        >;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -543,6 +717,10 @@ export type Database = {
       ensure_default_board: {
         Args: Record<string, never>;
         Returns: unknown;
+      };
+      ensure_default_shopping_lists: {
+        Args: Record<string, never>;
+        Returns: ShoppingListRow[];
       };
       agenda_range: {
         Args: {

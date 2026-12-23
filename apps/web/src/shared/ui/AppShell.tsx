@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
+  Bell,
   BookOpen,
   CalendarDays,
   CheckSquare,
@@ -42,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon', phase: 'F6' },
   { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon', phase: 'F5' },
   { href: '/dinero', label: 'Dinero', icon: Wallet, colorVar: '--cat-money-icon', phase: 'F4' },
-  { href: '/compras', label: 'Compras', icon: ShoppingBag, colorVar: '--cat-leisure-icon', phase: 'F2' },
+  { href: '/compras', label: 'Compras', icon: ShoppingBag, colorVar: '--cat-leisure-icon' },
   { href: '/ajustes', label: 'Ajustes', icon: Settings, colorVar: '--cat-zinc-icon' },
 ];
 
@@ -298,6 +299,18 @@ export function AppShell({
               colorVar: '--cat-fitness-icon',
             },
             {
+              href: '/planner?tab=recordatorios&new=reminder',
+              label: 'Nuevo recordatorio',
+              icon: Bell,
+              colorVar: '--cat-routine-icon',
+            },
+            {
+              href: '/compras',
+              label: 'Añadir a compras',
+              icon: ShoppingBag,
+              colorVar: '--cat-leisure-icon',
+            },
+            {
               href: '/hoy?checkin=1',
               label: 'Check-in nocturno 20:45',
               icon: Sparkles,
@@ -330,7 +343,7 @@ export function AppShell({
             );
           })}
           <p className="text-[12px] text-text-secondary pt-2">
-            En F2–F6 se añadirán aquí gasto rápido (BOB), sesión de ejercicio, comida y Regla 48 h.
+            En F3–F6 se añadirán aquí gasto rápido (BOB), sesión de ejercicio, comida y Regla 48 h.
           </p>
         </div>
       </Sheet>

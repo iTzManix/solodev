@@ -56,3 +56,20 @@ export function getBackendOrigin(): string | null {
     return null;
   }
 }
+
+const jobsEnvSchema = z.object({
+  JOBS_API_URL: z.string().trim().url('JOBS_API_URL debe ser una URL válida'),
+  JOBS_API_SECRET: z.string().trim().min(16, 'JOBS_API_SECRET debe tener al menos 16 caracteres'),
+  VAPID_PUBLIC_KEY: z.string().trim().min(20, 'VAPID_PUBLIC_KEY es obligatoria'),
+});
+
+export type JobsEnv = z.infer<typeof jobsEnvSchema>;
+
+export function readJobsEnv(): JobsEnv | null {
+  const parsed = jobsEnvSchema.safeParse({
+    JOBS_API_URL: process.env.JOBS_API_URL ?? '',
+    JOBS_API_SECRET: process.env.JOBS_API_SECRET ?? '',
+    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY ?? '',
+  });
+  return parsed.success ? parsed.data : null;
+}
