@@ -69,8 +69,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       className={`${geistSans.variable} ${geistMono.variable}`}
     >
       <head>
-        <meta name="theme-color" content={initialThemeColor} />
-        <script nonce={nonce}>{THEME_INIT_SCRIPT}</script>
+        <meta name="theme-color" content={initialThemeColor} suppressHydrationWarning />
+        <script nonce={nonce} suppressHydrationWarning>
+          {THEME_INIT_SCRIPT}
+        </script>
       </head>
       <body>
         <ToastProvider>

@@ -37,6 +37,10 @@ export async function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
+  const cspHeader = securityHeaders['Content-Security-Policy'];
+  if (cspHeader) {
+    requestHeaders.set('Content-Security-Policy', cspHeader);
+  }
 
   const pendingCookies: SessionCookie[] = [];
   const secureCookies =
