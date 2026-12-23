@@ -2,7 +2,7 @@
 
 Web app personal (PWA para Android y PC) para planificar y hacer seguimiento de mi vida: horario interactivo con drag-and-drop, tareas Kanban, hábitos, punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA/OFF), lectura/diario y finanzas en BOB/USD.
 
-> Estado: **en desarrollo — F0, F1, F2 y F3 completadas y desplegadas en `preview` (`us-east-2`)**. Ubicación: `C:\dev\solodev`.
+> Estado: **en desarrollo — F0, F1, F2, F3 y F4 completadas y desplegadas en `preview` (`us-east-2`)**. Ubicación: `C:\dev\solodev`.
 
 ## Documentación
 

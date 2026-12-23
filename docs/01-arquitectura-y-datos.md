@@ -361,10 +361,12 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `apps/web/migrations/20261223040000_init_reminders_and_shopping.sql` | F2 | 4 tablas (`push_devices`, `reminders`, `shopping_lists`, `shopping_items`) + RPC `ensure_default_shopping_lists` |
 | `apps/web/migrations/20261223060000_init_fitness_and_ai.sql` | F3 | 6 tablas (`exercises`, `workout_sessions`, `workout_sets`, `fitness_goals`, `body_metrics`, `ai_requests`) + 3 RPCs (`save_workout_session`, `fitness_summary`, `exercise_progression`) + `today_overview` extendido con `fitness_today` y `fitness_week` |
 | `apps/web/migrations/20261223070000_index_workout_sets_exercise_fk.sql` | F3 | Índice de cobertura en `workout_sets(exercise_id)` para FK `workout_sets_exercise_id_fkey` (`db lint` en `(0 rows)`) |
+| `apps/web/migrations/20261223080000_init_money.sql` | F4 | 7 tablas (`accounts`, `money_categories`, `ventures`, `subscriptions`, `transactions`, `budgets`, `purchase_cooldowns`) + 2 RPCs (`ensure_money_bootstrap`, `money_overview`) + `today_overview` extendido con `money_today` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 | `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
 | `apps/web/scripts/check-rls-fitness.mjs` | F3 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 6 tablas de F3 |
+| `apps/web/scripts/check-rls-money.mjs` | F4 | Verificación de aislamiento usuario A vs. B vs. `anon` en las 7 tablas de F4 |
 
 ## 5. Route Handlers (`apps/web/src/app/api`)
 
