@@ -96,3 +96,100 @@ export function isValidDayWindow(startTime: string, endTime: string): boolean {
     return false;
   }
 }
+
+const LOCAL_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parseLocalDateParts(localDate: string): { year: number; month: number; day: number } {
+  const match = LOCAL_DATE_PATTERN.exec(localDate.trim());
+  if (!match || !match[1] || !match[2] || !match[3]) {
+    throw new Error(`Fecha local inválida: "${localDate}". Usa formato YYYY-MM-DD.`);
+  }
+  return {
+    year: Number.parseInt(match[1], 10),
+    month: Number.parseInt(match[2], 10),
+    day: Number.parseInt(match[3], 10),
+  };
+}
+
+/**
+ * Pure calendar arithmetic on YYYY-MM-DD strings (no local-TZ or DST drift).
+ */
+export function addDays(localDate: string, delta: number): string {
+  const { year, month, day } = parseLocalDateParts(localDate);
+  const utc = new Date(Date.UTC(year, month - 1, day + delta));
+  const y = utc.getUTCFullYear().toString().padStart(4, '0');
+  const m = (utc.getUTCMonth() + 1).toString().padStart(2, '0');
+  const d = utc.getUTCDate().toString().padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * ISO weekday for a YYYY-MM-DD calendar date: 1 = Monday ... 7 = Sunday.
+ */
+export function getIsoWeekday(localDate: string): number {
+  const { year, month, day } = parseLocalDateParts(localDate);
+  const utcDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return utcDay === 0 ? 7 : utcDay;
+}
+
+export function diffDays(fromLocalDate: string, toLocalDate: string): number {
+  const a = parseLocalDateParts(fromLocalDate);
+  const b = parseLocalDateParts(toLocalDate);
+  const msA = Date.UTC(a.year, a.month - 1, a.day);
+  const msB = Date.UTC(b.year, b.month - 1, b.day);
+  return Math.round((msB - msA) / 86_400_000);
+}
+
+export function getWeekRange(
+  localDate: string,
+  weekStartsOn = 1,
+): { start: string; end: string; days: string[] } {
+  const currentIso = getIsoWeekday(localDate);
+  const normalizedStart = weekStartsOn >= 1 && weekStartsOn <= 7 ? weekStartsOn : 1;
+  const offset = (currentIso - normalizedStart + 7) % 7;
+  const start = addDays(localDate, -offset);
+  const days: string[] = [];
+  for (let i = 0; i < 7; i += 1) {
+    days.push(addDays(start, i));
+  }
+  return { start, end: days[6] ?? start, days };
+}
+
+export function formatShortWeekdayDay(
+  localDate: string,
+  locale: string = DEFAULT_LOCALE,
+): string {
+  const { year, month, day } = parseLocalDateParts(localDate);
+  const utcNoon = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  const label = new Intl.DateTimeFormat(locale, {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+  }).format(utcNoon);
+  return label.replace('.', '').replace(/^\w/, (ch) => ch.toUpperCase());
+}
+
+export function formatLongLocalDate(
+  localDate: string,
+  locale: string = DEFAULT_LOCALE,
+): string {
+  const { year, month, day } = parseLocalDateParts(localDate);
+  const utcNoon = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  const label = new Intl.DateTimeFormat(locale, {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  }).format(utcNoon);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export function formatDurationMinutes(minutes: number): string {
+  if (minutes <= 0) return '0 m';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} m`;
+  if (m === 0) return `${h} h`;
+  return `${h} h ${m} m`;
+}
+

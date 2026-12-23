@@ -7,13 +7,17 @@ import {
   Activity,
   BookOpen,
   CalendarDays,
+  CheckSquare,
   Dumbbell,
+  FileSpreadsheet,
+  Flame,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Settings,
   ShoppingBag,
+  Sparkles,
   Sun,
   Utensils,
   Wallet,
@@ -33,7 +37,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/hoy', label: 'Hoy', icon: Sun, colorVar: '--cat-routine-icon' },
-  { href: '/planner', label: 'Planner', icon: CalendarDays, colorVar: '--cat-deep_work-icon', phase: 'F1' },
+  { href: '/planner', label: 'Planner', icon: CalendarDays, colorVar: '--cat-deep_work-icon' },
   { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon', phase: 'F3' },
   { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon', phase: 'F6' },
   { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon', phase: 'F5' },
@@ -274,20 +278,59 @@ export function AppShell({
         description="Accesos directos para capturar en menos de 10 segundos"
       >
         <div className="flex flex-col gap-2">
-          <Link
-            href="/ajustes"
-            onClick={() => setQuickOpen(false)}
-            className="flex items-center justify-between rounded-sm border border-border-default bg-surface-2 px-3.5 py-3 text-[14px] hover:border-border-strong"
-          >
-            <span className="flex items-center gap-2.5">
-              <Settings className="size-4 text-text-secondary" strokeWidth={1.75} />
-              <span>Configurar perfil y jornada</span>
-            </span>
-            <span className="text-[12px] font-mono text-status-success">Activo</span>
-          </Link>
+          {[
+            {
+              href: '/planner?tab=horario&new=block',
+              label: 'Nuevo bloque horario',
+              icon: CalendarDays,
+              colorVar: '--cat-deep_work-icon',
+            },
+            {
+              href: '/planner?tab=kanban&new=task',
+              label: 'Nueva tarea Kanban',
+              icon: CheckSquare,
+              colorVar: '--cat-study-icon',
+            },
+            {
+              href: '/planner?tab=habitos&new=habit',
+              label: 'Nuevo hábito',
+              icon: Flame,
+              colorVar: '--cat-fitness-icon',
+            },
+            {
+              href: '/hoy?checkin=1',
+              label: 'Check-in nocturno 20:45',
+              icon: Sparkles,
+              colorVar: '--cat-routine-icon',
+            },
+            {
+              href: '/planner?tab=horario&import=1',
+              label: 'Importar horario (.xlsx / .csv)',
+              icon: FileSpreadsheet,
+              colorVar: '--cat-nutrition-icon',
+            },
+          ].map((action) => {
+            const Icon = action.icon;
+            return (
+              <Link
+                key={action.href}
+                href={action.href}
+                onClick={() => setQuickOpen(false)}
+                className="flex items-center justify-between rounded-sm border border-border-default bg-surface-2 px-3.5 min-h-[46px] text-[14px] hover:border-border-strong"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Icon
+                    className="size-4"
+                    strokeWidth={1.75}
+                    style={{ color: `var(${action.colorVar})` }}
+                  />
+                  <span>{action.label}</span>
+                </span>
+              </Link>
+            );
+          })}
           <p className="text-[12px] text-text-secondary pt-2">
-            En F1–F6 aquí aparecerán los accesos directos para bloque horario, hábito, gasto en BOB,
-            sesión de gym, comida y Regla 48 h.
+            En F2–F6 se añadirán aquí gasto rápido (BOB), sesión de ejercicio, comida y Regla 48 h.
           </p>
         </div>
       </Sheet>

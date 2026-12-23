@@ -12,6 +12,10 @@ declare module 'bun:test' {
     toBeNull(): void;
     toBeUndefined(): void;
     toHaveLength(expected: number): void;
+    toBeGreaterThan(expected: number): void;
+    toBeGreaterThanOrEqual(expected: number): void;
+    toBeLessThan(expected: number): void;
+    toBeLessThanOrEqual(expected: number): void;
     not: Matchers<T>;
   }
 
