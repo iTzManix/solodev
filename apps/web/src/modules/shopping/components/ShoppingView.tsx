@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
   Check,
   ChevronDown,
@@ -296,10 +297,23 @@ export function ShoppingView() {
               {formatMoneyFromCents(totals.totalCents, 'BOB')}
             </p>
           </div>
-          <p className="text-[11px] text-text-muted flex items-center gap-1 mt-1">
-            <Wallet className="size-3 shrink-0" />
-            Pasar a gasto (disponible en F4)
-          </p>
+          {totals.checkedCents > 0 ? (
+            <Link
+              href={`/dinero?new=expense&amount=${(totals.checkedCents / 100).toFixed(2)}&desc=${encodeURIComponent(lists.find((l) => l.id === activeListId)?.name ?? 'Compras')}`}
+              className="text-[12px] font-medium text-text-primary hover:underline flex items-center gap-1 mt-1"
+            >
+              <Wallet className="size-3 shrink-0" style={{ color: 'var(--cat-money-icon)' }} />
+              Pasar comprados a gasto →
+            </Link>
+          ) : (
+            <Link
+              href="/dinero?new=expense"
+              className="text-[11px] text-text-muted hover:text-text-primary flex items-center gap-1 mt-1"
+            >
+              <Wallet className="size-3 shrink-0" />
+              Ir a Dinero
+            </Link>
+          )}
         </Card>
       </div>
 

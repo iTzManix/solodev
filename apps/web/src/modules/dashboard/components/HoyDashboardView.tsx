@@ -13,7 +13,9 @@ import {
   Sparkles,
   Square,
   Target,
+  Wallet,
 } from 'lucide-react';
+import { formatMoneyFromCents } from '@/shared/lib/money';
 import {
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
@@ -654,6 +656,48 @@ export function HoyDashboardView({
                 <Link href="/ejercicio?new=manual" className="shrink-0">
                   <Button variant="secondary" size="sm">
                     Registrar
+                  </Button>
+                </Link>
+              </div>
+            </Card>
+          ) : null}
+
+          {data.money_today ? (
+            <Card>
+              <CardHeader
+                title="Dinero"
+                action={
+                  <Link
+                    href="/dinero"
+                    className="text-[12px] text-text-secondary hover:text-text-primary inline-flex items-center gap-1"
+                  >
+                    <span>Abrir</span>
+                    <ArrowRight className="size-3" />
+                  </Link>
+                }
+              />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Wallet
+                    className="size-4 shrink-0"
+                    style={{ color: 'var(--cat-money-icon)' }}
+                    strokeWidth={1.75}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium font-mono tabular-nums text-text-primary truncate">
+                      Hoy: {formatMoneyFromCents(Math.round(Number(data.money_today.expense_bob) * 100), 'BOB')}
+                    </p>
+                    <p className="text-[12px] font-mono tabular-nums text-text-muted">
+                      Mes: {formatMoneyFromCents(Math.round(Number(data.money_today.month_expense_bob) * 100), 'BOB')}
+                      {data.money_today.cooldowns_ready_count > 0
+                        ? ` · ${data.money_today.cooldowns_ready_count} en Regla 48 h`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+                <Link href="/dinero?new=expense" className="shrink-0">
+                  <Button variant="secondary" size="sm">
+                    Gasto
                   </Button>
                 </Link>
               </div>

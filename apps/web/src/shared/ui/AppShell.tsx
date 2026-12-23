@@ -42,7 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon' },
   { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon', phase: 'F6' },
   { href: '/mente', label: 'Mente', icon: BookOpen, colorVar: '--cat-study-icon', phase: 'F5' },
-  { href: '/dinero', label: 'Dinero', icon: Wallet, colorVar: '--cat-money-icon', phase: 'F4' },
+  { href: '/dinero', label: 'Dinero', icon: Wallet, colorVar: '--cat-money-icon' },
   { href: '/compras', label: 'Compras', icon: ShoppingBag, colorVar: '--cat-leisure-icon' },
   { href: '/ajustes', label: 'Ajustes', icon: Settings, colorVar: '--cat-zinc-icon' },
 ];
@@ -281,6 +281,18 @@ export function AppShell({
         <div className="flex flex-col gap-2">
           {[
             {
+              href: '/dinero?new=expense',
+              label: 'Gasto rápido (BOB)',
+              icon: Wallet,
+              colorVar: '--cat-money-icon',
+            },
+            {
+              href: '/dinero?new=cooldown',
+              label: 'Regla 48 h (anti-impulso)',
+              icon: Sparkles,
+              colorVar: '--cat-money-icon',
+            },
+            {
               href: '/ejercicio?new=manual',
               label: 'Registrar ejercicio',
               icon: Dumbbell,
@@ -355,7 +367,7 @@ export function AppShell({
             );
           })}
           <p className="text-[12px] text-text-secondary pt-2">
-            En F4–F6 se añadirán aquí gasto rápido (BOB), comida y Regla 48 h.
+            En F5–F6 se añadirán aquí sesión de lectura y registro de comida.
           </p>
         </div>
       </Sheet>

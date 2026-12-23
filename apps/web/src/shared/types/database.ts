@@ -452,6 +452,124 @@ export type AiRequestRow = {
   created_at: string;
 };
 
+export type AccountKind = 'cash' | 'bank' | 'card' | 'wallet';
+export type MoneyCategoryKind = 'income' | 'expense';
+export type TransactionKind = 'income' | 'expense' | 'transfer';
+export type BudgetPeriod = 'weekly' | 'monthly';
+export type SubscriptionCycle = 'weekly' | 'monthly' | 'yearly';
+export type CooldownDecision = 'waiting' | 'bought' | 'skipped';
+export type VentureStage = 'idea' | 'validating' | 'building' | 'launched' | 'paused';
+
+export type AccountRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  kind: AccountKind;
+  currency: CurrencyCode;
+  track_balance: boolean;
+  opening_balance: number;
+  position: number;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type MoneyCategoryRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  kind: MoneyCategoryKind;
+  parent_id: string | null;
+  icon: string;
+  color_token: CategoryColorToken;
+  position: number;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type VentureRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  stage: VentureStage;
+  description: string;
+  board_id: string | null;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type SubscriptionRow = {
+  id: string;
+  owner_id: string;
+  name: string;
+  amount: number;
+  currency: CurrencyCode;
+  cycle: SubscriptionCycle;
+  next_charge_on: string;
+  category_id: string | null;
+  account_id: string | null;
+  remind_days_before: number;
+  reminder_id: string | null;
+  is_active: boolean;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type TransactionRow = {
+  id: string;
+  owner_id: string;
+  account_id: string | null;
+  category_id: string | null;
+  kind: TransactionKind;
+  amount: number;
+  currency: CurrencyCode;
+  exchange_rate: number;
+  amount_bob: number;
+  occurred_at: string;
+  local_date: string;
+  description: string;
+  merchant: string;
+  subscription_id: string | null;
+  transfer_account_id: string | null;
+  venture_id: string | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type BudgetRow = {
+  id: string;
+  owner_id: string;
+  category_id: string;
+  period: BudgetPeriod;
+  amount_bob: number;
+  starts_on: string;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+};
+
+export type PurchaseCooldownRow = {
+  id: string;
+  owner_id: string;
+  item_name: string;
+  est_amount_bob: number;
+  reason: string;
+  category_id: string | null;
+  unlocks_at: string;
+  reminder_id: string | null;
+  decision: CooldownDecision;
+  decided_at: string | null;
+  transaction_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -1005,6 +1123,193 @@ export type Database = {
         >;
         Relationships: [];
       };
+      accounts: {
+        Row: AccountRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          kind?: AccountKind;
+          currency?: CurrencyCode;
+          track_balance?: boolean;
+          opening_balance?: number;
+          position?: number;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            AccountRow,
+            'name' | 'kind' | 'currency' | 'track_balance' | 'opening_balance' | 'position' | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      money_categories: {
+        Row: MoneyCategoryRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          kind?: MoneyCategoryKind;
+          parent_id?: string | null;
+          icon?: string;
+          color_token?: CategoryColorToken;
+          position?: number;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            MoneyCategoryRow,
+            'name' | 'kind' | 'parent_id' | 'icon' | 'color_token' | 'position' | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      ventures: {
+        Row: VentureRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          stage?: VentureStage;
+          description?: string;
+          board_id?: string | null;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<VentureRow, 'name' | 'stage' | 'description' | 'board_id' | 'archived_at'>
+        >;
+        Relationships: [];
+      };
+      subscriptions: {
+        Row: SubscriptionRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          name: string;
+          amount: number;
+          currency?: CurrencyCode;
+          cycle?: SubscriptionCycle;
+          next_charge_on: string;
+          category_id?: string | null;
+          account_id?: string | null;
+          remind_days_before?: number;
+          reminder_id?: string | null;
+          is_active?: boolean;
+          notes?: string;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            SubscriptionRow,
+            | 'name'
+            | 'amount'
+            | 'currency'
+            | 'cycle'
+            | 'next_charge_on'
+            | 'category_id'
+            | 'account_id'
+            | 'remind_days_before'
+            | 'reminder_id'
+            | 'is_active'
+            | 'notes'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      transactions: {
+        Row: TransactionRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          account_id?: string | null;
+          category_id?: string | null;
+          kind?: TransactionKind;
+          amount: number;
+          currency?: CurrencyCode;
+          exchange_rate?: number;
+          amount_bob: number;
+          occurred_at?: string;
+          local_date: string;
+          description?: string;
+          merchant?: string;
+          subscription_id?: string | null;
+          transfer_account_id?: string | null;
+          venture_id?: string | null;
+          notes?: string;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            TransactionRow,
+            | 'account_id'
+            | 'category_id'
+            | 'kind'
+            | 'amount'
+            | 'currency'
+            | 'exchange_rate'
+            | 'amount_bob'
+            | 'occurred_at'
+            | 'local_date'
+            | 'description'
+            | 'merchant'
+            | 'subscription_id'
+            | 'transfer_account_id'
+            | 'venture_id'
+            | 'notes'
+            | 'archived_at'
+          >
+        >;
+        Relationships: [];
+      };
+      budgets: {
+        Row: BudgetRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          category_id: string;
+          period?: BudgetPeriod;
+          amount_bob: number;
+          starts_on?: string;
+          archived_at?: string | null;
+        };
+        Update: Partial<
+          Pick<BudgetRow, 'category_id' | 'period' | 'amount_bob' | 'starts_on' | 'archived_at'>
+        >;
+        Relationships: [];
+      };
+      purchase_cooldowns: {
+        Row: PurchaseCooldownRow;
+        Insert: {
+          id?: string;
+          owner_id?: string;
+          item_name: string;
+          est_amount_bob: number;
+          reason?: string;
+          category_id?: string | null;
+          unlocks_at?: string;
+          reminder_id?: string | null;
+          decision?: CooldownDecision;
+          decided_at?: string | null;
+          transaction_id?: string | null;
+        };
+        Update: Partial<
+          Pick<
+            PurchaseCooldownRow,
+            | 'item_name'
+            | 'est_amount_bob'
+            | 'reason'
+            | 'category_id'
+            | 'unlocks_at'
+            | 'reminder_id'
+            | 'decision'
+            | 'decided_at'
+            | 'transaction_id'
+          >
+        >;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -1021,6 +1326,16 @@ export type Database = {
       ensure_default_shopping_lists: {
         Args: Record<string, never>;
         Returns: ShoppingListRow[];
+      };
+      ensure_money_bootstrap: {
+        Args: Record<string, never>;
+        Returns: unknown;
+      };
+      money_overview: {
+        Args: {
+          p_reference_date: string;
+        };
+        Returns: unknown;
       };
       agenda_range: {
         Args: {

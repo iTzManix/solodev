@@ -169,6 +169,13 @@ export type TodayOverviewPayload = {
     weekly_target: number;
     weekly_streak: number;
   };
+  money_today?: {
+    expense_bob: number;
+    income_bob: number;
+    tx_count: number;
+    month_expense_bob: number;
+    cooldowns_ready_count: number;
+  };
 };
 
 export type ImportedScheduleBlock = {
