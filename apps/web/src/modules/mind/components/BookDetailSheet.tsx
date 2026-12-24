@@ -13,6 +13,7 @@ import {
   deleteBookNote,
   deleteReadingSession,
   saveBookNote,
+  updateReadingSession,
 } from '@/modules/mind/services/mind-service';
 import type {
   BookNoteKind,
@@ -94,6 +95,14 @@ function BookDetailInner({
   const [savingNote, setSavingNote] = useState(false);
   const [kindFilter, setKindFilter] = useState<BookNoteKind | 'all'>('all');
 
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [sDate, setSDate] = useState('');
+  const [sMinutes, setSMinutes] = useState('20');
+  const [sFrom, setSFrom] = useState('0');
+  const [sTo, setSTo] = useState('0');
+  const [sNote, setSNote] = useState('');
+  const [savingSession, setSavingSession] = useState(false);
+
   const pct = computeBookProgressPct(book.current_page, book.total_pages);
   const filteredNotes =
     kindFilter === 'all' ? notes : notes.filter((n) => n.kind === kindFilter);
@@ -163,7 +172,45 @@ function BookDetailInner({
       toast(res.error, 'danger');
       return;
     }
+    if (editingSessionId === sessionId) setEditingSessionId(null);
     toast('Sesión eliminada', 'neutral');
+    onChanged();
+  };
+
+  const openEditSession = (session: ReadingSessionWithBook) => {
+    setEditingSessionId(session.id);
+    setSDate(session.local_date);
+    setSMinutes(String(session.minutes));
+    setSFrom(String(session.page_from));
+    setSTo(String(session.page_to));
+    setSNote(session.note || '');
+  };
+
+  const handleSaveSessionEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingSessionId) return;
+    const min = Number.parseInt(sMinutes, 10);
+    const from = Number.parseInt(sFrom, 10);
+    const to = Number.parseInt(sTo, 10);
+    if (!Number.isFinite(min) || min < 1 || !Number.isFinite(from) || !Number.isFinite(to) || to < from) {
+      toast('Revisa minutos y rango de páginas.', 'danger');
+      return;
+    }
+    setSavingSession(true);
+    const res = await updateReadingSession(editingSessionId, {
+      local_date: sDate,
+      minutes: min,
+      page_from: from,
+      page_to: to,
+      note: sNote.trim(),
+    });
+    setSavingSession(false);
+    if (!res.ok) {
+      toast(res.error, 'danger');
+      return;
+    }
+    setEditingSessionId(null);
+    toast('Sesión de lectura actualizada', 'success');
     onChanged();
   };
 
@@ -377,20 +424,46 @@ function BookDetailInner({
         ) : (
           <ul className="flex flex-col divide-y divide-border-subtle rounded-sm border border-border-subtle bg-surface-1">
             {sessions.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-[12px]">
-                <div className="min-w-0">
-                  <p className="font-mono tabular-nums text-text-primary">
-                    {s.local_date} · {s.minutes} min · pág. {s.page_from}→{s.page_to} ({s.pages_read}{' '}
-                    p)
-                  </p>
-                  {s.note ? <p className="text-text-secondary truncate">{s.note}</p> : null}
-                </div>
-                <IconButton
-                  label="Eliminar sesión"
-                  onClick={() => void handleDeleteSession(s.id)}
-                >
-                  <Trash2 className="size-3.5 text-text-muted hover:text-status-danger" />
-                </IconButton>
+              <li key={s.id} className="px-3 py-2 text-[12px]">
+                {editingSessionId === s.id ? (
+                  <form onSubmit={handleSaveSessionEdit} className="flex flex-col gap-2.5 py-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <Input type="date" value={sDate} onChange={(e) => setSDate(e.target.value)} required />
+                      <Input type="number" min={1} max={1440} value={sMinutes} onChange={(e) => setSMinutes(e.target.value)} placeholder="min" required />
+                      <Input type="number" min={0} value={sFrom} onChange={(e) => setSFrom(e.target.value)} placeholder="desde" required />
+                      <Input type="number" min={0} value={sTo} onChange={(e) => setSTo(e.target.value)} placeholder="hasta" required />
+                    </div>
+                    <Input value={sNote} onChange={(e) => setSNote(e.target.value)} placeholder="Nota de la sesión..." maxLength={2000} />
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setEditingSessionId(null)}>
+                        Cancelar
+                      </Button>
+                      <Button type="submit" variant="primary" size="sm" loading={savingSession}>
+                        Guardar
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditSession(s)}
+                      className="min-w-0 flex-1 text-left py-0.5 rounded-xs hover:bg-surface-2 px-1 -mx-1 cursor-pointer"
+                    >
+                      <p className="font-mono tabular-nums text-text-primary">
+                        {s.local_date} · {s.minutes} min · pág. {s.page_from}→{s.page_to} ({s.pages_read}{' '}
+                        p)
+                      </p>
+                      {s.note ? <p className="text-text-secondary truncate">{s.note}</p> : null}
+                    </button>
+                    <IconButton
+                      label="Eliminar sesión"
+                      onClick={() => void handleDeleteSession(s.id)}
+                    >
+                      <Trash2 className="size-3.5 text-text-muted hover:text-status-danger" />
+                    </IconButton>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

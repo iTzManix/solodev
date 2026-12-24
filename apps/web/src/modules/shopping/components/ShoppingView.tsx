@@ -12,6 +12,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { formatMoneyFromCents, parseDecimalToCents } from '@/shared/lib/money';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import { cn } from '@/shared/lib/cn';
 import {
   clearCheckedShoppingItems,
@@ -36,10 +37,16 @@ import { useToast } from '@/shared/ui/Toast';
 
 export function ShoppingView() {
   const { toast } = useToast();
-  const [lists, setLists] = useState<ShoppingListRow[]>([]);
-  const [activeListId, setActiveListId] = useState<string | null>(null);
-  const [items, setItems] = useState<ShoppingItemRow[]>([]);
-  const [loadingLists, setLoadingLists] = useState(true);
+  const cachedLists = getCachedView<ShoppingListRow[]>('shopping:lists');
+  const initialListId = cachedLists?.[0]?.id ?? null;
+  const cachedItems = initialListId
+    ? getCachedView<ShoppingItemRow[]>(`shopping:items:${initialListId}`)
+    : undefined;
+
+  const [lists, setLists] = useState<ShoppingListRow[]>(() => cachedLists ?? []);
+  const [activeListId, setActiveListId] = useState<string | null>(() => initialListId);
+  const [items, setItems] = useState<ShoppingItemRow[]>(() => cachedItems ?? []);
+  const [loadingLists, setLoadingLists] = useState(() => !cachedLists);
   const [loadingItems, setLoadingItems] = useState(false);
 
   const [quickName, setQuickName] = useState('');
@@ -64,8 +71,9 @@ export function ShoppingView() {
         setLoadingLists(false);
         return;
       }
+      setCachedView('shopping:lists', res.data);
       setLists(res.data);
-      setActiveListId(res.data[0]?.id ?? null);
+      setActiveListId((prev) => prev ?? res.data[0]?.id ?? null);
       setLoadingLists(false);
     }
     void load();
@@ -77,13 +85,21 @@ export function ShoppingView() {
   useEffect(() => {
     if (!activeListId) return;
     let cancelled = false;
+    const key = `shopping:items:${activeListId}`;
+    const cached = getCachedView<ShoppingItemRow[]>(key);
     async function loadItems() {
-      setLoadingItems(true);
+      if (cached) {
+        setItems(cached);
+        setLoadingItems(false);
+      } else {
+        setLoadingItems(true);
+      }
       const res = await listShoppingItems(activeListId!);
       if (cancelled) return;
       if (res.ok) {
+        setCachedView(key, res.data);
         setItems(res.data);
-      } else {
+      } else if (!cached) {
         toast(res.error, 'danger');
       }
       setLoadingItems(false);
@@ -132,7 +148,11 @@ export function ShoppingView() {
       return;
     }
 
-    setItems((prev) => [...prev, res.data]);
+    setItems((prev) => {
+      const next = [...prev, res.data];
+      setCachedView(`shopping:items:${activeListId}`, next);
+      return next;
+    });
     setQuickName('');
     setQuickPrice('');
   };
@@ -168,7 +188,11 @@ export function ShoppingView() {
       toast(res.error, 'danger');
       return;
     }
-    setItems((prev) => prev.map((row) => (row.id === res.data.id ? res.data : row)));
+    setItems((prev) => {
+      const next = prev.map((row) => (row.id === res.data.id ? res.data : row));
+      if (activeListId) setCachedView(`shopping:items:${activeListId}`, next);
+      return next;
+    });
     setEditingItem(null);
     toast('Artículo actualizado', 'success');
   };
@@ -182,7 +206,11 @@ export function ShoppingView() {
       toast(res.error, 'danger');
       return;
     }
-    setItems((prev) => prev.filter((row) => row.id !== editingItem.id));
+    setItems((prev) => {
+      const next = prev.filter((row) => row.id !== editingItem.id);
+      if (activeListId) setCachedView(`shopping:items:${activeListId}`, next);
+      return next;
+    });
     setEditingItem(null);
     toast('Artículo eliminado', 'success');
   };
@@ -194,7 +222,11 @@ export function ShoppingView() {
       toast(res.error, 'danger');
       return;
     }
-    setItems((prev) => prev.filter((row) => !row.checked_at));
+    setItems((prev) => {
+      const next = prev.filter((row) => !row.checked_at);
+      setCachedView(`shopping:items:${activeListId}`, next);
+      return next;
+    });
     toast('Comprados eliminados', 'success');
   };
 
@@ -208,7 +240,12 @@ export function ShoppingView() {
       toast(res.error, 'danger');
       return;
     }
-    setLists((prev) => [...prev, res.data]);
+    invalidateViewCache('shopping:lists');
+    setLists((prev) => {
+      const next = [...prev, res.data];
+      setCachedView('shopping:lists', next);
+      return next;
+    });
     setActiveListId(res.data.id);
     setNewListName('');
     setNewListOpen(false);

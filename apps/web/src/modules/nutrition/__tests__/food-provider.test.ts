@@ -113,6 +113,9 @@ describe('nutrition/server providers & vision parser', () => {
           fallbackUsed: false,
         };
       },
+      async generateTextJson() {
+        throw new Error('unused');
+      },
     };
 
     const okRes = await parseMealPhotoBuffer({
@@ -140,6 +143,9 @@ describe('nutrition/server providers & vision parser', () => {
           latencyMs: 200,
           fallbackUsed: false,
         };
+      },
+      async generateTextJson() {
+        throw new Error('unused');
       },
     };
 

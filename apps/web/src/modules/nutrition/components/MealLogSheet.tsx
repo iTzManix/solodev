@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Camera, Search } from 'lucide-react';
+import { Camera, Search, Trash2 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import {
   MEAL_SLOT_LABELS,
@@ -12,6 +12,7 @@ import { MEAL_SLOTS, mealLogSchema } from '@/modules/nutrition/schemas';
 import { saveMealLog } from '@/modules/nutrition/services/nutrition-service';
 import type {
   FoodWithServings,
+  MealLogRow,
   MealSlot,
   RecipeWithMacros,
 } from '@/modules/nutrition/types';
@@ -25,42 +26,52 @@ type Mode = 'quick' | 'detailed';
 export function MealLogSheet({
   open,
   initialMode = 'quick',
+  editingMeal = null,
   localDate,
   foods,
   recipes,
   onClose,
   onOpenPhoto,
   onOpenFoodSearch,
+  onDelete,
   onSaved,
 }: {
   open: boolean;
   initialMode?: Mode;
+  editingMeal?: MealLogRow | null;
   localDate: string;
   foods: FoodWithServings[];
   recipes: RecipeWithMacros[];
   onClose: () => void;
   onOpenPhoto: () => void;
   onOpenFoodSearch: () => void;
+  onDelete?: (id: string) => Promise<void>;
   onSaved: () => void;
 }) {
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title="Registrar comida"
-      description="1 toque para comidas limpias o modo detallado con alimentos y recetas."
+      title={editingMeal ? 'Detalle y edición de comida' : 'Registrar comida'}
+      description={
+        editingMeal
+          ? `Registrada el ${editingMeal.local_date} · ${MEAL_SLOT_LABELS[editingMeal.slot]}`
+          : '1 toque para comidas limpias o modo detallado con alimentos y recetas.'
+      }
       size="lg"
     >
       {open ? (
         <MealLogForm
-          key={`${initialMode}-${localDate}`}
-          initialMode={initialMode}
+          key={editingMeal ? `edit-${editingMeal.id}` : `new-${initialMode}-${localDate}`}
+          initialMode={editingMeal ? 'quick' : initialMode}
+          editingMeal={editingMeal}
           localDate={localDate}
           foods={foods}
           recipes={recipes}
           onClose={onClose}
           onOpenPhoto={onOpenPhoto}
           onOpenFoodSearch={onOpenFoodSearch}
+          onDelete={onDelete}
           onSaved={onSaved}
         />
       ) : null}
@@ -70,34 +81,53 @@ export function MealLogSheet({
 
 function MealLogForm({
   initialMode,
+  editingMeal,
   localDate,
   foods,
   recipes,
   onClose,
   onOpenPhoto,
   onOpenFoodSearch,
+  onDelete,
   onSaved,
 }: {
   initialMode: Mode;
+  editingMeal: MealLogRow | null;
   localDate: string;
   foods: FoodWithServings[];
   recipes: RecipeWithMacros[];
   onClose: () => void;
   onOpenPhoto: () => void;
   onOpenFoodSearch: () => void;
+  onDelete?: (id: string) => Promise<void>;
   onSaved: () => void;
 }) {
   const { toast } = useToast();
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [slot, setSlot] = useState<MealSlot>('lunch');
-  const [label, setLabel] = useState('');
-  const [kcal, setKcal] = useState('');
-  const [protein, setProtein] = useState('');
-  const [carbs, setCarbs] = useState('');
-  const [fat, setFat] = useState('');
-  const [isClean, setIsClean] = useState(true);
-  const [ruleOk, setRuleOk] = useState(true);
-  const [notes, setNotes] = useState('');
+  const [mealDate, setMealDate] = useState(editingMeal?.local_date ?? localDate);
+  const [slot, setSlot] = useState<MealSlot>(editingMeal?.slot ?? 'lunch');
+  const [label, setLabel] = useState(editingMeal?.label ?? '');
+  const [kcal, setKcal] = useState(
+    editingMeal?.kcal !== null && editingMeal?.kcal !== undefined ? String(Number(editingMeal.kcal)) : '',
+  );
+  const [protein, setProtein] = useState(
+    editingMeal?.protein_g !== null && editingMeal?.protein_g !== undefined
+      ? String(Number(editingMeal.protein_g))
+      : '',
+  );
+  const [carbs, setCarbs] = useState(
+    editingMeal?.carbs_g !== null && editingMeal?.carbs_g !== undefined
+      ? String(Number(editingMeal.carbs_g))
+      : '',
+  );
+  const [fat, setFat] = useState(
+    editingMeal?.fat_g !== null && editingMeal?.fat_g !== undefined
+      ? String(Number(editingMeal.fat_g))
+      : '',
+  );
+  const [isClean, setIsClean] = useState(editingMeal?.is_clean_meal ?? true);
+  const [ruleOk, setRuleOk] = useState(editingMeal?.rule_one_third_ok ?? true);
+  const [notes, setNotes] = useState(editingMeal?.notes ?? '');
 
   // Detailed mode
   const [detailSource, setDetailSource] = useState<'food' | 'recipe'>('food');
@@ -143,7 +173,7 @@ function MealLogForm({
     if (!tpl) return;
     setSaving(true);
     const res = await saveMealLog({
-      local_date: localDate,
+      local_date: mealDate,
       slot: tpl.slot,
       entry_mode: 'quick_clean',
       label: tpl.label,
@@ -175,7 +205,7 @@ function MealLogForm({
     e.preventDefault();
     setError(null);
 
-    if (mode === 'detailed') {
+    if (!editingMeal && mode === 'detailed') {
       if (detailSource === 'food' && !selectedFood) {
         setError('Selecciona un alimento de tu catálogo.');
         return;
@@ -187,29 +217,30 @@ function MealLogForm({
     }
 
     const payload =
-      mode === 'quick'
+      editingMeal || mode === 'quick'
         ? {
-            local_date: localDate,
+            id: editingMeal?.id,
+            local_date: mealDate,
             slot,
-            entry_mode: 'quick_clean' as const,
+            entry_mode: editingMeal?.entry_mode ?? ('quick_clean' as const),
             label,
-            recipe_id: null,
-            food_id: null,
-            serving_id: null,
-            quantity: 1,
-            grams: null,
+            recipe_id: editingMeal?.recipe_id ?? null,
+            food_id: editingMeal?.food_id ?? null,
+            serving_id: editingMeal?.serving_id ?? null,
+            quantity: editingMeal ? Number(editingMeal.quantity) : 1,
+            grams: editingMeal?.grams ?? null,
             kcal: kcal.trim() ? Number.parseFloat(kcal) : null,
             protein_g: protein.trim() ? Number.parseFloat(protein) : null,
             carbs_g: carbs.trim() ? Number.parseFloat(carbs) : null,
             fat_g: fat.trim() ? Number.parseFloat(fat) : null,
             is_clean_meal: isClean,
             rule_one_third_ok: ruleOk,
-            ai_items: [],
+            ai_items: editingMeal?.ai_items ?? [],
             notes,
           }
         : detailSource === 'food' && selectedFood
           ? {
-              local_date: localDate,
+              local_date: mealDate,
               slot,
               entry_mode: 'detailed' as const,
               label: selectedFood.name_es || selectedFood.name,
@@ -228,7 +259,7 @@ function MealLogForm({
               notes,
             }
           : {
-              local_date: localDate,
+              local_date: mealDate,
               slot,
               entry_mode: 'detailed' as const,
               label: selectedRecipe?.title ?? 'Receta',
@@ -260,53 +291,54 @@ function MealLogForm({
       setError(res.error);
       return;
     }
-    toast('Comida registrada', 'success');
+    toast(editingMeal ? 'Comida actualizada' : 'Comida registrada', 'success');
     onSaved();
     onClose();
   };
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Selector de modo */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-sm border border-border-default bg-surface-2 p-0.5 gap-0.5">
-          <button
+      {!editingMeal ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-sm border border-border-default bg-surface-2 p-0.5 gap-0.5">
+            <button
+              type="button"
+              onClick={() => setMode('quick')}
+              className={cn(
+                'px-3 h-8 rounded-xs text-[13px] font-medium cursor-pointer',
+                mode === 'quick' ? 'bg-surface-1 text-text-primary' : 'text-text-secondary',
+              )}
+            >
+              1 toque
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('detailed')}
+              className={cn(
+                'px-3 h-8 rounded-xs text-[13px] font-medium cursor-pointer',
+                mode === 'detailed' ? 'bg-surface-1 text-text-primary' : 'text-text-secondary',
+              )}
+            >
+              Detallado
+            </button>
+          </div>
+
+          <Button
             type="button"
-            onClick={() => setMode('quick')}
-            className={cn(
-              'px-3 h-8 rounded-xs text-[13px] font-medium cursor-pointer',
-              mode === 'quick' ? 'bg-surface-1 text-text-primary' : 'text-text-secondary',
-            )}
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              onClose();
+              onOpenPhoto();
+            }}
+            icon={<Camera className="size-3.5" />}
           >
-            1 toque
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('detailed')}
-            className={cn(
-              'px-3 h-8 rounded-xs text-[13px] font-medium cursor-pointer',
-              mode === 'detailed' ? 'bg-surface-1 text-text-primary' : 'text-text-secondary',
-            )}
-          >
-            Detallado
-          </button>
+            Foto IA
+          </Button>
         </div>
+      ) : null}
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            onClose();
-            onOpenPhoto();
-          }}
-          icon={<Camera className="size-3.5" />}
-        >
-          Foto IA
-        </Button>
-      </div>
-
-      {mode === 'quick' ? (
+      {!editingMeal && mode === 'quick' ? (
         <div className="flex flex-col gap-2">
           <p className="text-[12px] text-text-secondary">Plantillas de 1 toque:</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -328,18 +360,36 @@ function MealLogForm({
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5 pt-2 border-t border-border-subtle">
-        <Field id="ml-slot" label="Momento">
-          <Select id="ml-slot" value={slot} onChange={(e) => setSlot(e.target.value as MealSlot)}>
-            {MEAL_SLOTS.map((s) => (
-              <option key={s} value={s}>
-                {MEAL_SLOT_LABELS[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <form
+        onSubmit={handleSubmit}
+        className={cn(
+          'flex flex-col gap-3.5',
+          !editingMeal && 'pt-2 border-t border-border-subtle',
+        )}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field id="ml-date" label="Fecha">
+            <Input
+              id="ml-date"
+              type="date"
+              value={mealDate}
+              onChange={(e) => setMealDate(e.target.value)}
+              className="font-mono tabular-nums"
+              required
+            />
+          </Field>
+          <Field id="ml-slot" label="Momento">
+            <Select id="ml-slot" value={slot} onChange={(e) => setSlot(e.target.value as MealSlot)}>
+              {MEAL_SLOTS.map((s) => (
+                <option key={s} value={s}>
+                  {MEAL_SLOT_LABELS[s]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
 
-        {mode === 'quick' ? (
+        {editingMeal || mode === 'quick' ? (
           <>
             <Field id="ml-label" label="Comida">
               <Input
@@ -507,6 +557,28 @@ function MealLogForm({
           </div>
         )}
 
+        {editingMeal && Array.isArray(editingMeal.ai_items) && editingMeal.ai_items.length > 0 ? (
+          <div className="rounded-sm border border-border-subtle bg-subtle p-3 flex flex-col gap-1.5">
+            <p className="text-[12px] font-medium text-text-secondary">
+              Desglose detectado por IA ({editingMeal.ai_items.length} ingredientes)
+            </p>
+            <ul className="divide-y divide-border-subtle text-[12px]">
+              {editingMeal.ai_items.map((item, idx) => (
+                <li key={idx} className="flex items-center justify-between gap-2 py-1">
+                  <span className="text-text-primary truncate">
+                    {String(item.name ?? 'Ingrediente')}
+                    {item.est_grams ? ` (${String(item.est_grams)} g)` : ''}
+                  </span>
+                  <span className="font-mono tabular-nums text-text-muted shrink-0">
+                    {item.kcal ? `${String(item.kcal)} kcal` : ''}
+                    {item.protein_g ? ` · P ${String(item.protein_g)}g` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap gap-4 text-[13px]">
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -544,13 +616,28 @@ function MealLogForm({
           </p>
         ) : null}
 
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" variant="primary" loading={saving}>
-            Guardar comida
-          </Button>
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-subtle">
+          {editingMeal && onDelete ? (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              onClick={() => void onDelete(editingMeal.id)}
+              icon={<Trash2 className="size-3.5" />}
+            >
+              Eliminar
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              {editingMeal ? 'Guardar cambios' : 'Guardar comida'}
+            </Button>
+          </div>
         </div>
       </form>
     </div>

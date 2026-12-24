@@ -1,3 +1,4 @@
+import { clearViewCache } from '@/shared/lib/view-cache';
 import { getBackendClient } from '@/shared/lib/backend-client';
 import { logger } from '@/shared/lib/logger';
 import type { LoginInput } from '@/modules/core/schemas';
@@ -67,6 +68,7 @@ export async function signOutUser(): Promise<AuthActionResult> {
         errorMessage: 'No se pudo cerrar la sesión en el servidor. Intenta otra vez.',
       };
     }
+    clearViewCache();
     return { ok: true, errorMessage: null };
   } catch (err) {
     logger.error('auth.sign_out.exception', {

@@ -189,7 +189,10 @@ export function ScreenshotImportSheet({
           <ShieldCheck className="size-4 shrink-0 text-status-success mt-0.5" strokeWidth={1.75} />
           <span>
             Privacidad transitoria: la imagen <strong>no se guarda</strong> en S3 ni en PostgreSQL.
-            Solo se extraen series, pesos y volumen para que revises el borrador.
+            Solo se extraen series, pesos y volumen para que revises el borrador.{' '}
+            <Link href="/ajustes#ia" onClick={handleClose} className="text-text-primary underline">
+              Ver límites y privacidad
+            </Link>
           </span>
         </div>
 

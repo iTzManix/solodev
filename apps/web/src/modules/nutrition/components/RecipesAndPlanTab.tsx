@@ -44,6 +44,7 @@ export function RecipesAndPlanTab({
 }) {
   const { toast } = useToast();
   const [recipeSheetOpen, setRecipeSheetOpen] = useState(false);
+  const [editingRecipeId, setEditingRecipeId] = useState<string | undefined>(undefined);
   const [planSheetOpen, setPlanSheetOpen] = useState(false);
 
   // Recipe form state
@@ -70,6 +71,7 @@ export function RecipesAndPlanTab({
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   const openNewRecipe = () => {
+    setEditingRecipeId(undefined);
     setRTitle('');
     setRSlot('lunch');
     setRServings('2');
@@ -80,10 +82,29 @@ export function RecipesAndPlanTab({
     setRecipeSheetOpen(true);
   };
 
+  const openEditRecipe = (recipe: RecipeWithMacros) => {
+    setEditingRecipeId(recipe.id);
+    setRTitle(recipe.title);
+    setRSlot(recipe.meal_slot);
+    setRServings(String(recipe.servings));
+    setRPrepMin(recipe.prep_min !== null ? String(recipe.prep_min) : '');
+    setRInstructions(recipe.instructions_md || '');
+    setRIngredients(
+      recipe.ingredients.map((i) => ({
+        food_id: i.food_id,
+        grams: String(i.grams),
+        note: i.note || '',
+      })),
+    );
+    setRError(null);
+    setRecipeSheetOpen(true);
+  };
+
   const handleSaveRecipe = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setRError(null);
     const parsed = recipeSchema.safeParse({
+      id: editingRecipeId,
       title: rTitle,
       meal_slot: rSlot,
       servings: Number.parseFloat(rServings) || 1,
@@ -112,8 +133,9 @@ export function RecipesAndPlanTab({
       setRError(res.error);
       return;
     }
-    toast('Receta guardada', 'success');
+    toast(editingRecipeId ? 'Receta actualizada' : 'Receta guardada', 'success');
     setRecipeSheetOpen(false);
+    setEditingRecipeId(undefined);
     onChanged();
   };
 
@@ -235,7 +257,8 @@ export function RecipesAndPlanTab({
             {recipes.map((recipe) => (
               <div
                 key={recipe.id}
-                className="rounded-sm border border-border-subtle bg-subtle p-3.5 flex flex-col gap-2.5"
+                onClick={() => openEditRecipe(recipe)}
+                className="rounded-sm border border-border-subtle bg-subtle hover:border-border-default p-3.5 flex flex-col gap-2.5 cursor-pointer transition-colors"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -249,7 +272,10 @@ export function RecipesAndPlanTab({
                   </div>
                   <IconButton
                     label="Archivar receta"
-                    onClick={() => void handleArchiveRecipe(recipe.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleArchiveRecipe(recipe.id);
+                    }}
                   >
                     <Trash2 className="size-3.5 text-text-muted hover:text-status-danger" />
                   </IconButton>
@@ -268,7 +294,10 @@ export function RecipesAndPlanTab({
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => void handleSendRecipe(recipe)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleSendRecipe(recipe);
+                    }}
                     icon={<ShoppingCart className="size-3.5" />}
                   >
                     A Compras ({recipe.ingredients.length})
@@ -377,8 +406,16 @@ export function RecipesAndPlanTab({
         </div>
       </Card>
 
-      {/* Sheet nueva receta */}
-      <Sheet open={recipeSheetOpen} onClose={() => setRecipeSheetOpen(false)} title="Nueva receta" size="lg">
+      {/* Sheet receta (crear / editar) */}
+      <Sheet
+        open={recipeSheetOpen}
+        onClose={() => {
+          setRecipeSheetOpen(false);
+          setEditingRecipeId(undefined);
+        }}
+        title={editingRecipeId ? 'Detalle y edición de receta' : 'Nueva receta'}
+        size="lg"
+      >
         <form onSubmit={handleSaveRecipe} className="flex flex-col gap-4">
           <Field id="rc-title" label="Nombre">
             <Input id="rc-title" value={rTitle} onChange={(e) => setRTitle(e.target.value)} required />
@@ -470,7 +507,7 @@ export function RecipesAndPlanTab({
               Cancelar
             </Button>
             <Button type="submit" variant="primary" loading={savingRecipe}>
-              Guardar receta
+              {editingRecipeId ? 'Guardar cambios' : 'Guardar receta'}
             </Button>
           </div>
         </form>

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   BarChart3,
   Camera,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, formatLongLocalDate, getLocalDateString } from '@/shared/lib/date';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import { getBackendClient } from '@/shared/lib/backend-client';
 import {
   formatDurationSeconds,
@@ -125,43 +127,78 @@ function detailToDraft(detail: WorkoutSessionDetail, mode: 'edit' | 'repeat', to
   };
 }
 
+type FitnessCachePayload = {
+  aiEnabled: boolean;
+  summary: FitnessSummaryPayload | null;
+  sessions: WorkoutSessionRow[];
+  exercises: ExerciseRow[];
+  goals: FitnessGoalRow[];
+  metrics: BodyMetricRow[];
+};
+
 export function FitnessWorkspace({
-  initialTab = 'resumen',
+  initialTab,
   initialAction,
 }: {
   initialTab?: string;
   initialAction?: string;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const todayLocal = getLocalDateString(new Date(), DEFAULT_TIMEZONE);
+  const cacheKey = `fitness:${todayLocal}`;
+  const cached = getCachedView<FitnessCachePayload>(cacheKey);
+
+  const urlTab = searchParams.get('tab') ?? initialTab;
+  const urlAction = searchParams.get('new') ?? initialAction;
 
   const normalizedInitialTab: FitnessTab =
-    initialTab === 'historial' || initialTab === 'progreso' || initialTab === 'metas'
-      ? initialTab
+    urlTab === 'historial' || urlTab === 'progreso' || urlTab === 'metas'
+      ? urlTab
       : 'resumen';
 
   const [tab, setTab] = useState<FitnessTab>(normalizedInitialTab);
   const [kindFilter, setKindFilter] = useState<WorkoutKind | 'all'>('all');
 
-  const [loading, setLoading] = useState(true);
-  const [aiEnabled, setAiEnabled] = useState(true);
-  const [summary, setSummary] = useState<FitnessSummaryPayload | null>(null);
-  const [sessions, setSessions] = useState<WorkoutSessionRow[]>([]);
-  const [exercises, setExercises] = useState<ExerciseRow[]>([]);
-  const [goals, setGoals] = useState<FitnessGoalRow[]>([]);
-  const [metrics, setMetrics] = useState<BodyMetricRow[]>([]);
+  const [loading, setLoading] = useState(() => !cached);
+  const [aiEnabled, setAiEnabled] = useState(() => cached?.aiEnabled ?? true);
+  const [summary, setSummary] = useState<FitnessSummaryPayload | null>(() => cached?.summary ?? null);
+  const [sessions, setSessions] = useState<WorkoutSessionRow[]>(() => cached?.sessions ?? []);
+  const [exercises, setExercises] = useState<ExerciseRow[]>(() => cached?.exercises ?? []);
+  const [goals, setGoals] = useState<FitnessGoalRow[]>(() => cached?.goals ?? []);
+  const [metrics, setMetrics] = useState<BodyMetricRow[]>(() => cached?.metrics ?? []);
 
   // Sheets state
-  const [draftOpen, setDraftOpen] = useState(initialAction === 'manual');
-  const [draftSeed, setDraftSeed] = useState<WorkoutSessionDraft | null>(
-    initialAction === 'manual' ? makeEmptyDraft(todayLocal) : null,
-  );
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [draftSeed, setDraftSeed] = useState<WorkoutSessionDraft | null>(null);
   const [draftKey, setDraftKey] = useState(0);
   const [draftWarnings, setDraftWarnings] = useState<CrossValidationWarning[]>([]);
   const [savingDraft, setSavingDraft] = useState(false);
 
-  const [screenshotOpen, setScreenshotOpen] = useState(initialAction === 'screenshot');
-  const [textOpen, setTextOpen] = useState(initialAction === 'text');
+  const [screenshotOpen, setScreenshotOpen] = useState(false);
+  const [textOpen, setTextOpen] = useState(false);
+  const handledUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!urlAction) return;
+    if (handledUrlRef.current === urlAction) return;
+    handledUrlRef.current = urlAction;
+    const raf = window.requestAnimationFrame(() => {
+      if (urlAction === 'manual') {
+        setDraftSeed(makeEmptyDraft(todayLocal));
+        setDraftWarnings([]);
+        setDraftKey((k) => k + 1);
+        setDraftOpen(true);
+      } else if (urlAction === 'screenshot') {
+        setScreenshotOpen(true);
+      } else if (urlAction === 'text') {
+        setTextOpen(true);
+      }
+      router.replace('/ejercicio', { scroll: false });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [router, todayLocal, urlAction]);
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -178,14 +215,22 @@ export function FitnessWorkspace({
       listBodyMetrics(30),
     ]);
 
-    if (profileRes.data) {
-      setAiEnabled(Boolean(profileRes.data.ai_enabled));
-    }
+    const nextAi = profileRes.data ? Boolean(profileRes.data.ai_enabled) : aiEnabled;
+    if (profileRes.data) setAiEnabled(nextAi);
     if (sumRes.ok) setSummary(sumRes.data);
     if (sesRes.ok) setSessions(sesRes.data);
     if (exRes.ok) setExercises(exRes.data);
     if (goalsRes.ok) setGoals(goalsRes.data);
     if (bmRes.ok) setMetrics(bmRes.data);
+    setCachedView<FitnessCachePayload>(cacheKey, {
+      aiEnabled: nextAi,
+      summary: sumRes.ok ? sumRes.data : summary,
+      sessions: sesRes.ok ? sesRes.data : sessions,
+      exercises: exRes.ok ? exRes.data : exercises,
+      goals: goalsRes.ok ? goalsRes.data : goals,
+      metrics: bmRes.ok ? bmRes.data : metrics,
+    });
+    invalidateViewCache('hoy:');
     setLoading(false);
   };
 
@@ -201,14 +246,21 @@ export function FitnessWorkspace({
       listBodyMetrics(30),
     ]).then(([profileRes, sumRes, sesRes, exRes, goalsRes, bmRes]) => {
       if (!active) return;
-      if (profileRes.data) {
-        setAiEnabled(Boolean(profileRes.data.ai_enabled));
-      }
+      const nextAi = profileRes.data ? Boolean(profileRes.data.ai_enabled) : true;
+      if (profileRes.data) setAiEnabled(nextAi);
       if (sumRes.ok) setSummary(sumRes.data);
       if (sesRes.ok) setSessions(sesRes.data);
       if (exRes.ok) setExercises(exRes.data);
       if (goalsRes.ok) setGoals(goalsRes.data);
       if (bmRes.ok) setMetrics(bmRes.data);
+      setCachedView<FitnessCachePayload>(`fitness:${todayLocal}`, {
+        aiEnabled: nextAi,
+        summary: sumRes.ok ? sumRes.data : null,
+        sessions: sesRes.ok ? sesRes.data : [],
+        exercises: exRes.ok ? exRes.data : [],
+        goals: goalsRes.ok ? goalsRes.data : [],
+        metrics: bmRes.ok ? bmRes.data : [],
+      });
       setLoading(false);
     });
     return () => {

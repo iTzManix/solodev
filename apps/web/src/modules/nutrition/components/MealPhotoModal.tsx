@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import Link from 'next/link';
 import { Camera, Loader2, Trash2 } from 'lucide-react';
 import {
   MEAL_SLOT_LABELS,
@@ -167,6 +168,9 @@ export function MealPhotoModal({
             Toma una foto del plato o selecciona una imagen (JPG, PNG o WebP, se comprime en tu
             dispositivo).
           </p>
+          <Link href="/ajustes#ia" onClick={resetAndClose} className="text-[12px] text-text-muted hover:text-text-primary">
+            Ver capacidades, límites y privacidad de IA →
+          </Link>
           <input
             ref={fileRef}
             type="file"

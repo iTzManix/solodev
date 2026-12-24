@@ -362,7 +362,9 @@ Funciones RPC implementadas (`security invoker`, `set search_path = ''`, solo `a
 ### 4.8 `ai` (F3 operativa, F7 ampliación)
 
 - Tabla `ai_requests`: `feature`, `provider` (`gemini` \| `openrouter` \| `none`), `model`, `input_tokens`, `output_tokens`, `status`, `latency_ms`, `created_at` (sin guardar el prompt ni imágenes).
-- Interfaz `AiProvider` (`GeminiProvider` con `gemini-helium` y respaldo `gemini-3.1-flash-lite`, `OpenRouterProvider` opcional y `NullProvider`).
+- Interfaz `AiProvider` (`GeminiProvider` con `gemini-3.1-flash-lite` y respaldo `gemini-2.5-flash`, `OpenRouterProvider` opcional y `NullProvider`), tanto para visión (`generateVisionJson`) como para sugerencias de texto estructurado (`generateTextJson`).
+- Caché cliente SWR en memoria (`shared/lib/view-cache.ts`, limpiada al cerrar sesión) + shells de ruta síncronos para navegación fluida por el sidebar sin recargar ni mostrar skeletons al volver.
+- Temporizadores de Mente (meditación y lectura) backed by `useSyncExternalStore` (`modules/mind/lib/timer-store.ts`) + `ActiveTimersWatcher` global en `AppShell` para persistir al cambiar de sección y avisar al finalizar.
 
 ### 4.9 `dashboard`: Hoy (F1, extendido en F3 y F4)
 
@@ -402,7 +404,9 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `/api/nutrition/search` | GET | nutrition | ✅ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
 | `/api/nutrition/barcode/[code]` | GET | nutrition | ✅ F6 | Consulta código de barras en catálogo local y Open Food Facts |
 | `/api/nutrition/parse-meal-photo` | POST | nutrition | ✅ F6 | Recibe foto de comida en memoria → Gemini Vision (`gemini-helium` → `gemini-3.1-flash-lite`) → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
-| `/api/ai/[feature]` | POST | ai | ⏳ F7 | Alternativas de comidas, revisión semanal (con rate limit) |
+| `/api/ai/status` | GET | ai | ✅ QA | Estado en vivo de IA (activo/apagado/sin clave, proveedor, modelos y cuota usada/restante en la última hora) |
+| `/api/ai/suggestions` | POST | ai | ✅ QA | Sugerencias bajo demanda (`daily_focus`, `weekly_review`, `nutrition_ideas`, `meal_swaps`) con solo métricas agregadas (nunca lee finanzas ni diario) |
+| `/api/ai/[feature]` | POST | ai | ⏳ F7 | Ampliaciones futuras con rate limit |
 
 ## 6. Jobs en Go (`services/jobs`)
 

@@ -382,8 +382,19 @@ export function JournalTab({
                 </div>
 
                 {expanded ? (
-                  <div className="mt-3 pt-3 border-t border-border-subtle">
+                  <div className="mt-3 pt-3 border-t border-border-subtle flex flex-col gap-3">
                     <SafeMarkdown content={entry.content_md} />
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditEntry(entry)}
+                        icon={<Pencil className="size-3.5" />}
+                      >
+                        Editar entrada
+                      </Button>
+                    </div>
                   </div>
                 ) : (
                   <p className="text-[13px] text-text-secondary mt-2 line-clamp-2">

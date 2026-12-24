@@ -1,15 +1,16 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { NutritionWorkspace } from '@/modules/nutrition';
+import NutricionLoading from '@/app/(app)/nutricion/loading';
 
 export const metadata: Metadata = {
   title: 'Nutrición',
 };
 
-export default async function NutricionPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ tab?: string; new?: string }>;
-}) {
-  const params = await searchParams;
-  return <NutritionWorkspace initialTab={params.tab} initialAction={params.new} />;
+export default function NutricionPage() {
+  return (
+    <Suspense fallback={<NutricionLoading />}>
+      <NutritionWorkspace />
+    </Suspense>
+  );
 }

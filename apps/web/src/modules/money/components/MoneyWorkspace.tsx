@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   BarChart3,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import {
   ACCOUNT_KIND_LABELS,
   BUDGET_PERIOD_LABELS,
@@ -47,6 +49,7 @@ import {
   saveAccount,
   saveSubscription,
   saveTransaction,
+  updateCooldown,
   upsertBudget,
 } from '@/modules/money/services/money-service';
 import type {
@@ -72,6 +75,7 @@ import { Button, IconButton } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Field, Input, Select } from '@/shared/ui/Input';
+import { Sheet } from '@/shared/ui/Sheet';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -93,10 +97,28 @@ const MoneyChartsPanel = dynamic(
 
 type MoneyTab = 'resumen' | 'movimientos' | 'presupuestos' | 'regla48' | 'graficas';
 
+type MoneyCachePayload = {
+  overview: MoneyOverviewPayload | null;
+  accounts: AccountRow[];
+  categories: MoneyCategoryRow[];
+  transactions: TransactionRow[];
+  hasMoreTx: boolean;
+  subscriptions: SubscriptionRow[];
+  cooldowns: PurchaseCooldownRow[];
+  boards: BoardRow[];
+};
+
 const PAGE_SIZE = 40;
 
+function normalizeMoneyTab(raw?: string | null): MoneyTab {
+  if (raw === 'movimientos' || raw === 'presupuestos' || raw === 'regla48' || raw === 'graficas') {
+    return raw;
+  }
+  return 'resumen';
+}
+
 export function MoneyWorkspace({
-  initialTab = 'resumen',
+  initialTab,
   initialAction,
   prefillAmount = '',
   prefillDesc = '',
@@ -106,27 +128,28 @@ export function MoneyWorkspace({
   prefillAmount?: string;
   prefillDesc?: string;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const todayLocal = getLocalDateString(new Date(), DEFAULT_TIMEZONE);
+  const cacheKey = `money:${todayLocal}`;
+  const cached = getCachedView<MoneyCachePayload>(cacheKey);
 
-  const normalizedTab: MoneyTab =
-    initialTab === 'movimientos' ||
-    initialTab === 'presupuestos' ||
-    initialTab === 'regla48' ||
-    initialTab === 'graficas'
-      ? initialTab
-      : 'resumen';
+  const urlTab = searchParams.get('tab') ?? initialTab;
+  const urlAction = searchParams.get('new') ?? initialAction;
+  const urlAmount = searchParams.get('amount') ?? prefillAmount;
+  const urlDesc = searchParams.get('desc') ?? prefillDesc;
 
-  const [tab, setTab] = useState<MoneyTab>(normalizedTab);
-  const [loading, setLoading] = useState(true);
-  const [overview, setOverview] = useState<MoneyOverviewPayload | null>(null);
-  const [accounts, setAccounts] = useState<AccountRow[]>([]);
-  const [categories, setCategories] = useState<MoneyCategoryRow[]>([]);
-  const [transactions, setTransactions] = useState<TransactionRow[]>([]);
-  const [hasMoreTx, setHasMoreTx] = useState(false);
-  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
-  const [cooldowns, setCooldowns] = useState<PurchaseCooldownRow[]>([]);
-  const [boards, setBoards] = useState<BoardRow[]>([]);
+  const [tab, setTab] = useState<MoneyTab>(() => normalizeMoneyTab(urlTab));
+  const [loading, setLoading] = useState(() => !cached);
+  const [overview, setOverview] = useState<MoneyOverviewPayload | null>(() => cached?.overview ?? null);
+  const [accounts, setAccounts] = useState<AccountRow[]>(() => cached?.accounts ?? []);
+  const [categories, setCategories] = useState<MoneyCategoryRow[]>(() => cached?.categories ?? []);
+  const [transactions, setTransactions] = useState<TransactionRow[]>(() => cached?.transactions ?? []);
+  const [hasMoreTx, setHasMoreTx] = useState(() => cached?.hasMoreTx ?? false);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>(() => cached?.subscriptions ?? []);
+  const [cooldowns, setCooldowns] = useState<PurchaseCooldownRow[]>(() => cached?.cooldowns ?? []);
+  const [boards, setBoards] = useState<BoardRow[]>(() => cached?.boards ?? []);
 
   // Filters for Movimientos
   const [filterKind, setFilterKind] = useState<TransactionKind | 'all'>('all');
@@ -135,26 +158,65 @@ export function MoneyWorkspace({
   const [searchTerm, setSearchTerm] = useState('');
 
   // Sheets
-  const [txOpen, setTxOpen] = useState(
-    initialAction === 'expense' || initialAction === 'income',
-  );
+  const [txOpen, setTxOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<TransactionRow | null>(null);
-  const [txDefaultKind, setTxDefaultKind] = useState<TransactionKind>(
-    initialAction === 'income' ? 'income' : 'expense',
-  );
-  const [txDefaultAmount, setTxDefaultAmount] = useState(prefillAmount);
-  const [txDefaultDesc, setTxDefaultDesc] = useState(prefillDesc);
+  const [txDefaultKind, setTxDefaultKind] = useState<TransactionKind>('expense');
+  const [txDefaultAmount, setTxDefaultAmount] = useState('');
+  const [txDefaultDesc, setTxDefaultDesc] = useState('');
   const [txDefaultVentureId, setTxDefaultVentureId] = useState('');
   const [txKey, setTxKey] = useState(0);
   const [savingTx, setSavingTx] = useState(false);
 
-  const [cooldownOpen, setCooldownOpen] = useState(initialAction === 'cooldown');
+  const [cooldownOpen, setCooldownOpen] = useState(false);
+  const [editingCooldown, setEditingCooldown] = useState<PurchaseCooldownRow | null>(null);
   const [savingCooldown, setSavingCooldown] = useState(false);
 
   const [subOpen, setSubOpen] = useState(false);
   const [editingSub, setEditingSub] = useState<SubscriptionRow | null>(null);
   const [subKey, setSubKey] = useState(0);
   const [savingSub, setSavingSub] = useState(false);
+
+  const [editingAccount, setEditingAccount] = useState<AccountRow | null>(null);
+  const [editAccName, setEditAccName] = useState('');
+  const [editAccKind, setEditAccKind] = useState<AccountKind>('bank');
+  const [editAccCurrency, setEditAccCurrency] = useState<CurrencyCode>('BOB');
+  const [editAccTrack, setEditAccTrack] = useState(false);
+  const [editAccOpening, setEditAccOpening] = useState('0');
+  const [savingEditAcc, setSavingEditAcc] = useState(false);
+
+  const handledSearchRef = useRef<string | null>(null);
+
+  const stripActionParams = (targetTab: MoneyTab = tab) => {
+    const cleanUrl = targetTab === 'resumen' ? '/dinero' : `/dinero?tab=${targetTab}`;
+    router.replace(cleanUrl, { scroll: false });
+  };
+
+  useEffect(() => {
+    const nextTab = normalizeMoneyTab(urlTab);
+    if (!urlAction) return;
+    const signature = `${urlAction}:${urlAmount}:${urlDesc}:${urlTab ?? ''}`;
+    if (handledSearchRef.current === signature) return;
+    handledSearchRef.current = signature;
+
+    const raf = window.requestAnimationFrame(() => {
+      setTab(nextTab);
+      if (urlAction === 'expense' || urlAction === 'income' || urlAction === 'transfer') {
+        setEditingTx(null);
+        setTxDefaultKind(urlAction);
+        setTxDefaultAmount(urlAmount);
+        setTxDefaultDesc(urlDesc);
+        setTxDefaultVentureId('');
+        setTxKey((k) => k + 1);
+        setTxOpen(true);
+      } else if (urlAction === 'cooldown') {
+        setEditingCooldown(null);
+        setCooldownOpen(true);
+      }
+      const cleanUrl = nextTab === 'resumen' ? '/dinero' : `/dinero?tab=${nextTab}`;
+      router.replace(cleanUrl, { scroll: false });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [router, urlAction, urlAmount, urlDesc, urlTab]);
 
   // Inline budget & account forms
   const [budgetCatId, setBudgetCatId] = useState('');
@@ -191,6 +253,7 @@ export function MoneyWorkspace({
     if (bootRes.ok) {
       setAccounts(bootRes.data.accounts);
       setCategories(bootRes.data.categories);
+      setCachedView('money:bootstrap', bootRes.data);
     }
     if (ovRes.ok) setOverview(ovRes.data);
     if (txRes.ok) {
@@ -200,6 +263,19 @@ export function MoneyWorkspace({
     if (subRes.ok) setSubscriptions(subRes.data);
     if (cdRes.ok) setCooldowns(cdRes.data);
     if (boardRes.ok) setBoards(boardRes.data);
+    if (bootRes.ok && ovRes.ok) {
+      setCachedView<MoneyCachePayload>(cacheKey, {
+        overview: ovRes.data,
+        accounts: bootRes.data.accounts,
+        categories: bootRes.data.categories,
+        transactions: txRes.ok ? txRes.data : transactions,
+        hasMoreTx: txRes.ok ? txRes.data.length === PAGE_SIZE : hasMoreTx,
+        subscriptions: subRes.ok ? subRes.data : subscriptions,
+        cooldowns: cdRes.ok ? cdRes.data : cooldowns,
+        boards: boardRes.ok ? boardRes.data : boards,
+      });
+    }
+    invalidateViewCache('hoy:');
     setNowMs(new Date().getTime());
     setLoading(false);
   };
@@ -218,6 +294,7 @@ export function MoneyWorkspace({
       if (bootRes.ok) {
         setAccounts(bootRes.data.accounts);
         setCategories(bootRes.data.categories);
+        setCachedView('money:bootstrap', bootRes.data);
       }
       if (ovRes.ok) setOverview(ovRes.data);
       if (txRes.ok) {
@@ -227,6 +304,18 @@ export function MoneyWorkspace({
       if (subRes.ok) setSubscriptions(subRes.data);
       if (cdRes.ok) setCooldowns(cdRes.data);
       if (boardRes.ok) setBoards(boardRes.data);
+      if (bootRes.ok && ovRes.ok) {
+        setCachedView<MoneyCachePayload>(`money:${todayLocal}`, {
+          overview: ovRes.data,
+          accounts: bootRes.data.accounts,
+          categories: bootRes.data.categories,
+          transactions: txRes.ok ? txRes.data : [],
+          hasMoreTx: txRes.ok ? txRes.data.length === PAGE_SIZE : false,
+          subscriptions: subRes.ok ? subRes.data : [],
+          cooldowns: cdRes.ok ? cdRes.data : [],
+          boards: boardRes.ok ? boardRes.data : [],
+        });
+      }
       setNowMs(new Date().getTime());
       setLoading(false);
     });
@@ -309,6 +398,7 @@ export function MoneyWorkspace({
     }
     setTxOpen(false);
     setEditingTx(null);
+    stripActionParams();
     toast(input.id ? 'Movimiento actualizado' : 'Movimiento guardado', 'success');
     await loadAll();
   };
@@ -370,13 +460,68 @@ export function MoneyWorkspace({
     await loadAll();
   };
 
+  const handleUpdateCooldown = async (
+    id: string,
+    input: {
+      item_name: string;
+      est_amount_bob: number;
+      reason: string;
+      category_id?: string | null;
+    },
+  ) => {
+    setSavingCooldown(true);
+    const res = await updateCooldown(id, input);
+    setSavingCooldown(false);
+    if (!res.ok) {
+      toast(res.error, 'danger');
+      return;
+    }
+    setCooldownOpen(false);
+    setEditingCooldown(null);
+    toast('Registro actualizado', 'success');
+    await loadAll();
+  };
+
   const handleDeleteCooldown = async (item: PurchaseCooldownRow) => {
     const res = await deleteCooldown(item);
     if (!res.ok) {
       toast(res.error, 'danger');
       return;
     }
+    setCooldownOpen(false);
+    setEditingCooldown(null);
     toast('Registro eliminado', 'success');
+    await loadAll();
+  };
+
+  const openEditAccount = (acc: AccountRow) => {
+    setEditingAccount(acc);
+    setEditAccName(acc.name);
+    setEditAccKind(acc.kind);
+    setEditAccCurrency(acc.currency);
+    setEditAccTrack(acc.track_balance);
+    setEditAccOpening(String(Number(acc.opening_balance)));
+  };
+
+  const handleSaveEditedAccount = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingAccount || !editAccName.trim()) return;
+    setSavingEditAcc(true);
+    const res = await saveAccount({
+      id: editingAccount.id,
+      name: editAccName,
+      kind: editAccKind,
+      currency: editAccCurrency,
+      track_balance: editAccTrack,
+      opening_balance: Number.parseFloat(editAccOpening.replace(',', '.')) || 0,
+    });
+    setSavingEditAcc(false);
+    if (!res.ok) {
+      toast(res.error, 'danger');
+      return;
+    }
+    setEditingAccount(null);
+    toast('Cuenta actualizada', 'success');
     await loadAll();
   };
 
@@ -764,22 +909,30 @@ export function MoneyWorkspace({
             <Card>
               <CardHeader title="Cuentas" />
               <ul className="flex flex-col gap-2">
-                {overview.account_balances.map((acc) => (
-                  <li
-                    key={acc.id}
-                    className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-2 px-3 py-2 text-[13px]"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <CreditCard className="size-3.5 text-text-muted shrink-0" />
-                      <span className="text-text-primary truncate">{acc.name}</span>
-                    </div>
-                    <span className="font-mono tabular-nums text-[12px] text-text-secondary shrink-0">
-                      {acc.live_balance !== null
-                        ? formatAmountInCurrency(Number(acc.live_balance), acc.currency)
-                        : acc.currency}
-                    </span>
-                  </li>
-                ))}
+                {overview.account_balances.map((acc) => {
+                  const fullAcc = accounts.find((a) => a.id === acc.id);
+                  return (
+                    <li key={acc.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (fullAcc) openEditAccount(fullAcc);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-2 hover:border-border-default px-3 py-2 text-[13px] cursor-pointer text-left"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CreditCard className="size-3.5 text-text-muted shrink-0" />
+                          <span className="text-text-primary truncate">{acc.name}</span>
+                        </div>
+                        <span className="font-mono tabular-nums text-[12px] text-text-secondary shrink-0">
+                          {acc.live_balance !== null
+                            ? formatAmountInCurrency(Number(acc.live_balance), acc.currency)
+                            : acc.currency}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </Card>
 
@@ -1004,12 +1157,21 @@ export function MoneyWorkspace({
                   {overview.budget_progress.map((b) => (
                     <li key={b.id} className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-2 text-[13px]">
-                        <span className="font-medium text-text-primary truncate">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBudgetCatId(b.category_id);
+                            setBudgetPeriod(b.period);
+                            setBudgetAmount(String(Number(b.amount_bob)));
+                            toast(`Editando presupuesto de ${b.category_name}`, 'neutral');
+                          }}
+                          className="font-medium text-text-primary hover:underline truncate text-left cursor-pointer"
+                        >
                           {b.category_name}{' '}
                           <span className="text-[11px] font-normal text-text-muted">
                             ({BUDGET_PERIOD_LABELS[b.period]})
                           </span>
-                        </span>
+                        </button>
                         <div className="flex items-center gap-2 shrink-0">
                           <span
                             className={cn(
@@ -1181,7 +1343,11 @@ export function MoneyWorkspace({
                 const live = overview.account_balances.find((b) => b.id === acc.id)?.live_balance;
                 return (
                   <li key={acc.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditAccount(acc)}
+                      className="min-w-0 flex-1 text-left cursor-pointer hover:opacity-85"
+                    >
                       <p className="text-[14px] font-medium text-text-primary">{acc.name}</p>
                       <p className="text-[12px] text-text-muted">
                         {ACCOUNT_KIND_LABELS[acc.kind]} · {acc.currency}
@@ -1189,7 +1355,7 @@ export function MoneyWorkspace({
                           ? ` · Saldo vivo: ${formatAmountInCurrency(Number(live), acc.currency)}`
                           : ''}
                       </p>
-                    </div>
+                    </button>
                     <div className="flex items-center gap-2">
                       <Button
                         variant="ghost"
@@ -1250,7 +1416,14 @@ export function MoneyWorkspace({
                       key={item.id}
                       className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3"
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCooldown(item);
+                          setCooldownOpen(true);
+                        }}
+                        className="min-w-0 flex-1 text-left cursor-pointer"
+                      >
                         <div className="flex items-center gap-2">
                           <span className="text-[14px] font-medium text-text-primary truncate">
                             {item.item_name}
@@ -1270,7 +1443,7 @@ export function MoneyWorkspace({
                           {formatAmountBob(Number(item.est_amount_bob))}
                           {item.reason ? ` · ${item.reason}` : ''}
                         </p>
-                      </div>
+                      </button>
 
                       <div className="flex items-center gap-2 shrink-0">
                         <Button
@@ -1308,21 +1481,29 @@ export function MoneyWorkspace({
               <CardHeader title="Historial de decisiones" />
               <ul className="divide-y divide-border-subtle">
                 {decidedCooldowns.map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-2 py-2.5 text-[13px]">
-                    <span className="text-text-primary truncate">{item.item_name}</span>
-                    <div className="flex items-center gap-3 shrink-0 font-mono tabular-nums">
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCooldown(item);
+                        setCooldownOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between gap-2 py-2.5 px-2 -mx-2 rounded-sm hover:bg-surface-2 text-left text-[13px] cursor-pointer"
+                    >
+                      <span className="text-text-primary truncate">{item.item_name}</span>
                       <span
-                        className={
+                        className={cn(
+                          'shrink-0 font-mono tabular-nums',
                           item.decision === 'skipped'
                             ? 'text-status-success'
-                            : 'text-text-secondary'
-                        }
+                            : 'text-text-secondary',
+                        )}
                       >
                         {item.decision === 'skipped'
                           ? `Ahorrado ${formatAmountBob(Number(item.est_amount_bob))}`
                           : `Comprado ${formatAmountBob(Number(item.est_amount_bob))}`}
                       </span>
-                    </div>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -1352,6 +1533,7 @@ export function MoneyWorkspace({
         onClose={() => {
           setTxOpen(false);
           setEditingTx(null);
+          stripActionParams();
         }}
         initialTx={editingTx}
         defaultKind={txDefaultKind}
@@ -1370,11 +1552,108 @@ export function MoneyWorkspace({
 
       <CooldownSheet
         open={cooldownOpen}
-        onClose={() => setCooldownOpen(false)}
+        onClose={() => {
+          setCooldownOpen(false);
+          setEditingCooldown(null);
+          stripActionParams();
+        }}
+        initialCooldown={editingCooldown}
         categories={categories}
         saving={savingCooldown}
         onSave={handleSaveCooldown}
+        onUpdate={handleUpdateCooldown}
+        onDelete={handleDeleteCooldown}
       />
+
+      <Sheet
+        open={Boolean(editingAccount)}
+        onClose={() => setEditingAccount(null)}
+        title="Editar cuenta"
+        description="Modifica nombre, moneda o saldo inicial."
+      >
+        {editingAccount ? (
+          <form onSubmit={handleSaveEditedAccount} className="flex flex-col gap-3.5">
+            <Field id="eacc-name" label="Nombre">
+              <Input
+                id="eacc-name"
+                value={editAccName}
+                onChange={(e) => setEditAccName(e.target.value)}
+                maxLength={80}
+                required
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="eacc-kind" label="Tipo">
+                <Select
+                  id="eacc-kind"
+                  value={editAccKind}
+                  onChange={(e) => setEditAccKind(e.target.value as AccountKind)}
+                >
+                  {ACCOUNT_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {ACCOUNT_KIND_LABELS[k]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field id="eacc-curr" label="Moneda">
+                <Select
+                  id="eacc-curr"
+                  value={editAccCurrency}
+                  onChange={(e) => setEditAccCurrency(e.target.value as CurrencyCode)}
+                >
+                  {CURRENCY_CODES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <Field id="eacc-open" label="Saldo inicial">
+              <Input
+                id="eacc-open"
+                type="text"
+                inputMode="decimal"
+                value={editAccOpening}
+                onChange={(e) => setEditAccOpening(e.target.value)}
+                className="font-mono tabular-nums"
+              />
+            </Field>
+            <label className="inline-flex items-center gap-2 text-[13px] text-text-primary cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editAccTrack}
+                onChange={(e) => setEditAccTrack(e.target.checked)}
+                className="size-4 accent-[var(--accent-focus)]"
+              />
+              <span>Activar saldo vivo</span>
+            </label>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-subtle">
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                onClick={async () => {
+                  await archiveAccount(editingAccount.id);
+                  setEditingAccount(null);
+                  await loadAll();
+                }}
+              >
+                Archivar
+              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" onClick={() => setEditingAccount(null)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" variant="primary" loading={savingEditAcc}>
+                  Guardar
+                </Button>
+              </div>
+            </div>
+          </form>
+        ) : null}
+      </Sheet>
 
       <SubscriptionSheet
         key={subKey}

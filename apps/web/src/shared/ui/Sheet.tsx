@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { IconButton } from '@/shared/ui/Button';
 import { cn } from '@/shared/lib/cn';
@@ -29,9 +30,9 @@ export function Sheet({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[var(--z-sheet)] flex items-end md:items-stretch md:justify-end"
       role="dialog"
@@ -45,6 +46,7 @@ export function Sheet({
         className="fixed inset-0 bg-overlay cursor-default"
       />
       <div
+        onClick={(e) => e.stopPropagation()}
         className={cn(
           'relative z-10 w-full max-h-[88dvh] md:max-h-none md:h-full',
           size === 'lg' ? 'md:w-[560px]' : 'md:w-[400px]',
@@ -52,7 +54,7 @@ export function Sheet({
           'flex flex-col overscroll-contain-y safe-area-bottom',
         )}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3">
+        <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3 shrink-0">
           <div className="min-w-0">
             <h2 className="text-[15px] font-semibold text-text-primary truncate">{title}</h2>
             {description ? (
@@ -63,8 +65,9 @@ export function Sheet({
             <X className="size-4" strokeWidth={1.75} />
           </IconButton>
         </div>
-        <div className="overflow-y-auto p-4">{children}</div>
+        <div className="overflow-y-auto p-4 flex-1">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -105,20 +105,66 @@ describe('modules/ai', () => {
     expect(modelsHit.length).toBe(2);
   });
 
-  test('NullProvider returns AI_DISABLED when disabled', async () => {
-    const provider: { generateVisionJson: GeminiProvider['generateVisionJson'] } =
-      new NullProvider('disabled');
-    const result = await provider.generateVisionJson({
-      feature: 'fitness_parse_tile',
-      systemPrompt: '',
-      userPrompt: '',
-      imageBase64: '',
-      mimeType: 'image/jpeg',
+  test('GeminiProvider generateTextJson sends text-only JSON request and supports fallback', async () => {
+    const modelsHit: string[] = [];
+    let bodySent = '';
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      modelsHit.push(url);
+      bodySent = String(init?.body ?? '');
+      if (url.includes('gemini-3.1-flash-lite')) {
+        return new Response('not found', { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: '{"summary":"Buen ritmo","items":[{"title":"A","detail":"d1","tag":"Foco"},{"title":"B","detail":"d2","tag":"Hábito"}]}',
+                  },
+                ],
+              },
+            },
+          ],
+          usageMetadata: { promptTokenCount: 80, candidatesTokenCount: 55 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiProvider({
+      apiKey: 'test-gemini-key-12345',
+      primaryModel: 'gemini-3.1-flash-lite',
+      fallbackModel: 'gemini-2.5-flash',
+      fetchImpl: mockFetch,
     });
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.code).toBe('AI_DISABLED');
-      expect(result.status).toBe(403);
+
+    const result = await provider.generateTextJson({
+      feature: 'ai_suggestions_daily_focus',
+      systemPrompt: 'sys',
+      userPrompt: 'hola',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(bodySent).not.toContain('inlineData');
+    if (result.ok) {
+      expect(result.model).toBe('gemini-2.5-flash');
+      expect(result.fallbackUsed).toBe(true);
+    }
+    expect(modelsHit.length).toBe(2);
+  });
+
+  test('NullProvider returns AI_DISABLED for vision and text when disabled', async () => {
+    const provider = new NullProvider('disabled');
+    const visionResult = await provider.generateVisionJson();
+    const textResult = await provider.generateTextJson();
+    expect(visionResult.ok).toBe(false);
+    expect(textResult.ok).toBe(false);
+    if (!textResult.ok) {
+      expect(textResult.code).toBe('AI_DISABLED');
+      expect(textResult.status).toBe(403);
     }
   });
 

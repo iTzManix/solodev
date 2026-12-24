@@ -19,5 +19,9 @@ export default async function AuthenticatedAppLayout({ children }: { children: R
     redirect('/login');
   }
 
-  return <AppShell userEmail={auth.user.email}>{children}</AppShell>;
+  return (
+    <AppShell userEmail={auth.user.email} userName={auth.user.name ?? null}>
+      {children}
+    </AppShell>
+  );
 }

@@ -26,6 +26,7 @@ import {
   timeToMinutes,
 } from '@/shared/lib/date';
 import { computeOverlapLayout } from '@/modules/planner/lib/overlap-layout';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import {
   fetchAgendaRange,
   fetchOpenTasksSummary,
@@ -89,9 +90,25 @@ export function ScheduleCalendar({
 
   const [view, setView] = useState<'day' | 'week'>('week');
   const [anchorDate, setAnchorDate] = useState(todayLocal);
-  const [blocks, setBlocks] = useState<AgendaBlock[]>([]);
-  const [openTasks, setOpenTasks] = useState<Array<Pick<TaskRow, 'id' | 'title' | 'completed_at'>>>([]);
-  const [loading, setLoading] = useState(true);
+  const weekRange = useMemo(
+    () => getWeekRange(anchorDate, profile.week_starts_on),
+    [anchorDate, profile.week_starts_on],
+  );
+  const visibleDays = useMemo(
+    () => (view === 'day' ? [anchorDate] : weekRange.days),
+    [anchorDate, view, weekRange.days],
+  );
+  const rangeStart = visibleDays[0] ?? anchorDate;
+  const rangeEnd = visibleDays[visibleDays.length - 1] ?? anchorDate;
+  const agendaCacheKey = `planner:agenda:${rangeStart}:${rangeEnd}`;
+
+  const [blocks, setBlocks] = useState<AgendaBlock[]>(
+    () => getCachedView<AgendaBlock[]>(agendaCacheKey) ?? [],
+  );
+  const [openTasks, setOpenTasks] = useState<Array<Pick<TaskRow, 'id' | 'title' | 'completed_at'>>>(
+    () => getCachedView<Array<Pick<TaskRow, 'id' | 'title' | 'completed_at'>>>('planner:open-tasks') ?? [],
+  );
+  const [loading, setLoading] = useState(() => !getCachedView<AgendaBlock[]>(agendaCacheKey));
   const [sleepExpanded, setSleepExpanded] = useState(false);
 
   const [sheetOpen, setSheetOpen] = useState(autoOpenNew);
@@ -107,17 +124,6 @@ export function ScheduleCalendar({
   const [pendingConfirm, setPendingConfirm] = useState<PendingMoveConfirm | null>(null);
   const [applyingMove, setApplyingMove] = useState(false);
 
-  const weekRange = useMemo(
-    () => getWeekRange(anchorDate, profile.week_starts_on),
-    [anchorDate, profile.week_starts_on],
-  );
-  const visibleDays = useMemo(
-    () => (view === 'day' ? [anchorDate] : weekRange.days),
-    [anchorDate, view, weekRange.days],
-  );
-  const rangeStart = visibleDays[0] ?? anchorDate;
-  const rangeEnd = visibleDays[visibleDays.length - 1] ?? anchorDate;
-
   const reloadAgenda = useCallback(async () => {
     const [agendaRes, tasksRes] = await Promise.all([
       fetchAgendaRange(rangeStart, rangeEnd),
@@ -126,29 +132,68 @@ export function ScheduleCalendar({
     if (agendaRes.error) {
       toast(agendaRes.error, 'danger');
     } else {
-      setBlocks(agendaRes.data ?? []);
+      const nextBlocks = agendaRes.data ?? [];
+      setCachedView(agendaCacheKey, nextBlocks);
+      invalidateViewCache('hoy:');
+      setBlocks(nextBlocks);
     }
-    setOpenTasks(tasksRes.data ?? []);
+    const nextTasks = tasksRes.data ?? [];
+    setCachedView('planner:open-tasks', nextTasks);
+    setOpenTasks(nextTasks);
     setLoading(false);
-  }, [rangeEnd, rangeStart, toast]);
+  }, [agendaCacheKey, rangeEnd, rangeStart, toast]);
 
   useEffect(() => {
     let active = true;
+    const cachedAgenda = getCachedView<AgendaBlock[]>(agendaCacheKey);
+    const cachedOpenTasks = getCachedView<Array<Pick<TaskRow, 'id' | 'title' | 'completed_at'>>>('planner:open-tasks');
+    if (cachedAgenda) {
+      const raf = window.requestAnimationFrame(() => {
+        if (!active) return;
+        setBlocks(cachedAgenda);
+        if (cachedOpenTasks) setOpenTasks(cachedOpenTasks);
+        setLoading(false);
+      });
+      void Promise.all([fetchAgendaRange(rangeStart, rangeEnd), fetchOpenTasksSummary()]).then(
+        ([agendaRes, tasksRes]) => {
+          if (!active) return;
+          if (agendaRes.data) {
+            setCachedView(agendaCacheKey, agendaRes.data);
+            setBlocks(agendaRes.data);
+          }
+          const nextTasks = tasksRes.data ?? [];
+          setCachedView('planner:open-tasks', nextTasks);
+          setOpenTasks(nextTasks);
+          setLoading(false);
+        },
+      );
+      return () => {
+        active = false;
+        window.cancelAnimationFrame(raf);
+      };
+    }
+
     void Promise.all([fetchAgendaRange(rangeStart, rangeEnd), fetchOpenTasksSummary()]).then(
       ([agendaRes, tasksRes]) => {
         if (!active) return;
-        if (agendaRes.data) setBlocks(agendaRes.data);
-        setOpenTasks(tasksRes.data ?? []);
+        if (agendaRes.data) {
+          setCachedView(agendaCacheKey, agendaRes.data);
+          setBlocks(agendaRes.data);
+        }
+        const nextTasks = tasksRes.data ?? [];
+        setCachedView('planner:open-tasks', nextTasks);
+        setOpenTasks(nextTasks);
         setLoading(false);
       },
     );
     return () => {
       active = false;
     };
-  }, [rangeEnd, rangeStart]);
+  }, [agendaCacheKey, rangeEnd, rangeStart]);
 
   const dayColumnsRef = useRef<Array<HTMLDivElement | null>>([]);
   const dragRef = useRef<ActiveDrag | null>(null);
+  const justDraggedAtRef = useRef<number>(0);
 
   const commitMove = useCallback(
     async (confirm: PendingMoveConfirm, scope: 'day' | 'series') => {
@@ -170,8 +215,10 @@ export function ScheduleCalendar({
         return;
       }
 
+      invalidateViewCache('planner:agenda:');
+      invalidateViewCache('hoy:');
       toast(
-        scope === 'day' ? 'Bloque movido solo para este día' : 'Rutina actualizada',
+        scope === 'day' ? 'Bloque movido solo esta vez' : 'Rutina actualizada',
         'success',
       );
       await reloadAgenda();
@@ -187,6 +234,12 @@ export function ScheduleCalendar({
       if (!current) return;
 
       const deltaY = event.clientY - current.startClientY;
+      const deltaX = event.clientX - current.startClientX;
+      const distance = Math.hypot(deltaX, deltaY);
+      if (!current.moved && distance < 6) {
+        return;
+      }
+
       const deltaMin = snapMinutes(deltaY / PX_PER_MIN);
       const duration = current.origEndMin - current.origStartMin;
 
@@ -244,6 +297,7 @@ export function ScheduleCalendar({
       dragRef.current = null;
       setDrag(null);
       if (!finished || !finished.moved) return;
+      justDraggedAtRef.current = Date.now();
 
       const newStart = minutesToTime(finished.previewStartMin);
       const newEnd = minutesToTime(Math.min(1439, finished.previewEndMin));
@@ -337,11 +391,20 @@ export function ScheduleCalendar({
       const s = timeToMinutes(b.start_time);
       const e = timeToMinutes(b.end_time);
       if (s < dayStartMin || e > dayEndMin) continue;
-      const list = map.get(b.local_date);
+
+      const isMovedDrag =
+        drag &&
+        drag.mode === 'move' &&
+        drag.moved &&
+        drag.block.block_id === b.block_id &&
+        drag.block.original_date === b.original_date;
+
+      const targetDay = isMovedDrag ? drag.previewDate : b.local_date;
+      const list = map.get(targetDay);
       if (list) list.push(b);
     }
     return map;
-  }, [blocks, dayEndMin, dayStartMin, visibleDays]);
+  }, [blocks, dayEndMin, dayStartMin, drag, visibleDays]);
 
   const currentTimeMin = timeToMinutes(getLocalTimeString(new Date(), timeZone));
   const showNowLine = currentTimeMin >= dayStartMin && currentTimeMin <= dayEndMin;
@@ -494,7 +557,10 @@ export function ScheduleCalendar({
           <div className="text-[13px]">
             <span className="font-medium text-text-primary">{pendingConfirm.block.title}</span>
             <span className="text-text-secondary ml-2 font-mono tabular-nums">
-              → {pendingConfirm.newDate} {pendingConfirm.newStart}–{pendingConfirm.newEnd}
+              {pendingConfirm.newDate !== pendingConfirm.block.local_date
+                ? `${formatShortWeekdayDay(pendingConfirm.block.local_date, profile.locale)} → ${formatShortWeekdayDay(pendingConfirm.newDate, profile.locale)} · `
+                : '→ '}
+              {pendingConfirm.newStart}–{pendingConfirm.newEnd}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -504,7 +570,7 @@ export function ScheduleCalendar({
               loading={applyingMove}
               onClick={() => void commitMove(pendingConfirm, 'day')}
             >
-              Solo este día
+              Solo esta vez
             </Button>
             <Button
               variant="primary"
@@ -527,8 +593,9 @@ export function ScheduleCalendar({
       ) : null}
 
       {/* Floating live drag readout */}
-      {drag ? (
+      {drag && drag.moved ? (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[var(--z-toast)] rounded-sm border border-accent-focus bg-surface-3 px-3 py-1.5 text-[12px] font-mono tabular-nums text-text-primary pointer-events-none">
+          {formatShortWeekdayDay(drag.previewDate, profile.locale)} ·{' '}
           {minutesToTime(drag.previewStartMin)} – {minutesToTime(Math.min(1439, drag.previewEndMin))} ·{' '}
           {formatDurationMinutes(drag.previewEndMin - drag.previewStartMin)}
         </div>
@@ -549,6 +616,8 @@ export function ScheduleCalendar({
             </div>
             {visibleDays.map((day) => {
               const isToday = day === todayLocal;
+              const isDropTarget =
+                Boolean(drag && drag.mode === 'move' && drag.moved && drag.previewDate === day);
               return (
                 <button
                   key={day}
@@ -560,8 +629,12 @@ export function ScheduleCalendar({
                     }
                   }}
                   className={cn(
-                    'border-r last:border-r-0 border-border-subtle px-2 py-2 text-center text-[12px] font-medium cursor-pointer',
-                    isToday ? 'text-accent-focus bg-surface-2' : 'text-text-secondary hover:text-text-primary',
+                    'border-r last:border-r-0 border-border-subtle px-2 py-2 text-center text-[12px] font-medium cursor-pointer transition-colors',
+                    isDropTarget
+                      ? 'bg-surface-3 text-accent-focus ring-1 ring-inset ring-accent-focus'
+                      : isToday
+                        ? 'text-accent-focus bg-surface-2'
+                        : 'text-text-secondary hover:text-text-primary',
                   )}
                 >
                   {formatShortWeekdayDay(day, profile.locale)}
@@ -612,6 +685,8 @@ export function ScheduleCalendar({
 
               const positioned = computeOverlapLayout(timed);
               const isToday = day === todayLocal;
+              const isDropTarget =
+                Boolean(drag && drag.mode === 'move' && drag.moved && drag.previewDate === day);
 
               return (
                 <div
@@ -621,8 +696,10 @@ export function ScheduleCalendar({
                   }}
                   onClick={(e) => handleEmptySlotClick(e, day)}
                   className={cn(
-                    'relative border-r last:border-r-0 border-border-subtle cursor-crosshair',
-                    isToday && 'bg-surface-2/30',
+                    'relative border-r last:border-r-0 border-border-subtle cursor-crosshair transition-colors',
+                    isDropTarget
+                      ? 'bg-surface-2/70 ring-1 ring-inset ring-accent-focus/50'
+                      : isToday && 'bg-surface-2/30',
                   )}
                 >
                   {/* Hour guide lines */}
@@ -671,9 +748,14 @@ export function ScheduleCalendar({
                     return (
                       <div
                         key={item.id}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0 && e.pointerType === 'mouse') return;
+                          startBlockDrag(e, block, 'move');
+                        }}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (drag) return;
+                          if (Date.now() - justDraggedAtRef.current < 250) return;
                           setEditingBlock(block);
                           setSheetOpen(true);
                         }}
@@ -685,11 +767,11 @@ export function ScheduleCalendar({
                           backgroundColor: `var(--cat-${slug}-bg)`,
                           borderColor: `var(--cat-${slug}-border)`,
                           borderLeftColor: `var(--cat-${slug}-icon)`,
-                          zIndex: isDragged ? 30 : 2,
+                          zIndex: isDragged && drag.moved ? 30 : 2,
                         }}
                         className={cn(
-                          'absolute rounded-xs border border-l-2 overflow-hidden flex flex-col justify-between px-1.5 py-0.5 select-none cursor-pointer',
-                          isDragged && 'opacity-90 ring-1 ring-accent-focus',
+                          'absolute rounded-xs border border-l-2 overflow-hidden flex flex-col justify-between px-1.5 py-0.5 select-none cursor-grab active:cursor-grabbing',
+                          isDragged && drag.moved && 'opacity-90 ring-1 ring-accent-focus',
                           block.completed_at && 'opacity-65',
                         )}
                       >

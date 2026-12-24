@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Check, CheckCheck, Flame, Pencil, Plus, ShieldBan } from 'lucide-react';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import {
   batchUpsertHabitLogs,
   deleteHabitLog,
@@ -33,10 +34,12 @@ export function HabitsView({
   autoOpenNew?: boolean;
 }) {
   const { toast } = useToast();
-  const [habits, setHabits] = useState<HabitRow[]>([]);
-  const [logs, setLogs] = useState<HabitLogRow[]>([]);
-  const [streaks, setStreaks] = useState<HabitStreak[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `planner:habits:${todayLocalDate}`;
+  const cached = getCachedView<{ habits: HabitRow[]; logs: HabitLogRow[]; streaks: HabitStreak[] }>(cacheKey);
+  const [habits, setHabits] = useState<HabitRow[]>(() => cached?.habits ?? []);
+  const [logs, setLogs] = useState<HabitLogRow[]>(() => cached?.logs ?? []);
+  const [streaks, setStreaks] = useState<HabitStreak[]>(() => cached?.streaks ?? []);
+  const [loading, setLoading] = useState(() => !cached);
 
   const [sheetOpen, setSheetOpen] = useState(autoOpenNew);
   const [editingHabit, setEditingHabit] = useState<HabitRow | null>(null);
@@ -49,17 +52,20 @@ export function HabitsView({
       setLoading(false);
       return;
     }
+    setCachedView(cacheKey, res.data);
+    invalidateViewCache('hoy:');
     setHabits(res.data.habits);
     setLogs(res.data.logs);
     setStreaks(res.data.streaks);
     setLoading(false);
-  }, [todayLocalDate, toast]);
+  }, [cacheKey, todayLocalDate, toast]);
 
   useEffect(() => {
     let active = true;
     void fetchHabitsWithLogs(todayLocalDate).then((res) => {
       if (!active) return;
       if (res.data) {
+        setCachedView(cacheKey, res.data);
         setHabits(res.data.habits);
         setLogs(res.data.logs);
         setStreaks(res.data.streaks);
@@ -69,7 +75,7 @@ export function HabitsView({
     return () => {
       active = false;
     };
-  }, [todayLocalDate]);
+  }, [cacheKey, todayLocalDate]);
 
   const logByHabitId = useMemo(
     () => new Map(logs.map((l) => [l.habit_id, l])),

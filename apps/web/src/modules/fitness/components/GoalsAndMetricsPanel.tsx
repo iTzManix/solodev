@@ -226,15 +226,25 @@ export function GoalsAndMetricsPanel({
         ) : (
           <ul className="divide-y divide-border-subtle">
             {goals.map((g) => (
-              <li key={g.id} className="flex items-center justify-between gap-2 py-2.5">
-                <div className="min-w-0">
+              <li key={g.id} className="flex items-center justify-between gap-2 py-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoalTitle(g.title || '');
+                    setGoalMetric(g.metric);
+                    setGoalTarget(String(Number(g.target_value)));
+                    setGoalExerciseId(g.exercise_id ?? '');
+                    toast('Meta cargada para editar', 'neutral');
+                  }}
+                  className="min-w-0 flex-1 text-left px-2 -mx-2 py-1 rounded-sm hover:bg-surface-2 cursor-pointer"
+                >
                   <p className="text-[13px] font-medium text-text-primary truncate">
                     {g.title || GOAL_METRIC_LABELS[g.metric]}
                   </p>
                   <p className="text-[12px] text-text-muted font-mono tabular-nums">
                     {GOAL_METRIC_LABELS[g.metric]}: {Number(g.target_value)}
                   </p>
-                </div>
+                </button>
                 <IconButton label="Eliminar meta" onClick={() => void handleDeleteGoal(g.id)}>
                   <Trash2 className="size-3.5" />
                 </IconButton>
@@ -319,8 +329,19 @@ export function GoalsAndMetricsPanel({
         ) : (
           <ul className="divide-y divide-border-subtle">
             {metrics.map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-2 py-2.5 text-[13px]">
-                <div className="min-w-0">
+              <li key={m.id} className="flex items-center justify-between gap-2 py-2 text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMetricDate(m.local_date);
+                    setWeightKg(m.weight_kg != null ? String(Number(m.weight_kg)) : '');
+                    setWaistCm(m.waist_cm != null ? String(Number(m.waist_cm)) : '');
+                    setBodyFat(m.body_fat_pct != null ? String(Number(m.body_fat_pct)) : '');
+                    setMetricNote(m.note || '');
+                    toast(`Editando medida del ${m.local_date}`, 'neutral');
+                  }}
+                  className="min-w-0 flex-1 text-left px-2 -mx-2 py-1 rounded-sm hover:bg-surface-2 cursor-pointer"
+                >
                   <p className="font-mono tabular-nums text-text-primary">
                     {m.local_date}
                     {m.weight_kg != null ? ` · ${Number(m.weight_kg)} kg` : ''}
@@ -328,7 +349,7 @@ export function GoalsAndMetricsPanel({
                     {m.body_fat_pct != null ? ` · ${Number(m.body_fat_pct)}%` : ''}
                   </p>
                   {m.note ? <p className="text-[12px] text-text-muted truncate">{m.note}</p> : null}
-                </div>
+                </button>
                 <IconButton label="Eliminar medida" onClick={() => void handleDeleteMetric(m.id)}>
                   <Trash2 className="size-3.5" />
                 </IconButton>

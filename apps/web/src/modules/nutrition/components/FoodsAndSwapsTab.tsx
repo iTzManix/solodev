@@ -7,6 +7,7 @@ import {
   archiveFood,
   deleteFoodSwap,
   saveFoodSwap,
+  saveFoodToCatalog,
 } from '@/modules/nutrition/services/nutrition-service';
 import type { FoodSwapWithMeta, FoodWithServings } from '@/modules/nutrition/types';
 import { Button, IconButton } from '@/shared/ui/Button';
@@ -37,6 +38,64 @@ export function FoodsAndSwapsTab({
   const [reason, setReason] = useState('');
   const [swapError, setSwapError] = useState<string | null>(null);
   const [savingSwap, setSavingSwap] = useState(false);
+
+  const [editingFood, setEditingFood] = useState<FoodWithServings | null>(null);
+  const [fName, setFName] = useState('');
+  const [fBrand, setFBrand] = useState('');
+  const [fKcal, setFKcal] = useState('');
+  const [fProt, setFProt] = useState('');
+  const [fCarb, setFCarb] = useState('');
+  const [fFat, setFFat] = useState('');
+  const [fFiber, setFFiber] = useState('');
+  const [fClean, setFClean] = useState(true);
+  const [savingFood, setSavingFood] = useState(false);
+
+  const openEditFood = (f: FoodWithServings) => {
+    setEditingFood(f);
+    setFName(f.name_es || f.name);
+    setFBrand(f.brand || '');
+    setFKcal(String(Number(f.kcal_100g)));
+    setFProt(String(Number(f.protein_100g)));
+    setFCarb(String(Number(f.carbs_100g)));
+    setFFat(String(Number(f.fat_100g)));
+    setFFiber(f.fiber_100g !== null ? String(Number(f.fiber_100g)) : '');
+    setFClean(f.is_clean);
+  };
+
+  const handleSaveFoodEdit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!editingFood || !fName.trim()) return;
+    setSavingFood(true);
+    const res = await saveFoodToCatalog({
+      id: editingFood.id,
+      external_source: editingFood.external_source,
+      external_id: editingFood.external_id,
+      barcode: editingFood.barcode,
+      name: editingFood.name,
+      name_es: fName.trim(),
+      brand: fBrand.trim(),
+      category: editingFood.category,
+      kcal_100g: Math.max(0, Number.parseFloat(fKcal) || 0),
+      protein_100g: Math.max(0, Number.parseFloat(fProt) || 0),
+      carbs_100g: Math.max(0, Number.parseFloat(fCarb) || 0),
+      fat_100g: Math.max(0, Number.parseFloat(fFat) || 0),
+      fiber_100g: fFiber.trim() ? Math.max(0, Number.parseFloat(fFiber) || 0) : null,
+      sugar_100g: editingFood.sugar_100g !== null ? Number(editingFood.sugar_100g) : null,
+      sodium_mg_100g:
+        editingFood.sodium_mg_100g !== null ? Number(editingFood.sodium_mg_100g) : null,
+      nutriscore: editingFood.nutriscore,
+      is_clean: fClean,
+      servings: [],
+    });
+    setSavingFood(false);
+    if (!res.ok) {
+      toast(res.error, 'danger');
+      return;
+    }
+    toast('Alimento actualizado', 'success');
+    setEditingFood(null);
+    onChanged();
+  };
 
   const visibleFoods = foods.filter((f) => {
     if (sourceFilter !== 'all' && f.external_source !== sourceFilter) return false;
@@ -176,8 +235,12 @@ export function FoodsAndSwapsTab({
 
         <ul className="flex flex-col divide-y divide-border-subtle">
           {visibleFoods.map((f) => (
-            <li key={f.id} className="flex items-center justify-between gap-3 py-2.5">
-              <div className="min-w-0">
+            <li key={f.id} className="flex items-center justify-between gap-2 py-1.5">
+              <button
+                type="button"
+                onClick={() => openEditFood(f)}
+                className="min-w-0 flex-1 text-left px-2 -mx-2 py-1.5 rounded-sm hover:bg-surface-2 cursor-pointer"
+              >
                 <p className="text-[13px] font-medium text-text-primary truncate">
                   {f.name_es || f.name}
                   {f.brand ? <span className="text-text-muted font-normal"> · {f.brand}</span> : null}
@@ -187,7 +250,7 @@ export function FoodsAndSwapsTab({
                   {Number(f.protein_100g)}g · C {Number(f.carbs_100g)}g · F {Number(f.fat_100g)}g
                   {!f.is_clean ? ' · Evitar' : ''}
                 </p>
-              </div>
+              </button>
               <IconButton
                 label="Archivar alimento"
                 onClick={() =>
@@ -205,6 +268,80 @@ export function FoodsAndSwapsTab({
           ))}
         </ul>
       </Card>
+
+      <Sheet
+        open={Boolean(editingFood)}
+        onClose={() => setEditingFood(null)}
+        title="Detalle y edición de alimento"
+        description={
+          editingFood
+            ? `Valores por 100 g · Fuente: ${editingFood.external_source.toUpperCase()}${editingFood.barcode ? ` · EAN ${editingFood.barcode}` : ''}`
+            : undefined
+        }
+      >
+        {editingFood ? (
+          <form onSubmit={handleSaveFoodEdit} className="flex flex-col gap-3.5">
+            <Field id="fe-name" label="Nombre">
+              <Input id="fe-name" value={fName} onChange={(e) => setFName(e.target.value)} required />
+            </Field>
+            <Field id="fe-brand" label="Marca (opc.)">
+              <Input id="fe-brand" value={fBrand} onChange={(e) => setFBrand(e.target.value)} />
+            </Field>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <Field id="fe-kcal" label="Kcal / 100g">
+                <Input id="fe-kcal" type="number" step="0.1" value={fKcal} onChange={(e) => setFKcal(e.target.value)} className="font-mono" />
+              </Field>
+              <Field id="fe-prot" label="Proteína g">
+                <Input id="fe-prot" type="number" step="0.1" value={fProt} onChange={(e) => setFProt(e.target.value)} className="font-mono" />
+              </Field>
+              <Field id="fe-carb" label="Carbs g">
+                <Input id="fe-carb" type="number" step="0.1" value={fCarb} onChange={(e) => setFCarb(e.target.value)} className="font-mono" />
+              </Field>
+              <Field id="fe-fat" label="Grasa g">
+                <Input id="fe-fat" type="number" step="0.1" value={fFat} onChange={(e) => setFFat(e.target.value)} className="font-mono" />
+              </Field>
+              <Field id="fe-fib" label="Fibra g">
+                <Input id="fe-fib" type="number" step="0.1" value={fFiber} onChange={(e) => setFFiber(e.target.value)} className="font-mono" />
+              </Field>
+            </div>
+            <label className="flex items-center gap-2 text-[13px] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={fClean}
+                onChange={(e) => setFClean(e.target.checked)}
+                className="size-4 accent-[var(--status-success)]"
+              />
+              <span>Alineado a comida limpia</span>
+            </label>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-subtle">
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                onClick={() =>
+                  void archiveFood(editingFood.id).then((res) => {
+                    if (res.ok) {
+                      toast('Alimento archivado', 'neutral');
+                      setEditingFood(null);
+                      onChanged();
+                    }
+                  })
+                }
+              >
+                Archivar
+              </Button>
+              <div className="flex gap-2">
+                <Button type="button" variant="ghost" onClick={() => setEditingFood(null)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" variant="primary" loading={savingFood}>
+                  Guardar
+                </Button>
+              </div>
+            </div>
+          </form>
+        ) : null}
+      </Sheet>
 
       <Sheet open={swapSheetOpen} onClose={() => setSwapSheetOpen(false)} title="Nueva alternativa">
         <form onSubmit={handleSaveSwap} className="flex flex-col gap-3.5">

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Bell, CalendarDays, CheckSquare, Flame, Target } from 'lucide-react';
+import { useUserSession } from '@/shared/ui/UserSessionContext';
 import { useCoreData } from '@/modules/core/hooks/use-core-data';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
 import { Button } from '@/shared/ui/Button';
@@ -35,10 +36,13 @@ function isPlannerTab(value: string | null): value is PlannerTab {
   );
 }
 
-export function PlannerWorkspace({ userName }: { userName: string | null }) {
+export function PlannerWorkspace({ userName }: { userName?: string | null }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { profile, categories, loading, error, reload } = useCoreData(userName ?? '');
+  const session = useUserSession();
+  const { profile, categories, loading, error, reload } = useCoreData(
+    userName ?? session.userName ?? '',
+  );
 
   const urlTab = searchParams.get('tab');
   const autoNew = searchParams.get('new');
@@ -48,12 +52,17 @@ export function PlannerWorkspace({ userName }: { userName: string | null }) {
 
   useEffect(() => {
     if (isPlannerTab(urlTab) && urlTab !== tab) {
-      // keep URL in sync when navigating from sidebar/quick sheet
       const handle = window.requestAnimationFrame(() => setTab(urlTab));
       return () => window.cancelAnimationFrame(handle);
     }
     return undefined;
   }, [tab, urlTab]);
+
+  useEffect(() => {
+    if (!autoNew && !autoImport) return;
+    const cleanTab = isPlannerTab(urlTab) ? urlTab : tab;
+    router.replace(`/planner?tab=${cleanTab}`, { scroll: false });
+  }, [autoImport, autoNew, router, tab, urlTab]);
 
   const handleSelectTab = (next: PlannerTab) => {
     setTab(next);

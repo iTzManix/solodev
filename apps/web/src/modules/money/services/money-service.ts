@@ -616,6 +616,31 @@ export async function deleteCooldown(item: PurchaseCooldownRow): Promise<Result<
   return { ok: true, data: true };
 }
 
+export async function updateCooldown(
+  id: string,
+  input: {
+    item_name: string;
+    est_amount_bob: number;
+    reason: string;
+    category_id?: string | null;
+  },
+): Promise<Result<PurchaseCooldownRow>> {
+  const client = getBackendClient();
+  const { data, error } = await client
+    .from('purchase_cooldowns')
+    .update({
+      item_name: input.item_name.trim(),
+      est_amount_bob: input.est_amount_bob,
+      reason: input.reason.trim(),
+      category_id: input.category_id ?? null,
+    })
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error || !data) return { ok: false, error: 'No se pudo actualizar el registro.' };
+  return { ok: true, data };
+}
+
 export async function listVentures(): Promise<Result<VentureRow[]>> {
   const client = getBackendClient();
   const { data, error } = await client

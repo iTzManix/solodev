@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowDown,
   ArrowUp,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import { BOOK_NOTE_KIND_LABELS, BOOK_STATUS_LABELS } from '@/modules/mind/lib/calculations';
 import { BOOK_NOTE_KINDS } from '@/modules/mind/schemas';
 import {
@@ -61,28 +63,58 @@ export function MindWorkspace({
   initialTab?: string;
   initialAction?: string;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [tab, setTab] = useState<MindTab>(() => normalizeTab(initialTab));
-  const [overview, setOverview] = useState<MindOverviewPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const todayLocal = useMemo(() => getLocalDateString(new Date(), DEFAULT_TIMEZONE), []);
+  const cacheKey = `mind:${todayLocal}`;
+  const cached = getCachedView<MindOverviewPayload>(cacheKey);
+
+  const urlTab = searchParams.get('tab') ?? initialTab;
+  const urlAction = searchParams.get('new') ?? initialAction;
+
+  const [tab, setTab] = useState<MindTab>(() => normalizeTab(urlTab));
+  const [overview, setOverview] = useState<MindOverviewPayload | null>(() => cached ?? null);
+  const [loading, setLoading] = useState(() => !cached);
   const [error, setError] = useState<string | null>(null);
   const [showCharts, setShowCharts] = useState(false);
 
-  const [bookSheetOpen, setBookSheetOpen] = useState(initialAction === 'book');
+  const [bookSheetOpen, setBookSheetOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<BookWithStats | null>(null);
   const [detailBookId, setDetailBookId] = useState<string | null>(null);
   const [habitsSheetOpen, setHabitsSheetOpen] = useState(false);
-  const [linkReadingId, setLinkReadingId] = useState('');
-  const [linkMeditationId, setLinkMeditationId] = useState('');
+  const [linkReadingId, setLinkReadingId] = useState(
+    () => cached?.linked_habits.reading_habit_id ?? '',
+  );
+  const [linkMeditationId, setLinkMeditationId] = useState(
+    () => cached?.linked_habits.meditation_habit_id ?? '',
+  );
   const [savingLinks, setSavingLinks] = useState(false);
 
-  const [readingManualSignal, setReadingManualSignal] = useState(
-    initialAction === 'reading',
-  );
-  const [journalNewSignal, setJournalNewSignal] = useState(initialAction === 'journal');
-  const [meditationManualSignal, setMeditationManualSignal] = useState(
-    initialAction === 'meditation',
-  );
+  const [readingManualSignal, setReadingManualSignal] = useState(false);
+  const [journalNewSignal, setJournalNewSignal] = useState(false);
+  const [meditationManualSignal, setMeditationManualSignal] = useState(false);
+  const handledUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const nextTab = normalizeTab(urlTab);
+    if (!urlAction && urlTab === undefined) return;
+    const sig = `${urlTab ?? ''}:${urlAction ?? ''}`;
+    if (handledUrlRef.current === sig) return;
+    handledUrlRef.current = sig;
+
+    const raf = window.requestAnimationFrame(() => {
+      if (urlTab) setTab(nextTab);
+      if (urlAction === 'book') setBookSheetOpen(true);
+      else if (urlAction === 'reading') setReadingManualSignal(true);
+      else if (urlAction === 'journal') setJournalNewSignal(true);
+      else if (urlAction === 'meditation') setMeditationManualSignal(true);
+      if (urlAction) {
+        router.replace(nextTab === 'libros' ? '/mente' : `/mente?tab=${nextTab}`, { scroll: false });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [router, urlAction, urlTab]);
 
   // Buscador de notas de libros
   const [notesSearch, setNotesSearch] = useState('');
@@ -90,15 +122,18 @@ export function MindWorkspace({
   const [notesBookFilter, setNotesBookFilter] = useState('');
   const [filteredNotes, setFilteredNotes] = useState<BookNoteWithBook[] | null>(null);
 
-  const todayLocal = useMemo(() => getLocalDateString(new Date(), DEFAULT_TIMEZONE), []);
-
   const load = useCallback(async () => {
-    const res = await fetchMindOverview(getLocalDateString(new Date(), DEFAULT_TIMEZONE));
+    const refDate = getLocalDateString(new Date(), DEFAULT_TIMEZONE);
+    const res = await fetchMindOverview(refDate);
     if (!res.ok) {
-      setError(res.error);
+      if (!getCachedView<MindOverviewPayload>(`mind:${refDate}`)) {
+        setError(res.error);
+      }
       setLoading(false);
       return;
     }
+    setCachedView(`mind:${refDate}`, res.data);
+    invalidateViewCache('hoy:');
     setOverview(res.data);
     setLinkReadingId(res.data.linked_habits.reading_habit_id ?? '');
     setLinkMeditationId(res.data.linked_habits.meditation_habit_id ?? '');
@@ -112,8 +147,11 @@ export function MindWorkspace({
     void fetchMindOverview(refDate).then((res) => {
       if (!active) return;
       if (!res.ok) {
-        setError(res.error);
+        if (!getCachedView<MindOverviewPayload>(`mind:${refDate}`)) {
+          setError(res.error);
+        }
       } else {
+        setCachedView(`mind:${refDate}`, res.data);
         setOverview(res.data);
         setLinkReadingId(res.data.linked_habits.reading_habit_id ?? '');
         setLinkMeditationId(res.data.linked_habits.meditation_habit_id ?? '');
@@ -525,6 +563,40 @@ export function MindWorkspace({
                   onMoveBook={(book, status, pos) => void handleMoveBook(book, status, pos)}
                 />
               </section>
+
+              {/* Sesiones recientes de lectura (clicable para abrir detalle y editar) */}
+              {overview.recent_reading_sessions.length > 0 ? (
+                <Card>
+                  <CardHeader
+                    title={`Sesiones recientes de lectura (${overview.recent_reading_sessions.length})`}
+                    description="Toca una sesión para abrir el libro y editar sus datos o notas."
+                  />
+                  <ul className="divide-y divide-border-subtle">
+                    {overview.recent_reading_sessions.slice(0, 8).map((s) => (
+                      <li key={s.id}>
+                        <button
+                          type="button"
+                          onClick={() => setDetailBookId(s.book_id)}
+                          className="w-full flex items-center justify-between gap-3 py-2.5 px-2 -mx-2 rounded-sm hover:bg-surface-2 text-left cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-medium text-text-primary truncate">
+                              {s.book_title}
+                            </p>
+                            <p className="text-[11px] font-mono tabular-nums text-text-muted truncate">
+                              {s.local_date} · pág. {s.page_from}→{s.page_to}
+                              {s.note ? ` · ${s.note}` : ''}
+                            </p>
+                          </div>
+                          <span className="text-[12px] font-mono tabular-nums text-text-secondary shrink-0">
+                            {s.minutes} min · {s.pages_read}p
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              ) : null}
 
               {/* Buscador rápido de notas de libros */}
               <Card>

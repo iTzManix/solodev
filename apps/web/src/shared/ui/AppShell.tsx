@@ -30,6 +30,8 @@ import { cn } from '@/shared/lib/cn';
 import { IconButton, Button } from '@/shared/ui/Button';
 import { Sheet } from '@/shared/ui/Sheet';
 import { ThemeToggle } from '@/shared/ui/ThemeToggle';
+import { UserSessionProvider } from '@/shared/ui/UserSessionContext';
+import { ActiveTimersWatcher } from '@/modules/mind/components/ActiveTimersWatcher';
 
 type NavItem = {
   href: string;
@@ -52,9 +54,11 @@ const NAV_ITEMS: NavItem[] = [
 
 export function AppShell({
   userEmail,
+  userName = null,
   children,
 }: {
   userEmail: string | null;
+  userName?: string | null;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -78,7 +82,8 @@ export function AppShell({
   const activeNav = NAV_ITEMS.find((item) => isActive(item.href));
 
   return (
-    <div className="min-h-dvh flex bg-canvas text-text-primary">
+    <UserSessionProvider userEmail={userEmail} userName={userName}>
+      <div className="min-h-dvh flex bg-canvas text-text-primary">
       {/* Sidebar PC (estilo Notion colapsable) */}
       <aside
         aria-label="Navegación principal"
@@ -154,6 +159,7 @@ export function AppShell({
         </nav>
 
         <div className="border-t border-border-subtle p-2 flex flex-col gap-2">
+          <ActiveTimersWatcher collapsed={collapsed} />
           <Button
             variant="primary"
             size="sm"
@@ -192,7 +198,8 @@ export function AppShell({
               {activeNav?.label ?? 'solodev'}
             </span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
+            <ActiveTimersWatcher compact />
             <ThemeToggle />
           </div>
         </header>
@@ -302,6 +309,18 @@ export function AppShell({
             {
               href: '/dinero?new=expense',
               label: 'Gasto rápido (BOB)',
+              icon: Wallet,
+              colorVar: '--cat-money-icon',
+            },
+            {
+              href: '/dinero?new=income',
+              label: 'Registrar ingreso',
+              icon: Wallet,
+              colorVar: '--cat-money-icon',
+            },
+            {
+              href: '/dinero?new=transfer',
+              label: 'Transferencia entre cuentas',
               icon: Wallet,
               colorVar: '--cat-money-icon',
             },
@@ -477,6 +496,7 @@ export function AppShell({
           })}
         </div>
       </Sheet>
-    </div>
+      </div>
+    </UserSessionProvider>
   );
 }

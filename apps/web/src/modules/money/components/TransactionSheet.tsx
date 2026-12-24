@@ -80,9 +80,11 @@ export function TransactionSheet({
   const [accountId, setAccountId] = useState(
     initialTx?.account_id ?? accounts[0]?.id ?? '',
   );
-  const [transferAccountId, setTransferAccountId] = useState(
-    initialTx?.transfer_account_id ?? accounts[1]?.id ?? '',
-  );
+  const [transferAccountId, setTransferAccountId] = useState(() => {
+    if (initialTx?.transfer_account_id) return initialTx.transfer_account_id;
+    const origin = initialTx?.account_id ?? accounts[0]?.id ?? '';
+    return accounts.find((a) => a.id !== origin)?.id ?? accounts[1]?.id ?? '';
+  });
   const [categoryId, setCategoryId] = useState(initialTx?.category_id ?? '');
   const [ventureId, setVentureId] = useState(initialTx?.venture_id ?? defaultVentureId);
   const [description, setDescription] = useState(initialTx?.description ?? defaultDescription);
@@ -161,6 +163,14 @@ export function TransactionSheet({
                 onClick={() => {
                   setKind(k);
                   setCategoryId('');
+                  if (k === 'transfer') {
+                    const nextOrigin = accountId || accounts[0]?.id || '';
+                    if (!accountId && nextOrigin) setAccountId(nextOrigin);
+                    if (!transferAccountId || transferAccountId === nextOrigin) {
+                      const alt = accounts.find((a) => a.id !== nextOrigin)?.id ?? '';
+                      setTransferAccountId(alt);
+                    }
+                  }
                 }}
                 className={cn(
                   'min-h-[36px] rounded-xs text-[13px] font-medium cursor-pointer transition-colors',

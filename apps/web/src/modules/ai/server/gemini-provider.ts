@@ -1,5 +1,7 @@
 import type {
+  AiJsonResult,
   AiProvider,
+  AiTextJsonRequest,
   AiVisionJsonFailure,
   AiVisionJsonRequest,
   AiVisionJsonResult,
@@ -23,6 +25,10 @@ type GeminiResponsePayload = {
   };
 };
 
+type GeminiPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
 export function extractJsonFromModelText(rawText: string): unknown {
   const trimmed = rawText.trim();
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
@@ -43,6 +49,43 @@ export class GeminiProvider implements AiProvider {
   ) {}
 
   async generateVisionJson(request: AiVisionJsonRequest): Promise<AiVisionJsonResult> {
+    return this.runWithFallback({
+      systemPrompt: request.systemPrompt,
+      parts: [
+        { text: request.userPrompt },
+        {
+          inlineData: {
+            mimeType: request.mimeType,
+            data: request.imageBase64,
+          },
+        },
+      ],
+      temperature: 0.1,
+      maxOutputTokens: request.maxOutputTokens ?? 2048,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      emptyMessage: 'Gemini devolvió una respuesta vacía para esta imagen.',
+    });
+  }
+
+  async generateTextJson(request: AiTextJsonRequest): Promise<AiJsonResult> {
+    return this.runWithFallback({
+      systemPrompt: request.systemPrompt,
+      parts: [{ text: request.userPrompt }],
+      temperature: request.temperature ?? 0.35,
+      maxOutputTokens: request.maxOutputTokens ?? 1500,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      emptyMessage: 'Gemini devolvió una respuesta vacía.',
+    });
+  }
+
+  private async runWithFallback(params: {
+    systemPrompt: string;
+    parts: GeminiPart[];
+    temperature: number;
+    maxOutputTokens: number;
+    timeoutMs: number;
+    emptyMessage: string;
+  }): Promise<AiJsonResult> {
     const startedAt = Date.now();
     const models = [this.options.primaryModel];
     if (
@@ -58,7 +101,7 @@ export class GeminiProvider implements AiProvider {
       const model = models[i] ?? this.options.primaryModel;
       const isFallback = i > 0;
 
-      const attempt = await this.callModel(model, request, startedAt, isFallback);
+      const attempt = await this.callModel(model, params, startedAt, isFallback);
       if (attempt.ok) {
         return attempt;
       }
@@ -84,17 +127,32 @@ export class GeminiProvider implements AiProvider {
 
   private async callModel(
     model: string,
-    request: AiVisionJsonRequest,
+    params: {
+      systemPrompt: string;
+      parts: GeminiPart[];
+      temperature: number;
+      maxOutputTokens: number;
+      timeoutMs: number;
+      emptyMessage: string;
+    },
     startedAt: number,
     fallbackUsed: boolean,
   ): Promise<
-    | { ok: true; provider: 'gemini'; model: string; data: unknown; inputTokens: number; outputTokens: number; latencyMs: number; fallbackUsed: boolean }
+    | {
+        ok: true;
+        provider: 'gemini';
+        model: string;
+        data: unknown;
+        inputTokens: number;
+        outputTokens: number;
+        latencyMs: number;
+        fallbackUsed: boolean;
+      }
     | { ok: false; shouldFallback: boolean; failure: AiVisionJsonFailure }
   > {
     const fetchFn = this.options.fetchImpl ?? fetch;
-    const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs);
 
     const url = `${GEMINI_API_HOST}${encodeURIComponent(model)}:generateContent`;
 
@@ -107,26 +165,18 @@ export class GeminiProvider implements AiProvider {
         },
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{ text: request.systemPrompt }],
+            parts: [{ text: params.systemPrompt }],
           },
           contents: [
             {
               role: 'user',
-              parts: [
-                { text: request.userPrompt },
-                {
-                  inlineData: {
-                    mimeType: request.mimeType,
-                    data: request.imageBase64,
-                  },
-                },
-              ],
+              parts: params.parts,
             },
           ],
           generationConfig: {
-            temperature: 0.1,
+            temperature: params.temperature,
             responseMimeType: 'application/json',
-            maxOutputTokens: request.maxOutputTokens ?? 2048,
+            maxOutputTokens: params.maxOutputTokens,
           },
         }),
         signal: controller.signal,
@@ -169,7 +219,7 @@ export class GeminiProvider implements AiProvider {
             provider: this.name,
             model,
             code: 'AI_INVALID_JSON',
-            message: 'Gemini devolvió una respuesta vacía para esta franja.',
+            message: params.emptyMessage,
             status: 502,
             latencyMs,
             inputTokens,
@@ -219,7 +269,7 @@ export class GeminiProvider implements AiProvider {
           model,
           code: isAbort ? 'AI_TIMEOUT' : 'AI_UPSTREAM_ERROR',
           message: isAbort
-            ? 'Tiempo de espera agotado analizando la franja.'
+            ? 'Tiempo de espera agotado esperando respuesta de Gemini.'
             : 'Error de red al conectar con Gemini.',
           status: isAbort ? 504 : 502,
           latencyMs,

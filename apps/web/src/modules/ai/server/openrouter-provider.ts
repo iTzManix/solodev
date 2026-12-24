@@ -1,4 +1,10 @@
-import type { AiProvider, AiVisionJsonRequest, AiVisionJsonResult } from '@/modules/ai/types';
+import type {
+  AiJsonResult,
+  AiProvider,
+  AiTextJsonRequest,
+  AiVisionJsonRequest,
+  AiVisionJsonResult,
+} from '@/modules/ai/types';
 import { extractJsonFromModelText } from '@/modules/ai/server/gemini-provider';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -28,10 +34,49 @@ export class OpenRouterProvider implements AiProvider {
   ) {}
 
   async generateVisionJson(request: AiVisionJsonRequest): Promise<AiVisionJsonResult> {
+    return this.callOpenRouter({
+      systemPrompt: request.systemPrompt,
+      userContent: [
+        { type: 'text', text: request.userPrompt },
+        {
+          type: 'image_url',
+          image_url: {
+            url: `data:${request.mimeType};base64,${request.imageBase64}`,
+          },
+        },
+      ],
+      temperature: 0.1,
+      maxTokens: request.maxOutputTokens ?? 2048,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    });
+  }
+
+  async generateTextJson(request: AiTextJsonRequest): Promise<AiJsonResult> {
+    return this.callOpenRouter({
+      systemPrompt: request.systemPrompt,
+      userContent: request.userPrompt,
+      temperature: request.temperature ?? 0.35,
+      maxTokens: request.maxOutputTokens ?? 1500,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    });
+  }
+
+  private async callOpenRouter(params: {
+    systemPrompt: string;
+    userContent:
+      | string
+      | Array<
+          | { type: 'text'; text: string }
+          | { type: 'image_url'; image_url: { url: string } }
+        >;
+    temperature: number;
+    maxTokens: number;
+    timeoutMs: number;
+  }): Promise<AiJsonResult> {
     const startedAt = Date.now();
     const fetchFn = this.options.fetchImpl ?? fetch;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), request.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), params.timeoutMs);
 
     try {
       const response = await fetchFn(OPENROUTER_URL, {
@@ -42,23 +87,12 @@ export class OpenRouterProvider implements AiProvider {
         },
         body: JSON.stringify({
           model: this.options.model,
-          temperature: 0.1,
-          max_tokens: request.maxOutputTokens ?? 2048,
+          temperature: params.temperature,
+          max_tokens: params.maxTokens,
           response_format: { type: 'json_object' },
           messages: [
-            { role: 'system', content: request.systemPrompt },
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: request.userPrompt },
-                {
-                  type: 'image_url',
-                  image_url: {
-                    url: `data:${request.mimeType};base64,${request.imageBase64}`,
-                  },
-                },
-              ],
-            },
+            { role: 'system', content: params.systemPrompt },
+            { role: 'user', content: params.userContent },
           ],
         }),
         signal: controller.signal,
@@ -134,7 +168,7 @@ export class OpenRouterProvider implements AiProvider {
         model: this.options.model,
         code: isAbort ? 'AI_TIMEOUT' : 'AI_UPSTREAM_ERROR',
         message: isAbort
-          ? 'Tiempo de espera agotado analizando la franja.'
+          ? 'Tiempo de espera agotado esperando respuesta de OpenRouter.'
           : 'Error de red al conectar con OpenRouter.',
         status: isAbort ? 504 : 502,
         latencyMs,

@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   BookOpen,
@@ -29,7 +30,12 @@ import {
   normalizeTimeHHMM,
   timeToMinutes,
 } from '@/shared/lib/date';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import { fetchTodayOverview } from '@/modules/dashboard/services/dashboard-service';
+import {
+  formatMinutesCompact,
+  resolveCurrentActivity,
+} from '@/modules/dashboard/lib/current-activity';
 import { computeDailyScoreBreakdown } from '@/modules/planner/lib/score';
 import {
   deleteHabitLog,
@@ -39,6 +45,10 @@ import {
   upsertHabitLog,
 } from '@/modules/planner/services/planner-service';
 import type { HabitLogStatus, TodayOverviewPayload } from '@/modules/planner/types';
+import { ensureMoneyBootstrap, saveTransaction } from '@/modules/money/services/money-service';
+import type { AccountRow, CurrencyCode, MoneyCategoryRow, TransactionKind } from '@/modules/money/types';
+import { TransactionSheet } from '@/modules/money/components/TransactionSheet';
+import { AiSuggestionsCard } from '@/modules/ai';
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { CategoryIcon } from '@/shared/ui/CategoryIcon';
@@ -50,27 +60,97 @@ import { ScoreBar } from '@/modules/dashboard/components/ScoreBar';
 import { Heatmap60Days } from '@/modules/dashboard/components/Heatmap60Days';
 import { CheckinSheet } from '@/modules/dashboard/components/CheckinSheet';
 
+const LINK_BTN_SECONDARY =
+  'inline-flex items-center justify-center h-9 px-3 text-[13px] font-medium rounded-sm bg-surface-1 text-text-primary border border-border-default hover:bg-surface-2 hover:border-border-strong transition-colors shrink-0';
+
+const LINK_BTN_GHOST =
+  'inline-flex items-center justify-center h-9 px-3 text-[13px] font-medium rounded-sm bg-transparent text-text-secondary border border-transparent hover:bg-surface-2 hover:text-text-primary transition-colors shrink-0';
+
+function getCurrentTimestamp(): number {
+  return Date.now();
+}
+
 export function HoyDashboardView({
   initialOpenCheckin = false,
 }: {
   initialOpenCheckin?: boolean;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [data, setData] = useState<TodayOverviewPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+
+  const todayCacheKey = useMemo(
+    () => `hoy:${getLocalDateString(new Date(), DEFAULT_TIMEZONE)}`,
+    [],
+  );
+
+  const [data, setData] = useState<TodayOverviewPayload | null>(
+    () => getCachedView<TodayOverviewPayload>(todayCacheKey) ?? null,
+  );
+  const [loading, setLoading] = useState(() => !getCachedView<TodayOverviewPayload>(todayCacheKey));
   const [error, setError] = useState<string | null>(null);
-  const [checkinOpen, setCheckinOpen] = useState(initialOpenCheckin);
+  const [checkinOpen, setCheckinOpen] = useState(
+    () => initialOpenCheckin || searchParams.get('checkin') === '1',
+  );
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [addingTask, setAddingTask] = useState(false);
 
+  // Direct quick transaction sheet (no redirect away from /hoy)
+  const [quickTxOpen, setQuickTxOpen] = useState(false);
+  const [quickTxKey, setQuickTxKey] = useState(0);
+  const [savingQuickTx, setSavingQuickTx] = useState(false);
+  const [moneyMeta, setMoneyMeta] = useState<{
+    accounts: AccountRow[];
+    categories: MoneyCategoryRow[];
+  }>(
+    () =>
+      getCachedView<{ accounts: AccountRow[]; categories: MoneyCategoryRow[] }>('money:bootstrap') ?? {
+        accounts: [],
+        categories: [],
+      },
+  );
+
+  // Live clock tick (every 30s, paused when tab hidden)
+  const [nowTickMs, setNowTickMs] = useState<number>(() => getCurrentTimestamp());
+  const consumedCheckinRef = useRef(false);
+
+  useEffect(() => {
+    const param = searchParams.get('checkin');
+    if (param === '1' && !consumedCheckinRef.current) {
+      consumedCheckinRef.current = true;
+      const raf = window.requestAnimationFrame(() => setCheckinOpen(true));
+      router.replace('/hoy', { scroll: false });
+      return () => window.cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [router, searchParams]);
+
+  useEffect(() => {
+    const updateTick = () => {
+      if (document.visibilityState === 'visible') {
+        setNowTickMs(getCurrentTimestamp());
+      }
+    };
+    const id = window.setInterval(updateTick, 30_000);
+    document.addEventListener('visibilitychange', updateTick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', updateTick);
+    };
+  }, []);
+
   const load = useCallback(async (tz = DEFAULT_TIMEZONE) => {
     const todayLocal = getLocalDateString(new Date(), tz);
+    const key = `hoy:${todayLocal}`;
     const res = await fetchTodayOverview(todayLocal);
     if (res.error || !res.data) {
-      setError(res.error ?? 'Error al cargar el resumen.');
+      if (!getCachedView<TodayOverviewPayload>(key)) {
+        setError(res.error ?? 'Error al cargar el resumen.');
+      }
       setLoading(false);
       return;
     }
+    setCachedView(key, res.data);
     setData(res.data);
     setError(null);
     setLoading(false);
@@ -79,11 +159,15 @@ export function HoyDashboardView({
   useEffect(() => {
     let active = true;
     const todayLocal = getLocalDateString(new Date(), DEFAULT_TIMEZONE);
+    const key = `hoy:${todayLocal}`;
     void fetchTodayOverview(todayLocal).then((res) => {
       if (!active) return;
       if (res.error || !res.data) {
-        setError(res.error ?? 'Error al cargar el resumen.');
+        if (!getCachedView<TodayOverviewPayload>(key)) {
+          setError(res.error ?? 'Error al cargar el resumen.');
+        }
       } else {
+        setCachedView(key, res.data);
         setData(res.data);
         setError(null);
       }
@@ -93,6 +177,53 @@ export function HoyDashboardView({
       active = false;
     };
   }, []);
+
+  const openQuickTx = useCallback(async () => {
+    const cached = getCachedView<{ accounts: AccountRow[]; categories: MoneyCategoryRow[] }>(
+      'money:bootstrap',
+    );
+    if (cached) {
+      setMoneyMeta(cached);
+    } else {
+      const bootRes = await ensureMoneyBootstrap();
+      if (bootRes.ok) {
+        setCachedView('money:bootstrap', bootRes.data);
+        setMoneyMeta(bootRes.data);
+      }
+    }
+    setQuickTxKey((k) => k + 1);
+    setQuickTxOpen(true);
+  }, []);
+
+  const handleSaveQuickTx = async (input: {
+    id?: string;
+    kind: TransactionKind;
+    amount: number;
+    currency: CurrencyCode;
+    exchange_rate: number;
+    account_id?: string | null;
+    transfer_account_id?: string | null;
+    category_id?: string | null;
+    venture_id?: string | null;
+    subscription_id?: string | null;
+    local_date: string;
+    description: string;
+    merchant: string;
+    notes: string;
+  }) => {
+    setSavingQuickTx(true);
+    const res = await saveTransaction(input);
+    setSavingQuickTx(false);
+    if (!res.ok) {
+      toast(res.error, 'danger');
+      return;
+    }
+    setQuickTxOpen(false);
+    invalidateViewCache('money:');
+    invalidateViewCache('hoy:');
+    toast('Movimiento guardado', 'success');
+    await load(data?.profile.timezone ?? DEFAULT_TIMEZONE);
+  };
 
   const logsByHabitId = useMemo(() => {
     const map = new Map<string, HabitLogStatus>();
@@ -130,7 +261,6 @@ export function HoyDashboardView({
     const current = logsByHabitId.get(habitId);
     const nextDone = current !== 'done';
 
-    // Optimistic update
     const prevLogs = data.habit_logs_today;
     const nextLogs = nextDone
       ? [
@@ -149,7 +279,9 @@ export function HoyDashboardView({
         ]
       : prevLogs.filter((l) => l.habit_id !== habitId);
 
-    setData({ ...data, habit_logs_today: nextLogs });
+    const updated = { ...data, habit_logs_today: nextLogs };
+    setData(updated);
+    setCachedView(`hoy:${data.local_date}`, updated);
 
     const res = nextDone
       ? await upsertHabitLog({ habit_id: habitId, local_date: data.local_date, status: 'done' })
@@ -158,6 +290,8 @@ export function HoyDashboardView({
     if (res.error) {
       setData((curr) => (curr ? { ...curr, habit_logs_today: prevLogs } : curr));
       toast(res.error, 'danger');
+    } else {
+      invalidateViewCache('planner:habits:');
     }
   };
 
@@ -168,12 +302,12 @@ export function HoyDashboardView({
 
     const nextDone = !task.completed_at;
     const prevTasks = data.tasks_today;
-    setData({
-      ...data,
-      tasks_today: prevTasks.map((t) =>
-        t.id === taskId ? { ...t, completed_at: nextDone ? new Date().toISOString() : null } : t,
-      ),
-    });
+    const nextTasks = prevTasks.map((t) =>
+      t.id === taskId ? { ...t, completed_at: nextDone ? new Date().toISOString() : null } : t,
+    );
+    const updated = { ...data, tasks_today: nextTasks };
+    setData(updated);
+    setCachedView(`hoy:${data.local_date}`, updated);
 
     const res = await toggleTaskDoneInBoard({
       taskId,
@@ -183,6 +317,8 @@ export function HoyDashboardView({
     if (res.error) {
       setData((curr) => (curr ? { ...curr, tasks_today: prevTasks } : curr));
       toast(res.error, 'danger');
+    } else {
+      invalidateViewCache('planner:tasks:');
     }
   };
 
@@ -195,19 +331,21 @@ export function HoyDashboardView({
     const nextDone = !block.completed_at;
     const prevBlocks = data.agenda_blocks;
 
-    setData({
-      ...data,
-      agenda_blocks: prevBlocks.map((b) =>
-        b.block_id === blockId && b.original_date === originalDate
-          ? { ...b, completed_at: nextDone ? new Date().toISOString() : null }
-          : b,
-      ),
-    });
+    const nextBlocks = prevBlocks.map((b) =>
+      b.block_id === blockId && b.original_date === originalDate
+        ? { ...b, completed_at: nextDone ? new Date().toISOString() : null }
+        : b,
+    );
+    const updated = { ...data, agenda_blocks: nextBlocks };
+    setData(updated);
+    setCachedView(`hoy:${data.local_date}`, updated);
 
     const res = await toggleAgendaBlockCompletion(block, nextDone);
     if (res.error) {
       setData((curr) => (curr ? { ...curr, agenda_blocks: prevBlocks } : curr));
       toast(res.error, 'danger');
+    } else {
+      invalidateViewCache('planner:agenda:');
     }
   };
 
@@ -223,6 +361,7 @@ export function HoyDashboardView({
       return;
     }
     setQuickTaskTitle('');
+    invalidateViewCache('planner:tasks:');
     toast('Tarea agregada para hoy', 'success');
     await load(data.profile.timezone);
   };
@@ -265,7 +404,7 @@ export function HoyDashboardView({
 
   const timeZone = data.profile.timezone || DEFAULT_TIMEZONE;
   const locale = data.profile.locale || DEFAULT_LOCALE;
-  const now = new Date();
+  const now = new Date(nowTickMs);
   const currentTime = getLocalTimeString(now, timeZone);
   const currentMin = timeToMinutes(currentTime);
   const checkinTime = normalizeTimeHHMM(data.profile.checkin_time);
@@ -282,12 +421,12 @@ export function HoyDashboardView({
   const avoidHabits = data.habits.filter((h) => h.polarity === 'avoid');
   const doneHabitsCount = data.habits.filter((h) => logsByHabitId.get(h.id) === 'done').length;
 
+  const activity = resolveCurrentActivity(data.agenda_blocks, currentMin);
   const nonSleepBlocks = data.agenda_blocks.filter((b) => b.category_slug !== 'sleep');
-  const currentBlock = nonSleepBlocks.find((b) => {
-    const start = timeToMinutes(b.start_time);
-    const end = b.crosses_midnight ? 1440 : timeToMinutes(b.end_time);
-    return currentMin >= start && currentMin < end;
-  });
+  const sidebarBlocks =
+    activity.activeBlock && activity.activeBlock.category_slug === 'sleep'
+      ? [...nonSleepBlocks, activity.activeBlock]
+      : nonSleepBlocks;
 
   const displayName = data.profile.display_name || 'Edwin';
 
@@ -320,39 +459,112 @@ export function HoyDashboardView({
         <ScoreBar score={liveScore} />
       </Card>
 
-      {/* Current Block Highlight (especially helpful on Android) */}
-      {currentBlock ? (
-        <div className="rounded-md border border-border-default bg-surface-1 px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <CategoryIcon
-              icon={currentBlock.category_icon ?? 'Clock'}
-              slug={currentBlock.category_slug ?? undefined}
-              colorToken={currentBlock.category_color_token ?? undefined}
-              size="sm"
-            />
-            <div className="min-w-0">
-              <p className="text-[11px] text-text-secondary font-mono tabular-nums">
-                Ahora · {currentBlock.start_time} – {currentBlock.end_time}
+      {/* Live Current Activity Card (always visible) */}
+      <div className="rounded-md border border-border-default bg-surface-1 px-4 py-3.5 flex flex-col gap-2.5">
+        {activity.activeBlock ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <CategoryIcon
+                  icon={activity.activeBlock.category_icon ?? 'Clock'}
+                  slug={activity.activeBlock.category_slug ?? undefined}
+                  colorToken={activity.activeBlock.category_color_token ?? undefined}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-text-secondary">
+                    <span className="inline-flex items-center gap-1 text-status-success font-sans font-medium">
+                      <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
+                      Ahora · En curso
+                    </span>
+                    <span>
+                      {activity.activeBlock.start_time} – {activity.activeBlock.end_time}
+                    </span>
+                    <span className="text-text-muted">
+                      · quedan {formatMinutesCompact(activity.remainingMin)}
+                    </span>
+                  </div>
+                  <p className="text-[15px] font-semibold text-text-primary truncate mt-0.5">
+                    {activity.activeBlock.title}
+                    {activity.concurrentCount > 0 ? (
+                      <span className="ml-2 text-[11px] font-normal text-text-muted">
+                        +{activity.concurrentCount} simultáneo
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant={activity.activeBlock.completed_at ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() =>
+                  void handleToggleBlock(
+                    activity.activeBlock!.block_id,
+                    activity.activeBlock!.original_date,
+                  )
+                }
+                icon={<Check className="size-3.5" />}
+              >
+                {activity.activeBlock.completed_at ? 'Hecho' : 'Marcar hecho'}
+              </Button>
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-surface-2 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-[width] duration-[var(--duration-base)]"
+                style={{
+                  width: `${Math.max(2, activity.progressPct)}%`,
+                  backgroundColor: `var(--cat-${activity.activeBlock.category_slug ?? 'routine'}-icon)`,
+                }}
+              />
+            </div>
+
+            {activity.nextBlock ? (
+              <p className="text-[12px] text-text-muted tabular-nums truncate">
+                Siguiente:{' '}
+                <span className="text-text-secondary font-medium">{activity.nextBlock.title}</span>{' '}
+                ({activity.nextBlock.start_time} – {activity.nextBlock.end_time})
               </p>
-              <p className="text-[14px] font-medium text-text-primary truncate">
-                {currentBlock.title}
+            ) : null}
+          </>
+        ) : activity.nextBlock ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-mono tabular-nums text-text-muted">
+                AHORA · {currentTime} · Tiempo libre
+              </p>
+              <p className="text-[14px] font-medium text-text-primary mt-0.5 truncate">
+                Siguiente en {formatMinutesCompact(activity.minutesUntilNext ?? 0)}:{' '}
+                {activity.nextBlock.title} ({activity.nextBlock.start_time} –{' '}
+                {activity.nextBlock.end_time})
               </p>
             </div>
+            <Link href="/planner?tab=horario" className={LINK_BTN_GHOST}>
+              Ver horario →
+            </Link>
           </div>
-          <Button
-            variant={currentBlock.completed_at ? 'secondary' : 'ghost'}
-            size="sm"
-            onClick={() => void handleToggleBlock(currentBlock.block_id, currentBlock.original_date)}
-            icon={<Check className="size-3.5" />}
-          >
-            {currentBlock.completed_at ? 'Hecho' : 'Marcar'}
-          </Button>
-        </div>
-      ) : null}
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-mono tabular-nums text-text-muted">
+                AHORA · {currentTime} · Jornada cerrada
+              </p>
+              <p className="text-[14px] font-medium text-text-primary mt-0.5">
+                {activity.totalDayBlocksCount > 0
+                  ? `${activity.completedBlocksCount}/${activity.totalDayBlocksCount} bloques completados hoy`
+                  : 'Sin bloques programados para esta hora'}
+              </p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => setCheckinOpen(true)}>
+              Abrir check-in
+            </Button>
+          </div>
+        )}
+      </div>
 
       {/* Main 2-column grid (PC) / stacked (Android) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left: Habits + Tasks + 60d Heatmap */}
+        {/* Left: Habits + Tasks + AI Suggestions + 60d Heatmap */}
         <div className="lg:col-span-2 flex flex-col gap-5">
           {/* Habits */}
           <Card>
@@ -375,10 +587,8 @@ export function HoyDashboardView({
                 <p className="text-[13px] text-text-secondary">
                   Aún no tienes hábitos. Crea los tuyos o importa tu plantilla de 60 días.
                 </p>
-                <Link href="/planner?tab=horario&import=1" className="shrink-0">
-                  <Button variant="secondary" size="sm">
-                    Importar .xlsx
-                  </Button>
+                <Link href="/planner?tab=horario&import=1" className={LINK_BTN_SECONDARY}>
+                  Importar .xlsx
                 </Link>
               </div>
             ) : (
@@ -538,13 +748,25 @@ export function HoyDashboardView({
             )}
           </Card>
 
+          {/* On-demand AI Suggestions */}
+          <AiSuggestionsCard
+            title="Sugerencias IA"
+            description="Análisis bajo demanda a partir de tus métricas agregadas (nunca lee finanzas ni diario)."
+            localDate={data.local_date}
+            aiEnabled={data.profile.ai_enabled}
+            modes={[
+              { id: 'daily_focus', label: 'Foco de hoy' },
+              { id: 'weekly_review', label: 'Revisión semanal' },
+            ]}
+          />
+
           {/* 60-Day Heatmap */}
           <Card>
             <Heatmap60Days entries={data.heatmap} todayLocalDate={data.local_date} />
           </Card>
         </div>
 
-        {/* Right: Today's Schedule + Top 3 Cycle Goals */}
+        {/* Right: Today's Schedule + Module summaries + Top 3 Cycle Goals */}
         <div className="flex flex-col gap-5">
           <Card>
             <CardHeader
@@ -560,29 +782,25 @@ export function HoyDashboardView({
               }
             />
 
-            {nonSleepBlocks.length === 0 ? (
+            {sidebarBlocks.length === 0 ? (
               <div className="flex flex-col gap-2.5 text-[13px] text-text-secondary">
                 <p>No tienes bloques programados para hoy.</p>
                 <div className="flex flex-wrap gap-2">
-                  <Link href="/planner?tab=horario&new=block">
-                    <Button variant="secondary" size="sm">
-                      Crear bloque
-                    </Button>
+                  <Link href="/planner?tab=horario&new=block" className={LINK_BTN_SECONDARY}>
+                    Crear bloque
                   </Link>
-                  <Link href="/planner?tab=horario&import=1">
-                    <Button variant="ghost" size="sm">
-                      Importar Excel
-                    </Button>
+                  <Link href="/planner?tab=horario&import=1" className={LINK_BTN_GHOST}>
+                    Importar Excel
                   </Link>
                 </div>
               </div>
             ) : (
               <ul className="flex flex-col gap-1.5">
-                {nonSleepBlocks.map((block) => {
+                {sidebarBlocks.map((block) => {
                   const done = Boolean(block.completed_at);
-                  const bStart = timeToMinutes(block.start_time);
-                  const bEnd = block.crosses_midnight ? 1440 : timeToMinutes(block.end_time);
-                  const isNow = currentMin >= bStart && currentMin < bEnd;
+                  const isNow =
+                    activity.activeBlock?.block_id === block.block_id &&
+                    activity.activeBlock?.original_date === block.original_date;
                   return (
                     <li key={`${block.block_id}-${block.original_date}`}>
                       <button
@@ -613,7 +831,11 @@ export function HoyDashboardView({
                         >
                           {block.title}
                         </span>
-                        {done ? (
+                        {isNow ? (
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-xs bg-status-success-bg text-status-success shrink-0">
+                            Ahora
+                          </span>
+                        ) : done ? (
                           <Check className="size-3.5 text-status-success shrink-0" strokeWidth={2.2} />
                         ) : block.is_key_block ? (
                           <Clock className="size-3.5 text-text-muted shrink-0" />
@@ -659,10 +881,8 @@ export function HoyDashboardView({
                     </p>
                   </div>
                 </div>
-                <Link href="/ejercicio?new=manual" className="shrink-0">
-                  <Button variant="secondary" size="sm">
-                    Registrar
-                  </Button>
+                <Link href="/ejercicio?new=manual" className={LINK_BTN_SECONDARY}>
+                  Registrar
                 </Link>
               </div>
             </Card>
@@ -701,11 +921,13 @@ export function HoyDashboardView({
                     </p>
                   </div>
                 </div>
-                <Link href="/dinero?new=expense" className="shrink-0">
-                  <Button variant="secondary" size="sm">
-                    Gasto
-                  </Button>
-                </Link>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void openQuickTx()}
+                >
+                  Registrar
+                </Button>
               </div>
             </Card>
           ) : null}
@@ -747,10 +969,8 @@ export function HoyDashboardView({
                     </p>
                   </div>
                 </div>
-                <Link href="/mente?tab=libros&new=reading" className="shrink-0">
-                  <Button variant="secondary" size="sm">
-                    Leer
-                  </Button>
+                <Link href="/mente?tab=libros&new=reading" className={LINK_BTN_SECONDARY}>
+                  Leer
                 </Link>
               </div>
             </Card>
@@ -788,10 +1008,8 @@ export function HoyDashboardView({
                     </p>
                   </div>
                 </div>
-                <Link href="/nutricion?new=quick" className="shrink-0">
-                  <Button variant="secondary" size="sm">
-                    Comida
-                  </Button>
+                <Link href="/nutricion?new=quick" className={LINK_BTN_SECONDARY}>
+                  Comida
                 </Link>
               </div>
             </Card>
@@ -850,6 +1068,20 @@ export function HoyDashboardView({
           ) : null}
         </div>
       </div>
+
+      <TransactionSheet
+        key={quickTxKey}
+        open={quickTxOpen}
+        onClose={() => setQuickTxOpen(false)}
+        defaultKind="expense"
+        defaultLocalDate={data.local_date}
+        defaultUsdRate={data.profile.default_usd_bob_rate ?? 6.96}
+        accounts={moneyMeta.accounts}
+        categories={moneyMeta.categories}
+        ventures={[]}
+        saving={savingQuickTx}
+        onSave={handleSaveQuickTx}
+      />
 
       <CheckinSheet
         open={checkinOpen}

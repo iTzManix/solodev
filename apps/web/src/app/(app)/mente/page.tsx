@@ -1,15 +1,16 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { MindWorkspace } from '@/modules/mind';
+import MenteLoading from '@/app/(app)/mente/loading';
 
 export const metadata: Metadata = {
   title: 'Mente',
 };
 
-export default async function MentePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ tab?: string; new?: string }>;
-}) {
-  const params = await searchParams;
-  return <MindWorkspace initialTab={params.tab} initialAction={params.new} />;
+export default function MentePage() {
+  return (
+    <Suspense fallback={<MenteLoading />}>
+      <MindWorkspace />
+    </Suspense>
+  );
 }

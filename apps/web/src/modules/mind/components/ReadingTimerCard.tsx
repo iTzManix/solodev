@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { BookOpen, Pause, Play, Plus, RotateCcw, Square } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -9,58 +9,24 @@ import {
   computePagesPerMinute,
   formatDurationClock,
 } from '@/modules/mind/lib/calculations';
+import {
+  EMPTY_READING_TIMER,
+  getReadingTimerServerSnapshot,
+  getReadingTimerSnapshot,
+  setReadingTimer,
+  subscribeReadingTimer,
+} from '@/modules/mind/lib/timer-store';
 import { readingSessionSchema } from '@/modules/mind/schemas';
 import { logReadingSession } from '@/modules/mind/services/mind-service';
-import type { BookWithStats, LogReadingResult, ReadingTimerState } from '@/modules/mind/types';
+import type { BookWithStats, LogReadingResult } from '@/modules/mind/types';
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
-const STORAGE_KEY = 'solodev:mind:reading-timer:v1';
-
 function getCurrentTimestamp(): number {
   return Date.now();
-}
-
-const EMPTY_TIMER: ReadingTimerState = {
-  bookId: null,
-  startedAtMs: null,
-  accumulatedMs: 0,
-  running: false,
-  startPage: null,
-};
-
-function readStoredTimer(): ReadingTimerState {
-  if (typeof window === 'undefined') return EMPTY_TIMER;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return EMPTY_TIMER;
-    const parsed = JSON.parse(raw) as Partial<ReadingTimerState>;
-    return {
-      bookId: typeof parsed.bookId === 'string' ? parsed.bookId : null,
-      startedAtMs: typeof parsed.startedAtMs === 'number' ? parsed.startedAtMs : null,
-      accumulatedMs: typeof parsed.accumulatedMs === 'number' ? Math.max(0, parsed.accumulatedMs) : 0,
-      running: Boolean(parsed.running),
-      startPage: typeof parsed.startPage === 'number' ? parsed.startPage : null,
-    };
-  } catch {
-    return EMPTY_TIMER;
-  }
-}
-
-function writeStoredTimer(timer: ReadingTimerState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (!timer.running && timer.accumulatedMs === 0 && !timer.bookId) {
-      window.localStorage.removeItem(STORAGE_KEY);
-      return;
-    }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(timer));
-  } catch {
-    // Ignore storage quota errors.
-  }
 }
 
 export function ReadingTimerCard({
@@ -77,8 +43,12 @@ export function ReadingTimerCard({
   onSaved: (result: LogReadingResult) => void;
 }) {
   const { toast } = useToast();
-  const [timer, setTimer] = useState<ReadingTimerState>(() => readStoredTimer());
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const timer = useSyncExternalStore(
+    subscribeReadingTimer,
+    getReadingTimerSnapshot,
+    getReadingTimerServerSnapshot,
+  );
+  const [nowMs, setNowMs] = useState<number>(() => getCurrentTimestamp());
   const [selectedBookId, setSelectedBookId] = useState<string>('');
 
   const [sheetOpen, setSheetOpen] = useState(initialOpenManual);
@@ -119,13 +89,9 @@ export function ReadingTimerCard({
   const activeBook = books.find((b) => b.id === effectiveBookId) ?? null;
 
   useEffect(() => {
-    writeStoredTimer(timer);
-  }, [timer]);
-
-  useEffect(() => {
     if (!timer.running) return;
     const id = window.setInterval(() => {
-      setNowMs(Date.now());
+      setNowMs(getCurrentTimestamp());
     }, 1000);
     return () => window.clearInterval(id);
   }, [timer.running]);
@@ -165,29 +131,29 @@ export function ReadingTimerCard({
     const now = getCurrentTimestamp();
     if (timer.running) {
       const delta = timer.startedAtMs !== null ? Math.max(0, now - timer.startedAtMs) : 0;
-      setTimer({
-        ...timer,
+      setReadingTimer((prev) => ({
+        ...prev,
         running: false,
         startedAtMs: null,
-        accumulatedMs: timer.accumulatedMs + delta,
-      });
+        accumulatedMs: prev.accumulatedMs + delta,
+      }));
     } else {
-      setTimer({
+      setReadingTimer((prev) => ({
         bookId: activeBook.id,
         startedAtMs: now,
-        accumulatedMs: timer.bookId === activeBook.id ? timer.accumulatedMs : 0,
+        accumulatedMs: prev.bookId === activeBook.id ? prev.accumulatedMs : 0,
         running: true,
         startPage:
-          timer.bookId === activeBook.id && timer.startPage !== null
-            ? timer.startPage
+          prev.bookId === activeBook.id && prev.startPage !== null
+            ? prev.startPage
             : activeBook.current_page,
-      });
+      }));
       setNowMs(now);
     }
   };
 
   const handleReset = () => {
-    setTimer(EMPTY_TIMER);
+    setReadingTimer(EMPTY_READING_TIMER);
     setNowMs(getCurrentTimestamp());
   };
 
@@ -197,12 +163,12 @@ export function ReadingTimerCard({
     if (timer.running) {
       const delta = timer.startedAtMs !== null ? Math.max(0, now - timer.startedAtMs) : 0;
       totalMs += delta;
-      setTimer({
-        ...timer,
+      setReadingTimer((prev) => ({
+        ...prev,
         running: false,
         startedAtMs: null,
         accumulatedMs: totalMs,
-      });
+      }));
     }
     setNowMs(now);
     openSaveSheet(true, Math.floor(totalMs / 1000));
@@ -270,7 +236,7 @@ export function ReadingTimerCard({
     }
 
     if (fromTimer) {
-      setTimer(EMPTY_TIMER);
+      setReadingTimer(EMPTY_READING_TIMER);
     }
     setSheetOpen(false);
     onSaved(res.data);

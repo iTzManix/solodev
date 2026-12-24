@@ -22,6 +22,9 @@ import { Field, Input, Select } from '@/shared/ui/Input';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { ThemeSegmentedControl } from '@/shared/ui/ThemeToggle';
 import { useToast } from '@/shared/ui/Toast';
+import { useUserSession } from '@/shared/ui/UserSessionContext';
+import { invalidateViewCache } from '@/shared/lib/view-cache';
+import { AiCapabilitiesCard } from '@/modules/ai';
 import { PushDevicesCard } from '@/modules/notifications/components/PushDevicesCard';
 
 const TIMEZONE_OPTIONS = [
@@ -105,6 +108,7 @@ function ProfileSettingsForm({
       return;
     }
 
+    invalidateViewCache('ai:status');
     toast('Ajustes guardados', 'success');
   };
 
@@ -344,6 +348,8 @@ function ProfileSettingsForm({
         </div>
       </form>
 
+      <AiCapabilitiesCard aiEnabledProp={aiEnabled} />
+
       <PushDevicesCard />
 
       <Card>
@@ -388,10 +394,13 @@ export function ProfileSettingsView({
   userEmail,
   userName,
 }: {
-  userEmail: string | null;
-  userName: string | null;
+  userEmail?: string | null;
+  userName?: string | null;
 }) {
-  const { profile, categories, loading, error, reload, saveProfile } = useCoreData(userName ?? '');
+  const session = useUserSession();
+  const effectiveEmail = userEmail ?? session.userEmail;
+  const effectiveName = userName ?? session.userName;
+  const { profile, categories, loading, error, reload, saveProfile } = useCoreData(effectiveName ?? '');
 
   if (loading) {
     return (
@@ -424,7 +433,7 @@ export function ProfileSettingsView({
       key={profile.updated_at}
       profile={profile}
       categories={categories}
-      userEmail={userEmail}
+      userEmail={effectiveEmail}
       saveProfile={saveProfile}
     />
   );

@@ -157,6 +157,21 @@ export async function deleteMealLog(id: string): Promise<Result<boolean>> {
   return { ok: true, data: true };
 }
 
+export async function listRecentMealLogs(limit = 25): Promise<Result<MealLogRow[]>> {
+  const client = getBackendClient();
+  const { data, error } = await client
+    .from('meal_logs')
+    .select('*')
+    .order('local_date', { ascending: false })
+    .order('eaten_at', { ascending: false })
+    .limit(limit);
+  if (error || !data) {
+    logger.error('nutrition.meals.recent_failed', { code: error?.code });
+    return { ok: false, error: 'No se pudo cargar el historial de comidas.' };
+  }
+  return { ok: true, data };
+}
+
 export async function repeatYesterdayMeals(todayLocalDate: string): Promise<Result<number>> {
   const client = getBackendClient();
   const yesterday = addDays(todayLocalDate, -1);

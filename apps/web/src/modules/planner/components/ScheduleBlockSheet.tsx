@@ -2,14 +2,17 @@
 
 import { useState, type FormEvent } from 'react';
 import { Check, SkipForward, Trash2 } from 'lucide-react';
+import { getIsoWeekday } from '@/shared/lib/date';
 import { scheduleBlockInputSchema } from '@/modules/planner/schemas';
 import {
   archiveScheduleBlock,
   createScheduleBlock,
+  moveScheduleBlockRpc,
   skipBlockForDay,
   toggleAgendaBlockCompletion,
   updateScheduleBlock,
 } from '@/modules/planner/services/planner-service';
+import { invalidateViewCache } from '@/shared/lib/view-cache';
 import type { AgendaBlock, LifeCategoryRow, TaskRow } from '@/modules/planner/types';
 import { Button } from '@/shared/ui/Button';
 import { Field, Input, Select } from '@/shared/ui/Input';
@@ -68,6 +71,7 @@ function ScheduleBlockForm({
   const [taskId, setTaskId] = useState(editingBlock?.task_id ?? '');
   const [location, setLocation] = useState(editingBlock?.location ?? '');
   const [notes, setNotes] = useState(editingBlock?.notes ?? '');
+  const [moveOnlyDate, setMoveOnlyDate] = useState(editingBlock?.local_date ?? defaultDate);
 
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -115,7 +119,39 @@ function ScheduleBlockForm({
       return;
     }
 
+    invalidateViewCache('planner:agenda:');
+    invalidateViewCache('hoy:');
     toast(editingBlock ? 'Bloque actualizado' : 'Bloque creado', 'success');
+    await onSaved();
+    onClose();
+  };
+
+  const handleMoveOccurrence = async () => {
+    if (!editingBlock || !moveOnlyDate) return;
+    if (!crossesMidnight && endTime <= startTime) {
+      setFormError('La hora de fin debe ser posterior a la de inicio para mover solo esta vez.');
+      return;
+    }
+    setFormError(null);
+    setSaving(true);
+    const res = await moveScheduleBlockRpc({
+      block_id: editingBlock.block_id,
+      scope: 'day',
+      local_date: editingBlock.original_date,
+      new_weekday: getIsoWeekday(moveOnlyDate),
+      new_start: startTime,
+      new_end: endTime,
+      new_date: moveOnlyDate,
+    });
+    setSaving(false);
+    if (res.error) {
+      setFormError(res.error);
+      toast(res.error, 'danger');
+      return;
+    }
+    invalidateViewCache('planner:agenda:');
+    invalidateViewCache('hoy:');
+    toast('Ocurrencia movida solo para ese día', 'success');
     await onSaved();
     onClose();
   };
@@ -343,39 +379,66 @@ function ScheduleBlockForm({
       </Button>
 
       {editingBlock ? (
-        <div className="pt-3 border-t border-border-subtle flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            loading={saving}
-            onClick={() => void handleToggleDone()}
-            icon={<Check className="size-3.5" />}
-          >
-            {editingBlock.completed_at ? 'Reabrir' : 'Marcar hecho'}
-          </Button>
+        <div className="pt-3 border-t border-border-subtle flex flex-col gap-3">
           {editingBlock.is_recurring ? (
+            <div className="rounded-sm border border-border-subtle bg-surface-2 p-3 flex flex-col gap-2">
+              <span className="text-[12px] font-medium text-text-primary">
+                Mover solo esta ocurrencia a otro día
+              </span>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Nueva fecha para esta ocurrencia"
+                  type="date"
+                  value={moveOnlyDate}
+                  onChange={(e) => setMoveOnlyDate(e.target.value)}
+                  className="font-mono tabular-nums flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={saving}
+                  onClick={() => void handleMoveOccurrence()}
+                >
+                  Mover solo esta vez
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               variant="secondary"
               size="sm"
               loading={saving}
-              onClick={() => void handleSkipToday()}
-              icon={<SkipForward className="size-3.5" />}
+              onClick={() => void handleToggleDone()}
+              icon={<Check className="size-3.5" />}
             >
-              Omitir este día
+              {editingBlock.completed_at ? 'Reabrir' : 'Marcar hecho'}
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            loading={saving}
-            onClick={() => void handleDelete()}
-            icon={<Trash2 className="size-3.5" />}
-          >
-            Eliminar {editingBlock.is_recurring ? 'serie' : ''}
-          </Button>
+            {editingBlock.is_recurring ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={saving}
+                onClick={() => void handleSkipToday()}
+                icon={<SkipForward className="size-3.5" />}
+              >
+                Omitir este día
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={saving}
+              onClick={() => void handleDelete()}
+              icon={<Trash2 className="size-3.5" />}
+            >
+              Eliminar {editingBlock.is_recurring ? 'serie' : ''}
+            </Button>
+          </div>
         </div>
       ) : null}
     </form>

@@ -23,6 +23,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { CheckSquare, GripVertical, Plus } from 'lucide-react';
 import { computeFractionalPosition } from '@/modules/planner/lib/fractional-index';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import {
   createBoard,
   ensureDefaultBoards,
@@ -221,11 +222,17 @@ export function KanbanBoard({
   autoOpenNew?: boolean;
 }) {
   const { toast } = useToast();
-  const [boards, setBoards] = useState<BoardWithColumns[]>([]);
-  const [activeBoardId, setActiveBoardId] = useState<string>('');
-  const [tasks, setTasks] = useState<TaskWithItems[]>([]);
-  const [cycleGoals, setCycleGoals] = useState<CycleGoalRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedBoards = getCachedView<{ boards: BoardWithColumns[]; goals: CycleGoalRow[] }>('planner:boards');
+  const firstCachedBoard = cachedBoards?.boards[0];
+  const cachedTasks = firstCachedBoard
+    ? getCachedView<TaskWithItems[]>(`planner:tasks:${firstCachedBoard.id}`)
+    : undefined;
+
+  const [boards, setBoards] = useState<BoardWithColumns[]>(() => cachedBoards?.boards ?? []);
+  const [activeBoardId, setActiveBoardId] = useState<string>(() => firstCachedBoard?.id ?? '');
+  const [tasks, setTasks] = useState<TaskWithItems[]>(() => cachedTasks ?? []);
+  const [cycleGoals, setCycleGoals] = useState<CycleGoalRow[]>(() => cachedBoards?.goals ?? []);
+  const [loading, setLoading] = useState(() => !cachedBoards);
 
   const [newBoardOpen, setNewBoardOpen] = useState(false);
   const [newBoardName, setNewBoardName] = useState('');
@@ -259,8 +266,10 @@ export function KanbanBoard({
       setLoading(false);
       return;
     }
+    const goals = cyclesRes.data?.goals ?? [];
+    setCachedView('planner:boards', { boards: boardsRes.data, goals });
     setBoards(boardsRes.data);
-    setCycleGoals(cyclesRes.data?.goals ?? []);
+    setCycleGoals(goals);
     const first = boardsRes.data[0];
     if (first) {
       setActiveBoardId((curr) => (curr && boardsRes.data!.some((b) => b.id === curr) ? curr : first.id));
@@ -277,7 +286,10 @@ export function KanbanBoard({
       toast(res.error, 'danger');
       return;
     }
-    setTasks(res.data ?? []);
+    const nextTasks = res.data ?? [];
+    setCachedView(`planner:tasks:${boardId}`, nextTasks);
+    invalidateViewCache('hoy:');
+    setTasks(nextTasks);
   }, [toast]);
 
   useEffect(() => {
@@ -286,13 +298,17 @@ export function KanbanBoard({
       ([boardsRes, cyclesRes]) => {
         if (!active) return;
         const list = boardsRes.data ?? [];
+        const goals = cyclesRes.data?.goals ?? [];
+        if (list.length > 0) {
+          setCachedView('planner:boards', { boards: list, goals });
+        }
         setBoards(list);
-        setCycleGoals(cyclesRes.data?.goals ?? []);
+        setCycleGoals(goals);
         const first = list[0];
         if (first) {
-          setActiveBoardId(first.id);
-          setMobileColId(first.columns[0]?.id ?? '');
-          setTargetColId(first.columns[0]?.id ?? '');
+          setActiveBoardId((curr) => (curr && list.some((b) => b.id === curr) ? curr : first.id));
+          setMobileColId((curr) => curr || first.columns[0]?.id || '');
+          setTargetColId((curr) => curr || first.columns[0]?.id || '');
         }
         setLoading(false);
       },
@@ -305,10 +321,24 @@ export function KanbanBoard({
   useEffect(() => {
     if (!activeBoardId) return;
     let active = true;
+    const key = `planner:tasks:${activeBoardId}`;
+    const cached = getCachedView<TaskWithItems[]>(key);
     void fetchBoardTasks(activeBoardId).then((res) => {
       if (!active) return;
-      if (res.data) setTasks(res.data);
+      if (res.data) {
+        setCachedView(key, res.data);
+        setTasks(res.data);
+      }
     });
+    if (cached) {
+      const raf = window.requestAnimationFrame(() => {
+        if (active) setTasks(cached);
+      });
+      return () => {
+        active = false;
+        window.cancelAnimationFrame(raf);
+      };
+    }
     return () => {
       active = false;
     };
@@ -398,6 +428,9 @@ export function KanbanBoard({
     if (res.error) {
       setTasks(previousTasks);
       toast(res.error, 'danger');
+    } else {
+      invalidateViewCache('planner:tasks:');
+      invalidateViewCache('hoy:');
     }
   };
 

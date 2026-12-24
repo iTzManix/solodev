@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   BarChart3,
   Camera,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
+import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import {
   MEAL_SLOT_LABELS,
   QUICK_CLEAN_TEMPLATES,
@@ -25,12 +27,14 @@ import {
   deleteMealLog,
   ensureNutritionBootstrap,
   fetchNutritionOverview,
+  listRecentMealLogs,
   logWater,
   repeatYesterdayMeals,
   resetTodayWater,
   saveMealLog,
 } from '@/modules/nutrition/services/nutrition-service';
-import type { NutritionOverviewPayload } from '@/modules/nutrition/types';
+import type { MealLogRow, NutritionOverviewPayload } from '@/modules/nutrition/types';
+import { AiSuggestionsCard } from '@/modules/ai';
 import { BarcodeScannerModal } from '@/modules/nutrition/components/BarcodeScannerModal';
 import { DietPlanSheet } from '@/modules/nutrition/components/DietPlanSheet';
 import { FoodSearchSheet } from '@/modules/nutrition/components/FoodSearchSheet';
@@ -58,37 +62,83 @@ export function NutritionWorkspace({
   initialTab?: string;
   initialAction?: string;
 }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [tab, setTab] = useState<NutritionTab>(() => normalizeTab(initialTab));
-  const [overview, setOverview] = useState<NutritionOverviewPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const todayLocal = useMemo(() => getLocalDateString(new Date(), DEFAULT_TIMEZONE), []);
+  const cacheKey = `nutrition:${todayLocal}`;
+  const cached = getCachedView<{
+    overview: NutritionOverviewPayload;
+    recentMeals: MealLogRow[];
+  }>(cacheKey);
+
+  const urlTab = searchParams.get('tab') ?? initialTab;
+  const urlAction = searchParams.get('new') ?? initialAction;
+
+  const [tab, setTab] = useState<NutritionTab>(() => normalizeTab(urlTab));
+  const [overview, setOverview] = useState<NutritionOverviewPayload | null>(
+    () => cached?.overview ?? null,
+  );
+  const [recentMeals, setRecentMeals] = useState<MealLogRow[]>(() => cached?.recentMeals ?? []);
+  const [loading, setLoading] = useState(() => !cached);
   const [error, setError] = useState<string | null>(null);
   const [showCharts, setShowCharts] = useState(false);
 
-  const [mealSheetOpen, setMealSheetOpen] = useState(
-    initialAction === 'quick' || initialAction === 'detailed',
-  );
-  const [mealSheetMode, setMealSheetMode] = useState<'quick' | 'detailed'>(
-    initialAction === 'detailed' ? 'detailed' : 'quick',
-  );
-  const [photoOpen, setPhotoOpen] = useState(initialAction === 'photo');
-  const [barcodeOpen, setBarcodeOpen] = useState(initialAction === 'barcode');
+  const [mealSheetOpen, setMealSheetOpen] = useState(false);
+  const [editingMeal, setEditingMeal] = useState<MealLogRow | null>(null);
+  const [mealSheetMode, setMealSheetMode] = useState<'quick' | 'detailed'>('quick');
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [foodSearchOpen, setFoodSearchOpen] = useState(false);
   const [planSheetOpen, setPlanSheetOpen] = useState(false);
   const [repeating, setRepeating] = useState(false);
   const [quickSavingId, setQuickSavingId] = useState<string | null>(null);
+  const handledUrlRef = useRef<string | null>(null);
 
-  const todayLocal = useMemo(() => getLocalDateString(new Date(), DEFAULT_TIMEZONE), []);
+  useEffect(() => {
+    if (!urlAction && !urlTab) return;
+    const sig = `${urlTab ?? ''}:${urlAction ?? ''}`;
+    if (handledUrlRef.current === sig) return;
+    handledUrlRef.current = sig;
+    const raf = window.requestAnimationFrame(() => {
+      if (urlTab) setTab(normalizeTab(urlTab));
+      if (urlAction === 'quick' || urlAction === 'detailed') {
+        setEditingMeal(null);
+        setMealSheetMode(urlAction);
+        setMealSheetOpen(true);
+      } else if (urlAction === 'photo') {
+        setPhotoOpen(true);
+      } else if (urlAction === 'barcode') {
+        setBarcodeOpen(true);
+      }
+      if (urlAction) {
+        const nextTab = normalizeTab(urlTab);
+        router.replace(nextTab === 'hoy' ? '/nutricion' : `/nutricion?tab=${nextTab}`, {
+          scroll: false,
+        });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [router, urlAction, urlTab]);
 
   const load = useCallback(async () => {
     const refDate = getLocalDateString(new Date(), DEFAULT_TIMEZONE);
-    const res = await fetchNutritionOverview(refDate);
+    const [res, recentRes] = await Promise.all([
+      fetchNutritionOverview(refDate),
+      listRecentMealLogs(25),
+    ]);
     if (!res.ok) {
-      setError(res.error);
+      if (!getCachedView(`nutrition:${refDate}`)) {
+        setError(res.error);
+      }
       setLoading(false);
       return;
     }
+    const nextRecent = recentRes.ok ? recentRes.data : [];
+    setCachedView(`nutrition:${refDate}`, { overview: res.data, recentMeals: nextRecent });
+    invalidateViewCache('hoy:');
     setOverview(res.data);
+    if (recentRes.ok) setRecentMeals(recentRes.data);
     setError(null);
     setLoading(false);
   }, []);
@@ -98,12 +148,20 @@ export function NutritionWorkspace({
     const refDate = getLocalDateString(new Date(), DEFAULT_TIMEZONE);
     void (async () => {
       await ensureNutritionBootstrap();
-      const res = await fetchNutritionOverview(refDate);
+      const [res, recentRes] = await Promise.all([
+        fetchNutritionOverview(refDate),
+        listRecentMealLogs(25),
+      ]);
       if (!active) return;
       if (!res.ok) {
-        setError(res.error);
+        if (!getCachedView(`nutrition:${refDate}`)) {
+          setError(res.error);
+        }
       } else {
+        const nextRecent = recentRes.ok ? recentRes.data : [];
+        setCachedView(`nutrition:${refDate}`, { overview: res.data, recentMeals: nextRecent });
         setOverview(res.data);
+        if (recentRes.ok) setRecentMeals(recentRes.data);
         setError(null);
       }
       setLoading(false);
@@ -251,6 +309,7 @@ export function NutritionWorkspace({
             variant="primary"
             size="sm"
             onClick={() => {
+              setEditingMeal(null);
               setMealSheetMode('quick');
               setMealSheetOpen(true);
             }}
@@ -426,6 +485,7 @@ export function NutritionWorkspace({
                         variant="ghost"
                         size="sm"
                         onClick={() => {
+                          setEditingMeal(null);
                           setMealSheetMode('detailed');
                           setMealSheetOpen(true);
                         }}
@@ -440,8 +500,15 @@ export function NutritionWorkspace({
                   ) : (
                     <ul className="flex flex-col divide-y divide-border-subtle">
                       {items.map((meal) => (
-                        <li key={meal.id} className="flex items-center justify-between gap-3 py-2.5">
-                          <div className="min-w-0">
+                        <li key={meal.id} className="flex items-center justify-between gap-2 py-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMeal(meal);
+                              setMealSheetOpen(true);
+                            }}
+                            className="min-w-0 flex-1 text-left px-2 -mx-2 py-1.5 rounded-sm hover:bg-surface-2 cursor-pointer"
+                          >
                             <p className="text-[13px] font-medium text-text-primary truncate flex items-center gap-1.5">
                               <Utensils
                                 className="size-3.5 shrink-0"
@@ -459,7 +526,7 @@ export function NutritionWorkspace({
                               {meal.is_clean_meal ? ' · Limpia' : ' · Libre'}
                               {meal.rule_one_third_ok ? ' · 1/3 ✓' : ''}
                             </p>
-                          </div>
+                          </button>
                           <IconButton
                             label="Eliminar comida"
                             onClick={() =>
@@ -481,6 +548,57 @@ export function NutritionWorkspace({
               );
             })}
           </div>
+
+          {/* Sugerencias IA de Nutrición */}
+          <AiSuggestionsCard
+            title="Sugerencias IA de Nutrición"
+            description="Ideas y reemplazos limpios según tus metas restantes del día y alimentos en tu catálogo."
+            localDate={todayLocal}
+            aiEnabled
+            modes={[
+              { id: 'nutrition_ideas', label: 'Ideas de comidas' },
+              { id: 'meal_swaps', label: 'Alternativas limpias' },
+            ]}
+          />
+
+          {/* Historial reciente clickable */}
+          {recentMeals.length > 0 ? (
+            <Card>
+              <CardHeader
+                title={`Historial reciente (${recentMeals.length})`}
+                description="Toca cualquier registro para ver ingredientes IA, macros o editarlo."
+              />
+              <ul className="divide-y divide-border-subtle">
+                {recentMeals.map((meal) => (
+                  <li key={meal.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMeal(meal);
+                        setMealSheetOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between gap-3 py-2.5 px-2 -mx-2 rounded-sm hover:bg-surface-2 text-left cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-text-primary truncate">
+                          {meal.label}
+                        </p>
+                        <p className="text-[11px] font-mono tabular-nums text-text-muted truncate">
+                          {meal.local_date} · {MEAL_SLOT_LABELS[meal.slot]}
+                          {meal.is_clean_meal ? ' · Limpia' : ' · Libre'}
+                          {meal.ai_items.length > 0 ? ` · ${meal.ai_items.length} ingr. IA` : ''}
+                        </p>
+                      </div>
+                      <span className="text-[12px] font-mono tabular-nums text-text-secondary shrink-0">
+                        {meal.kcal !== null ? `${Math.round(Number(meal.kcal))} kcal` : '—'}
+                        {meal.protein_g !== null ? ` · P ${Number(meal.protein_g)}g` : ''}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ) : null}
 
           {/* Reglas activas de dieta */}
           {plan ? (
@@ -534,12 +652,27 @@ export function NutritionWorkspace({
       <MealLogSheet
         open={mealSheetOpen}
         initialMode={mealSheetMode}
+        editingMeal={editingMeal}
         localDate={todayLocal}
         foods={overview.foods}
         recipes={overview.recipes}
-        onClose={() => setMealSheetOpen(false)}
+        onClose={() => {
+          setMealSheetOpen(false);
+          setEditingMeal(null);
+        }}
         onOpenPhoto={() => setPhotoOpen(true)}
         onOpenFoodSearch={() => setFoodSearchOpen(true)}
+        onDelete={async (id) => {
+          const res = await deleteMealLog(id);
+          if (res.ok) {
+            toast('Comida eliminada', 'neutral');
+            setMealSheetOpen(false);
+            setEditingMeal(null);
+            await load();
+          } else {
+            toast(res.error, 'danger');
+          }
+        }}
         onSaved={() => void load()}
       />
 

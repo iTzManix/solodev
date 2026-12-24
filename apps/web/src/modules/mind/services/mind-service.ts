@@ -212,6 +212,34 @@ export async function deleteReadingSession(sessionId: string): Promise<Result<bo
   return { ok: true, data: true };
 }
 
+export async function updateReadingSession(
+  sessionId: string,
+  patch: {
+    local_date: string;
+    minutes: number;
+    page_from: number;
+    page_to: number;
+    note: string;
+  },
+): Promise<Result<boolean>> {
+  const client = getBackendClient();
+  const { error } = await client
+    .from('reading_sessions')
+    .update({
+      local_date: patch.local_date,
+      minutes: patch.minutes,
+      page_from: patch.page_from,
+      page_to: patch.page_to,
+      note: patch.note,
+    })
+    .eq('id', sessionId);
+  if (error) {
+    logger.error('mind.reading.update_failed', { code: error.code });
+    return { ok: false, error: 'No se pudo actualizar la sesión de lectura.' };
+  }
+  return { ok: true, data: true };
+}
+
 export async function listBookNotes(
   filters: BookNoteFilters = {},
 ): Promise<Result<BookNoteWithBook[]>> {
@@ -437,6 +465,32 @@ export async function deleteMeditationSession(sessionId: string): Promise<Result
   if (error) {
     logger.error('mind.meditation.delete_failed', { code: error.code });
     return { ok: false, error: 'No se pudo eliminar la sesión de meditación.' };
+  }
+  return { ok: true, data: true };
+}
+
+export async function updateMeditationSession(
+  sessionId: string,
+  patch: {
+    local_date: string;
+    minutes: number;
+    technique: string;
+    note: string;
+  },
+): Promise<Result<boolean>> {
+  const client = getBackendClient();
+  const { error } = await client
+    .from('meditation_sessions')
+    .update({
+      local_date: patch.local_date,
+      minutes: patch.minutes,
+      technique: patch.technique,
+      note: patch.note,
+    })
+    .eq('id', sessionId);
+  if (error) {
+    logger.error('mind.meditation.update_failed', { code: error.code });
+    return { ok: false, error: 'No se pudo actualizar la sesión de meditación.' };
   }
   return { ok: true, data: true };
 }
