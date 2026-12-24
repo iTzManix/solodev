@@ -1,17 +1,18 @@
 # Instrucciones para agentes de IA
 
-Este repositorio es **solodev** (`C:\dev\solodev`), una web app personal (PWA para Android y PC) de productividad y seguimiento de vida: horario con drag-and-drop, Kanban, hábitos (construir y eliminar), punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA + Open Food Facts), mente y finanzas (BOB/USD).
+Este repositorio es **solodev** (`C:\dev\solodev`), un sistema personal de productividad y seguimiento de vida compuesto por la **web app (PWA)** en `apps/web` y la **app móvil nativa Android (Kotlin + Jetpack Compose)** en `apps/android`, compartiendo el mismo backend AWS Amplify Gen 3 en producción: horario con drag-and-drop, Kanban, hábitos (construir y eliminar), punteo diario, ejercicio (extracción transitoria desde capturas desplazadas sin guardar imágenes), nutrición (registro híbrido + análisis transitorio de fotos de platos + USDA + Open Food Facts), mente y finanzas (BOB/USD).
 
 Antes de escribir código, lee:
 
-1. [docs/00-resumen-y-plan.md](docs/00-resumen-y-plan.md): visión, decisiones, análisis de APIs de nutrición, stack y fases.
+1. [docs/00-resumen-y-plan.md](docs/00-resumen-y-plan.md): visión, decisiones, análisis de APIs de nutrición, stack y fases web.
 2. [docs/01-arquitectura-y-datos.md](docs/01-arquitectura-y-datos.md): estructura modular estilo NestJS, tablas con RLS, pipeline transitorio de capturas y jobs en Go.
 3. [docs/02-diseno-ui.md](docs/02-diseno-ui.md): estética Notion/Vercel (anti-slop), tokens dark/light, íconos con color, gráficas, DnD, punteo, skeletons y lazy loading.
 4. [docs/03-reglas.md](docs/03-reglas.md): reglas obligatorias de seguridad, Bun/Amplify, rendimiento, costos y Git.
+5. [docs/04-android-kotlin.md](docs/04-android-kotlin.md): arquitectura, hoja de ruta (fases **A0–A5**), tokens Compose, sesión cifrada Keystore y flujo USB con `android` CLI (sin Android Studio).
 
 Reglas innegociables del proyecto (tienen precedencia en caso de conflicto):
 
-- **Stack:** Bun (`bun.lock`, `bun install --frozen-lockfile`, `bun test`) + Next.js 16.2+ en AWS Amplify (`us-east-2`, modo `scoped`, SSR Node 24 → prohibido `Bun.*` dentro de `apps/web/src/**`) + servicio Go en AWS Lambda (`us-east-2`, dueño exclusivo de EventBridge + DynamoDB + Web Push).
+- **Stack:** Bun (`bun.lock`, `bun install --frozen-lockfile`, `bun test`) + Next.js 16.2+ en AWS Amplify (`us-east-2`, modo `scoped`, SSR Node 24 → prohibido `Bun.*` dentro de `apps/web/src/**`) + servicio Go en AWS Lambda (`us-east-2`, dueño exclusivo de EventBridge + DynamoDB + Web Push) + app nativa Android en `apps/android` (Kotlin + Jetpack Compose + AGP 9 + `android` CLI sin Android Studio, conectada al mismo backend Amplify Gen 3 de producción con sesión cifrada en Android Keystore y credenciales solo en `apps/android/local.properties`).
 - **Zona horaria y moneda:** `America/La_Paz` y `BOB` por defecto (tasa BOB/USD manual configurable y editable por transacción). Agrupar días siempre por `local_date`, nunca UTC.
 - **Seguridad:** 100 % autenticado (`sessionStore: 'cookie'` `__Host-` + `createServerAuth` + CSP con nonce, `disableSignUp: true`), RLS por `owner_id = (select auth.uid())` en todas las tablas, cero `grant` a `anon`, sin secretos en código ni `amplify.jsonc` (usar `aws amplifygen3 var set <NOMBRE> --secret`).
 - **Código prohibido:** `dangerouslySetInnerHTML`, `innerHTML`, `eval`, SQL concatenado, colores/tamaños literales fuera de tokens.

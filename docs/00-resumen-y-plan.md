@@ -113,7 +113,8 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 
 ## 8. Estado actual del proyecto (post-F6 + QA + IA Multimodal + UX/UI)
 
-- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `gxw9fzdfyp`). Entorno `production` ya creado en Amplify (sin despliegue inicial aún; listo para desplegar desde `main` previa confirmación humana).
+- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`production`: `https://solodev.amplify.app`, deploy `t2437l2qoh`; `preview`: `https://preview-nad7--solodev.amplify.app`, deploy `gxw9fzdfyp`).
+- ✅ **App móvil nativa Android (`apps/android`, Kotlin + Jetpack Compose):** **Fases A0 y A1 completadas** e instaladas por USB sin Android Studio (`android` CLI), conectadas al backend de producción con sesión cifrada en Android Keystore. Hoja de ruta completa (**A0–A5**) en [04-android-kotlin.md](04-android-kotlin.md).
 - ✅ **Servicio Go `solodev-jobs-preview`** desplegado vía CloudFormation en `us-east-2` y **Web Push operativo** (`JOBS_API_URL`, `VAPID_PUBLIC_KEY` y `JOBS_API_SECRET` enlazados en `preview`).
 - ✅ **IA multimodal transitoria + USDA enlazados:** `GEMINI_API_KEY` y `USDA_API_KEY` configuradas en Amplify `preview` (`--secret`) y `.env.local`. `AiProvider` enruta automáticamente por perfil (`fast`: `gemini-3.1-flash-lite` 500 RPD para visión/voz/captura rápida; `reasoning`: `gemini-helium` 20 RPD con fallback a `gemini-3.1-flash-lite` para sugerencias; cuota interna `60/h`).
 - ✅ **Datos reales cargados en `preview`:** horario base importado desde `horario_60_dias.csv` y verificado en vivo.
@@ -131,3 +132,4 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 - [01-arquitectura-y-datos.md](01-arquitectura-y-datos.md): módulos estilo NestJS, esquema SQL con RLS, pipeline de capturas desplazadas, APIs y jobs en Go.
 - [02-diseno-ui.md](02-diseno-ui.md): sistema visual estilo Notion/Vercel (anti-slop), tokens dark/light, drag-and-drop, gráficas, punteo, skeletons y lazy loading.
 - [03-reglas.md](03-reglas.md): seguridad, código prohibido, compatibilidad Bun/Amplify, rendimiento, costos y Git.
+- [04-android-kotlin.md](04-android-kotlin.md): app móvil nativa Android (Kotlin + Jetpack Compose), arquitectura, fases **A0–A5** y flujo con `android` CLI.

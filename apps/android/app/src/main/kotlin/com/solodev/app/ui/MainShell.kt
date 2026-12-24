@@ -1,0 +1,457 @@
+package com.solodev.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.solodev.app.core.design.CategoryTone
+import com.solodev.app.core.design.RadiusMd
+import com.solodev.app.core.design.RadiusSm
+import com.solodev.app.core.design.SoloCard
+import com.solodev.app.core.design.SoloDevTheme
+import com.solodev.app.core.design.SoloPageHeader
+import com.solodev.app.feature.hoy.HoyScreen
+import com.solodev.app.feature.hoy.HoyViewModel
+
+enum class BottomTab {
+  HOY,
+  PLANNER,
+  CUERPO,
+  MAS,
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainShell(
+  userEmail: String?,
+  isDarkTheme: Boolean,
+  onToggleTheme: () -> Unit,
+  onSignOut: () -> Unit,
+  hoyViewModel: HoyViewModel,
+) {
+  val colors = SoloDevTheme.colors
+  var currentTab by remember { mutableStateOf(BottomTab.HOY) }
+  var quickSheetOpen by remember { mutableStateOf(false) }
+  var checkinTrigger by remember { mutableIntStateOf(0) }
+
+  Scaffold(
+    containerColor = colors.bgCanvas,
+    bottomBar = {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(colors.bgSubtle)
+          .navigationBarsPadding(),
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(colors.borderSubtle),
+        )
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .padding(horizontal = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          NavTabButton(
+            label = "Hoy",
+            icon = Icons.Outlined.WbSunny,
+            active = currentTab == BottomTab.HOY,
+            activeColor = colors.routine.icon,
+            onClick = { currentTab = BottomTab.HOY },
+            modifier = Modifier.weight(1f),
+          )
+          NavTabButton(
+            label = "Planner",
+            icon = Icons.Outlined.CalendarMonth,
+            active = currentTab == BottomTab.PLANNER,
+            activeColor = colors.deepWork.icon,
+            onClick = { currentTab = BottomTab.PLANNER },
+            modifier = Modifier.weight(1f),
+          )
+          Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center,
+          ) {
+            Box(
+              modifier = Modifier
+                .size(44.dp)
+                .clip(RadiusMd)
+                .background(colors.actionPrimaryBg)
+                .clickable { quickSheetOpen = true },
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Outlined.Add,
+                contentDescription = "Registro rápido",
+                tint = colors.actionPrimaryFg,
+                modifier = Modifier.size(22.dp),
+              )
+            }
+          }
+          NavTabButton(
+            label = "Cuerpo",
+            icon = Icons.Outlined.FitnessCenter,
+            active = currentTab == BottomTab.CUERPO,
+            activeColor = colors.fitness.icon,
+            onClick = { currentTab = BottomTab.CUERPO },
+            modifier = Modifier.weight(1f),
+          )
+          NavTabButton(
+            label = "Más",
+            icon = Icons.Outlined.MoreHoriz,
+            active = currentTab == BottomTab.MAS,
+            activeColor = colors.textPrimary,
+            onClick = { currentTab = BottomTab.MAS },
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+    },
+  ) { innerPadding ->
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .padding(innerPadding)
+        .statusBarsPadding(),
+    ) {
+      when (currentTab) {
+        BottomTab.HOY -> HoyScreen(
+          viewModel = hoyViewModel,
+          openCheckinTrigger = checkinTrigger,
+          onSessionExpired = onSignOut,
+        )
+        BottomTab.PLANNER -> UpcomingModuleScreen(
+          title = "Planner",
+          description = "Horario al minuto, Kanban, hábitos y recordatorios nativos (Fase A2).",
+          icon = Icons.Outlined.CalendarMonth,
+          tone = CategoryTone.DEEP_WORK,
+        )
+        BottomTab.CUERPO -> UpcomingModuleScreen(
+          title = "Cuerpo",
+          description = "Ejercicio (capturas desplazadas + series) y Nutrición (foto plato + código de barras) en Fase A3.",
+          icon = Icons.Outlined.FitnessCenter,
+          tone = CategoryTone.FITNESS,
+        )
+        BottomTab.MAS -> MoreAndSettingsScreen(
+          userEmail = userEmail,
+          isDarkTheme = isDarkTheme,
+          onToggleTheme = onToggleTheme,
+          onSignOut = onSignOut,
+        )
+      }
+    }
+  }
+
+  if (quickSheetOpen) {
+    ModalBottomSheet(
+      onDismissRequest = { quickSheetOpen = false },
+      containerColor = colors.surface1,
+      contentColor = colors.textPrimary,
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Registro rápido",
+          style = MaterialTheme.typography.headlineMedium,
+          color = colors.textPrimary,
+        )
+        Text(
+          text = "Acciones clave de tu día (más módulos nativos en A2 y A3).",
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.textSecondary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+
+        QuickActionRow(
+          label = "Check-in nocturno 20:45",
+          icon = Icons.Outlined.AutoAwesome,
+          tone = CategoryTone.ROUTINE,
+          onClick = {
+            quickSheetOpen = false
+            currentTab = BottomTab.HOY
+            checkinTrigger += 1
+          },
+        )
+        QuickActionRow(
+          label = "Actualizar datos de Hoy",
+          icon = Icons.Outlined.WbSunny,
+          tone = CategoryTone.DEEP_WORK,
+          onClick = {
+            quickSheetOpen = false
+            currentTab = BottomTab.HOY
+            hoyViewModel.load(initial = false)
+          },
+        )
+        QuickActionRow(
+          label = if (isDarkTheme) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+          icon = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+          tone = CategoryTone.ZINC,
+          onClick = {
+            onToggleTheme()
+            quickSheetOpen = false
+          },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun NavTabButton(
+  label: String,
+  icon: ImageVector,
+  active: Boolean,
+  activeColor: Color,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = SoloDevTheme.colors
+  Column(
+    modifier = modifier
+      .height(52.dp)
+      .clip(RadiusSm)
+      .clickable(onClick = onClick),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.Center,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = label,
+      tint = if (active) activeColor else colors.textMuted,
+      modifier = Modifier.size(21.dp),
+    )
+    Spacer(modifier = Modifier.height(2.dp))
+    Text(
+      text = label,
+      fontSize = 11.sp,
+      fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+      color = if (active) colors.textPrimary else colors.textMuted,
+    )
+  }
+}
+
+@Composable
+private fun QuickActionRow(
+  label: String,
+  icon: ImageVector,
+  tone: CategoryTone,
+  onClick: () -> Unit,
+) {
+  val colors = SoloDevTheme.colors
+  val cat = colors.category(tone)
+  Surface(
+    onClick = onClick,
+    shape = RadiusSm,
+    color = cat.background,
+    border = BorderStroke(1.dp, cat.border),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 13.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Icon(icon, contentDescription = null, tint = cat.icon, modifier = Modifier.size(18.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.textPrimary,
+      )
+    }
+  }
+}
+
+@Composable
+private fun UpcomingModuleScreen(
+  title: String,
+  description: String,
+  icon: ImageVector,
+  tone: CategoryTone,
+) {
+  val colors = SoloDevTheme.colors
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(colors.bgCanvas)
+      .padding(horizontal = 16.dp, vertical = 14.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    SoloPageHeader(title = title, description = description, icon = icon, tone = tone)
+    SoloCard {
+      Text(
+        text = "Próxima entrega vertical",
+        style = MaterialTheme.typography.titleMedium,
+        color = colors.textPrimary,
+      )
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = "Esta sección ya está conectada a tu navegación nativa. En cuanto validemos Hoy y Auth en tu celular, seguimos con este módulo.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.textSecondary,
+      )
+    }
+  }
+}
+
+@Composable
+private fun MoreAndSettingsScreen(
+  userEmail: String?,
+  isDarkTheme: Boolean,
+  onToggleTheme: () -> Unit,
+  onSignOut: () -> Unit,
+) {
+  val colors = SoloDevTheme.colors
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(colors.bgCanvas)
+      .padding(horizontal = 16.dp, vertical = 14.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    SoloPageHeader(
+      title = "Más y Ajustes",
+      description = userEmail ?: "Sesión activa en producción",
+      icon = Icons.Outlined.Settings,
+      tone = CategoryTone.ZINC,
+    )
+
+    SoloCard {
+      Text(
+        text = "Módulos próximos (A2–A3)",
+        style = MaterialTheme.typography.titleMedium,
+        color = colors.textPrimary,
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModuleBadgeRow("Mente (Libros, Diario, Meditación)", Icons.Outlined.MenuBook, CategoryTone.STUDY)
+        ModuleBadgeRow("Dinero (Billeteras BOB/USD, Regla 48 h)", Icons.Outlined.AccountBalanceWallet, CategoryTone.MONEY)
+        ModuleBadgeRow("Compras (Listas táctiles BOB)", Icons.Outlined.ShoppingBag, CategoryTone.LEISURE)
+        ModuleBadgeRow("Nutrición (Foto plato + Escáner)", Icons.Outlined.Restaurant, CategoryTone.NUTRITION)
+      }
+    }
+
+    SoloCard {
+      Text(
+        text = "Apariencia y sesión",
+        style = MaterialTheme.typography.titleMedium,
+        color = colors.textPrimary,
+      )
+      Spacer(modifier = Modifier.height(10.dp))
+      QuickActionRow(
+        label = if (isDarkTheme) "Cambiar a modo claro" else "Cambiar a modo oscuro",
+        icon = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+        tone = CategoryTone.ROUTINE,
+        onClick = onToggleTheme,
+      )
+      Spacer(modifier = Modifier.height(8.dp))
+      Surface(
+        onClick = onSignOut,
+        shape = RadiusSm,
+        color = colors.statusDangerBg,
+        border = BorderStroke(1.dp, colors.statusDanger.copy(alpha = 0.45f)),
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Outlined.Logout,
+            contentDescription = null,
+            tint = colors.statusDanger,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = "Cerrar sesión",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.statusDanger,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ModuleBadgeRow(
+  label: String,
+  icon: ImageVector,
+  tone: CategoryTone,
+) {
+  val colors = SoloDevTheme.colors
+  val cat = colors.category(tone)
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RadiusSm)
+      .background(colors.controlBg)
+      .border(1.dp, colors.borderSubtle, RadiusSm)
+      .padding(horizontal = 12.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Icon(icon, contentDescription = null, tint = cat.icon, modifier = Modifier.size(17.dp))
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+  }
+}
