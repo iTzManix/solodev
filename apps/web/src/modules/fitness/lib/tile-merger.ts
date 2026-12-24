@@ -46,16 +46,21 @@ function mergeOverlapSets(existing: WorkoutSetDraft[], incoming: WorkoutSetDraft
   }
 
   if (hasExplicitOverlap) {
+    const extras: WorkoutSetDraft[] = [];
     for (const inc of incoming) {
       const prev = byNumber.get(inc.set_number);
       if (!prev) {
         byNumber.set(inc.set_number, { ...inc });
-      } else if (inc.is_pr && !prev.is_pr) {
-        byNumber.set(inc.set_number, { ...prev, is_pr: true });
+      } else if (setsLookEqual(prev, inc)) {
+        if (inc.is_pr && !prev.is_pr) {
+          byNumber.set(inc.set_number, { ...prev, is_pr: true });
+        }
+      } else {
+        // Distinct set sharing a fallback set_number (e.g. consecutive D/F sets)
+        extras.push({ ...inc });
       }
     }
-    return Array.from(byNumber.values())
-      .sort((a, b) => a.set_number - b.set_number)
+    return [...Array.from(byNumber.values()).sort((a, b) => a.set_number - b.set_number), ...extras]
       .map((s, idx) => ({ ...s, set_number: idx + 1 }));
   }
 
@@ -137,6 +142,14 @@ export function mergeParsedTiles(
     for (const ex of tile.exercises) {
       const key = normalizeExerciseName(ex.name);
       if (!key) continue;
+
+      if (key === 'continuation') {
+        const prevExercise = mergedExercises[mergedExercises.length - 1];
+        if (prevExercise) {
+          prevExercise.sets = mergeOverlapSets(prevExercise.sets, ex.sets);
+        }
+        continue;
+      }
 
       const existingIdx = indexByKey.get(key);
       if (existingIdx === undefined) {

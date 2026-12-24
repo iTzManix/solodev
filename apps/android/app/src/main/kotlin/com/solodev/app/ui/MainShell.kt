@@ -9,13 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -23,12 +26,15 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
@@ -61,11 +67,18 @@ import com.solodev.app.core.design.RadiusSm
 import com.solodev.app.core.design.SoloCard
 import com.solodev.app.core.design.SoloDevTheme
 import com.solodev.app.core.design.SoloPageHeader
+import com.solodev.app.feature.cuerpo.CuerpoLaunchAction
+import com.solodev.app.feature.cuerpo.CuerpoScreen
+import com.solodev.app.feature.cuerpo.CuerpoTab
+import com.solodev.app.feature.fitness.FitnessViewModel
 import com.solodev.app.feature.hoy.HoyScreen
 import com.solodev.app.feature.hoy.HoyViewModel
+import com.solodev.app.feature.mind.MindScreen
+import com.solodev.app.feature.mind.MindViewModel
 import com.solodev.app.feature.money.MoneyLaunchAction
 import com.solodev.app.feature.money.MoneyScreen
 import com.solodev.app.feature.money.MoneyViewModel
+import com.solodev.app.feature.nutrition.NutritionViewModel
 import com.solodev.app.feature.planner.PlannerQuickAction
 import com.solodev.app.feature.planner.PlannerScreen
 import com.solodev.app.feature.planner.PlannerViewModel
@@ -83,6 +96,7 @@ private enum class SubScreen {
   NONE,
   SHOPPING,
   MONEY,
+  MIND,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +110,9 @@ fun MainShell(
   plannerViewModel: PlannerViewModel,
   shoppingViewModel: ShoppingViewModel,
   moneyViewModel: MoneyViewModel,
+  fitnessViewModel: FitnessViewModel,
+  nutritionViewModel: NutritionViewModel,
+  mindViewModel: MindViewModel,
 ) {
   val colors = SoloDevTheme.colors
   var currentTab by remember { mutableStateOf(BottomTab.HOY) }
@@ -105,6 +122,7 @@ fun MainShell(
   var plannerQuickAction by remember { mutableStateOf<PlannerQuickAction?>(null) }
   var plannerQuickTrigger by remember { mutableIntStateOf(0) }
   var moneyLaunchAction by remember { mutableStateOf(MoneyLaunchAction()) }
+  var cuerpoLaunchAction by remember { mutableStateOf(CuerpoLaunchAction()) }
 
   Scaffold(
     containerColor = colors.bgCanvas,
@@ -201,7 +219,8 @@ fun MainShell(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding)
-        .statusBarsPadding(),
+        .consumeWindowInsets(innerPadding)
+        .imePadding(),
     ) {
       when (subScreen) {
         SubScreen.SHOPPING -> ShoppingScreen(
@@ -224,6 +243,11 @@ fun MainShell(
           onBack = { subScreen = SubScreen.NONE },
           onSessionExpired = onSignOut,
         )
+        SubScreen.MIND -> MindScreen(
+          viewModel = mindViewModel,
+          onBack = { subScreen = SubScreen.NONE },
+          onSessionExpired = onSignOut,
+        )
         SubScreen.NONE -> when (currentTab) {
           BottomTab.HOY -> HoyScreen(
             viewModel = hoyViewModel,
@@ -236,11 +260,11 @@ fun MainShell(
             quickActionTrigger = plannerQuickTrigger,
             onSessionExpired = onSignOut,
           )
-          BottomTab.CUERPO -> UpcomingModuleScreen(
-            title = "Cuerpo",
-            description = "Ejercicio (capturas desplazadas + series) y Nutrición (foto plato + código de barras) en Fase A4.",
-            icon = Icons.Outlined.FitnessCenter,
-            tone = CategoryTone.FITNESS,
+          BottomTab.CUERPO -> CuerpoScreen(
+            fitnessViewModel = fitnessViewModel,
+            nutritionViewModel = nutritionViewModel,
+            launchAction = cuerpoLaunchAction,
+            onSessionExpired = onSignOut,
           )
           BottomTab.MAS -> MoreAndSettingsScreen(
             userEmail = userEmail,
@@ -248,6 +272,15 @@ fun MainShell(
             onToggleTheme = onToggleTheme,
             onOpenShopping = { subScreen = SubScreen.SHOPPING },
             onOpenMoney = { subScreen = SubScreen.MONEY },
+            onOpenMind = { subScreen = SubScreen.MIND },
+            onOpenNutrition = {
+              subScreen = SubScreen.NONE
+              currentTab = BottomTab.CUERPO
+              cuerpoLaunchAction = CuerpoLaunchAction(
+                tab = CuerpoTab.NUTRITION,
+                triggerId = cuerpoLaunchAction.triggerId + 1,
+              )
+            },
             onSignOut = onSignOut,
           )
         }
@@ -264,6 +297,7 @@ fun MainShell(
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .verticalScroll(rememberScrollState())
           .navigationBarsPadding()
           .padding(horizontal = 20.dp)
           .padding(bottom = 24.dp),
@@ -275,11 +309,81 @@ fun MainShell(
           color = colors.textPrimary,
         )
         Text(
-          text = "Acciones clave de tu día (A3: Dinero BOB/USD y Regla 48 h activos).",
+          text = "A4 activo: capturas gym, foto plato, escáner y timers de Mente.",
           style = MaterialTheme.typography.bodyMedium,
           color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(4.dp))
+
+        QuickActionRow(
+          label = "Captura gym (IA transitoria)",
+          icon = Icons.Outlined.PhotoLibrary,
+          tone = CategoryTone.FITNESS,
+          onClick = {
+            quickSheetOpen = false
+            subScreen = SubScreen.NONE
+            currentTab = BottomTab.CUERPO
+            cuerpoLaunchAction = CuerpoLaunchAction(
+              tab = CuerpoTab.FITNESS,
+              openScreenshotImport = true,
+              triggerId = cuerpoLaunchAction.triggerId + 1,
+            )
+          },
+        )
+        QuickActionRow(
+          label = "Foto plato (IA transitoria)",
+          icon = Icons.Outlined.CameraAlt,
+          tone = CategoryTone.NUTRITION,
+          onClick = {
+            quickSheetOpen = false
+            subScreen = SubScreen.NONE
+            currentTab = BottomTab.CUERPO
+            cuerpoLaunchAction = CuerpoLaunchAction(
+              tab = CuerpoTab.NUTRITION,
+              openMealPhoto = true,
+              triggerId = cuerpoLaunchAction.triggerId + 1,
+            )
+          },
+        )
+        QuickActionRow(
+          label = "Escanear código de barras",
+          icon = Icons.Outlined.QrCodeScanner,
+          tone = CategoryTone.NUTRITION,
+          onClick = {
+            quickSheetOpen = false
+            subScreen = SubScreen.NONE
+            currentTab = BottomTab.CUERPO
+            cuerpoLaunchAction = CuerpoLaunchAction(
+              tab = CuerpoTab.NUTRITION,
+              openBarcodeScanner = true,
+              triggerId = cuerpoLaunchAction.triggerId + 1,
+            )
+          },
+        )
+        QuickActionRow(
+          label = "Comida rápida / Agua",
+          icon = Icons.Outlined.Restaurant,
+          tone = CategoryTone.NUTRITION,
+          onClick = {
+            quickSheetOpen = false
+            subScreen = SubScreen.NONE
+            currentTab = BottomTab.CUERPO
+            cuerpoLaunchAction = CuerpoLaunchAction(
+              tab = CuerpoTab.NUTRITION,
+              openQuickMeal = true,
+              triggerId = cuerpoLaunchAction.triggerId + 1,
+            )
+          },
+        )
+        QuickActionRow(
+          label = "Sesión lectura / meditación",
+          icon = Icons.AutoMirrored.Outlined.MenuBook,
+          tone = CategoryTone.STUDY,
+          onClick = {
+            quickSheetOpen = false
+            subScreen = SubScreen.MIND
+          },
+        )
 
         QuickActionRow(
           label = "Gasto rápido (BOB)",
@@ -444,44 +548,14 @@ private fun QuickActionRow(
 }
 
 @Composable
-private fun UpcomingModuleScreen(
-  title: String,
-  description: String,
-  icon: ImageVector,
-  tone: CategoryTone,
-) {
-  val colors = SoloDevTheme.colors
-  Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .background(colors.bgCanvas)
-      .padding(horizontal = 16.dp, vertical = 14.dp),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-  ) {
-    SoloPageHeader(title = title, description = description, icon = icon, tone = tone)
-    SoloCard {
-      Text(
-        text = "Próxima entrega vertical",
-        style = MaterialTheme.typography.titleMedium,
-        color = colors.textPrimary,
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-      Text(
-        text = "Esta sección ya está conectada a tu navegación nativa. En la siguiente fase implementamos este módulo completo.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = colors.textSecondary,
-      )
-    }
-  }
-}
-
-@Composable
 private fun MoreAndSettingsScreen(
   userEmail: String?,
   isDarkTheme: Boolean,
   onToggleTheme: () -> Unit,
   onOpenShopping: () -> Unit,
   onOpenMoney: () -> Unit,
+  onOpenMind: () -> Unit,
+  onOpenNutrition: () -> Unit,
   onSignOut: () -> Unit,
 ) {
   val colors = SoloDevTheme.colors
@@ -521,8 +595,20 @@ private fun MoreAndSettingsScreen(
           onClick = onOpenShopping,
           badge = "Activo",
         )
-        ModuleBadgeRow("Mente (Libros, Diario, Meditación)", Icons.AutoMirrored.Outlined.MenuBook, CategoryTone.STUDY, badge = "A4")
-        ModuleBadgeRow("Nutrición (Foto plato + Escáner)", Icons.Outlined.Restaurant, CategoryTone.NUTRITION, badge = "A4")
+        ModuleBadgeRow(
+          label = "Mente (Libros, Diario, Meditación)",
+          icon = Icons.AutoMirrored.Outlined.MenuBook,
+          tone = CategoryTone.STUDY,
+          onClick = onOpenMind,
+          badge = "Activo",
+        )
+        ModuleBadgeRow(
+          label = "Nutrición (Foto plato + Escáner)",
+          icon = Icons.Outlined.Restaurant,
+          tone = CategoryTone.NUTRITION,
+          onClick = onOpenNutrition,
+          badge = "Activo",
+        )
       }
     }
 

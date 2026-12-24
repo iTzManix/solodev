@@ -123,31 +123,33 @@ export const parsedTileRawSchema = z.object({
   records_count: z.number().int().min(0).max(200).nullable().optional(),
   calories: z.number().int().min(0).max(20000).nullable().optional(),
   feeling: z.enum(WORKOUT_FEELINGS).nullable().optional(),
-  muscle_load: z.record(z.string(), z.number().min(0).max(100)).optional().default({}),
+  muscle_load: z.record(z.string(), z.number().min(0).max(100)).nullable().optional().default({}),
   exercises: z
     .array(
       z.object({
         name: z.string().trim().min(1).max(140),
-        muscle_primary: z.string().trim().optional(),
-        equipment: z.string().trim().max(60).optional(),
+        muscle_primary: z.string().trim().nullable().optional(),
+        equipment: z.string().trim().max(60).nullable().optional(),
         sets: z
           .array(
             z.object({
-              set_number: z.number().int().min(1).max(100).optional(),
-              set_type: z.enum(SET_TYPES).optional().default('normal'),
+              set_number: z.number().int().min(1).max(100).nullable().optional(),
+              set_type: z.enum(SET_TYPES).nullable().optional().default('normal'),
               weight_kg: z.number().min(0).max(2000).nullable().optional().default(null),
               reps: z.number().int().min(0).max(1000).nullable().optional().default(null),
               duration_s: z.number().int().min(0).max(86400).nullable().optional().default(null),
               distance_m: z.number().min(0).max(500000).nullable().optional().default(null),
-              is_pr: z.boolean().optional().default(false),
+              is_pr: z.boolean().nullable().optional().default(false),
             }),
           )
           .max(60)
+          .nullable()
           .optional()
           .default([]),
       }),
     )
     .max(40)
+    .nullable()
     .optional()
     .default([]),
 });

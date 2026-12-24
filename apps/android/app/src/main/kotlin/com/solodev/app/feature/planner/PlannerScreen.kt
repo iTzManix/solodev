@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -81,10 +82,12 @@ import com.solodev.app.core.design.RadiusSm
 import com.solodev.app.core.design.SoloAccentButton
 import com.solodev.app.core.design.SoloBanner
 import com.solodev.app.core.design.SoloCard
+import com.solodev.app.core.design.SoloDatePickerField
 import com.solodev.app.core.design.SoloDevTheme
 import com.solodev.app.core.design.SoloPageHeader
 import com.solodev.app.core.design.SoloPrimaryButton
 import com.solodev.app.core.design.SoloTextField
+import com.solodev.app.core.design.SoloTimePickerField
 import com.solodev.app.core.time.LaPazTime
 import com.solodev.app.feature.hoy.AgendaBlock
 import com.solodev.app.feature.hoy.HabitItem
@@ -1082,6 +1085,7 @@ private fun ScheduleBlockSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .imePadding()
         .navigationBarsPadding()
         .verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp)
@@ -1091,8 +1095,20 @@ private fun ScheduleBlockSheet(
       Text(if (editing == null) "Nuevo bloque horario" else "Editar bloque", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       SoloTextField(value = title, onValueChange = { title = it }, label = "Título", placeholder = "Ej: Deep Work Go")
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SoloTextField(value = startTime, onValueChange = { startTime = it }, label = "Inicio (HH:MM)", placeholder = "09:00", modifier = Modifier.weight(1f))
-        SoloTextField(value = endTime, onValueChange = { endTime = it }, label = "Fin (HH:MM)", placeholder = "10:30", modifier = Modifier.weight(1f))
+        SoloTimePickerField(
+          value = startTime,
+          onValueChange = { startTime = it },
+          label = "Inicio",
+          tone = CategoryTone.DEEP_WORK,
+          modifier = Modifier.weight(1f),
+        )
+        SoloTimePickerField(
+          value = endTime,
+          onValueChange = { endTime = it },
+          label = "Fin",
+          tone = CategoryTone.DEEP_WORK,
+          modifier = Modifier.weight(1f),
+        )
       }
 
       if (categories.isNotEmpty()) {
@@ -1201,9 +1217,9 @@ private fun NewTaskSheet(
   var date by remember { mutableStateOf(defaultDate) }
   var notes by remember { mutableStateOf("") }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
     Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+      modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text("Nueva tarea Kanban", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
@@ -1238,7 +1254,14 @@ private fun NewTaskSheet(
           }
         }
       }
-      SoloTextField(value = date, onValueChange = { date = it }, label = "Fecha planificada (YYYY-MM-DD, opc.)")
+      SoloDatePickerField(
+        value = date,
+        onValueChange = { date = it },
+        label = "Fecha planificada (opc.)",
+        placeholder = "Sin fecha",
+        allowClear = true,
+        tone = CategoryTone.STUDY,
+      )
       SoloTextField(value = notes, onValueChange = { notes = it }, label = "Notas (opc.)", singleLine = false, minLines = 2)
       SoloPrimaryButton(
         text = "Crear tarea",
@@ -1266,9 +1289,9 @@ private fun NewHabitSheet(
   var weight by remember { mutableIntStateOf(3) }
   var catId by remember { mutableStateOf(categories.firstOrNull()?.id) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
     Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+      modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text("Nuevo hábito", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
@@ -1317,9 +1340,9 @@ private fun NewGoalSheet(
   var title by remember { mutableStateOf("") }
   var priority by remember { mutableIntStateOf(1) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
     Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+      modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text("Nueva meta del ciclo", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
@@ -1360,17 +1383,29 @@ private fun NewReminderSheet(
   var time by remember { mutableStateOf("20:45") }
   var daily by remember { mutableStateOf(false) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
     Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+      modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text("Nuevo recordatorio", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       SoloTextField(value = title, onValueChange = { title = it }, label = "Título", placeholder = "Ej: Check-in nocturno")
       SoloTextField(value = body, onValueChange = { body = it }, label = "Mensaje (opc.)", placeholder = "Ej: Revisa hábitos y punteo")
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SoloTextField(value = date, onValueChange = { date = it }, label = "Fecha (YYYY-MM-DD)", modifier = Modifier.weight(1.3f))
-        SoloTextField(value = time, onValueChange = { time = it }, label = "Hora (La Paz)", placeholder = "20:45", modifier = Modifier.weight(1f))
+        SoloDatePickerField(
+          value = date,
+          onValueChange = { date = it },
+          label = "Fecha",
+          tone = CategoryTone.ROUTINE,
+          modifier = Modifier.weight(1.3f),
+        )
+        SoloTimePickerField(
+          value = time,
+          onValueChange = { time = it },
+          label = "Hora (La Paz)",
+          tone = CategoryTone.ROUTINE,
+          modifier = Modifier.weight(1f),
+        )
       }
       Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text("Repetir todos los días", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)

@@ -14,14 +14,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -37,6 +41,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -218,6 +223,16 @@ fun ShoppingScreen(
           onValueChange = { quickName = it },
           label = "Añadir artículo rápido",
           placeholder = "Ej: Pechuga de pollo, avena, huevos…",
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(
+            onDone = {
+              if (quickName.isNotBlank()) {
+                val n = quickName
+                quickName = ""
+                viewModel.addItem(n, "1", "", "", "")
+              }
+            },
+          ),
         )
         Spacer(modifier = Modifier.height(10.dp))
         Row(
@@ -337,13 +352,16 @@ fun ShoppingScreen(
     var listName by remember { mutableStateOf("") }
     ModalBottomSheet(
       onDismissRequest = { newListOpen = false },
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
       containerColor = colors.surface1,
       contentColor = colors.textPrimary,
     ) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .imePadding()
           .navigationBarsPadding()
+          .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp)
           .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -369,13 +387,16 @@ fun ShoppingScreen(
 
     ModalBottomSheet(
       onDismissRequest = { detailedItemOpen = false },
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
       containerColor = colors.surface1,
       contentColor = colors.textPrimary,
     ) {
       Column(
         modifier = Modifier
           .fillMaxWidth()
+          .imePadding()
           .navigationBarsPadding()
+          .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp)
           .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -38,6 +39,12 @@ class AmplifyBackendClient(
     .connectTimeout(15, TimeUnit.SECONDS)
     .readTimeout(25, TimeUnit.SECONDS)
     .writeTimeout(25, TimeUnit.SECONDS)
+    .build()
+
+  private val webApiHttp = http.newBuilder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(60, TimeUnit.SECONDS)
+    .writeTimeout(45, TimeUnit.SECONDS)
     .build()
 
   private val backendUrl: String = BuildConfig.AMPLIFY_BACKEND_URL.trimEnd('/')
@@ -194,6 +201,85 @@ class AmplifyBackendClient(
     }
   }
 
+  suspend fun webApiGet(path: String): ApiResult<String> {
+    val cleanPath = if (path.startsWith("/")) path else "/$path"
+    return executeWebApi { cookie ->
+      Request.Builder()
+        .url("$trustedOrigin$cleanPath")
+        .header("Cookie", cookie)
+        .header("Origin", trustedOrigin)
+        .header("Accept", "application/json")
+        .get()
+        .build()
+    }
+  }
+
+  suspend fun webApiPostJson(path: String, body: JsonElement): ApiResult<String> {
+    val cleanPath = if (path.startsWith("/")) path else "/$path"
+    return executeWebApi { cookie ->
+      Request.Builder()
+        .url("$trustedOrigin$cleanPath")
+        .header("Cookie", cookie)
+        .header("Origin", trustedOrigin)
+        .header("Accept", "application/json")
+        .header("Content-Type", "application/json")
+        .post(body.toString().toRequestBody(JSON_MEDIA))
+        .build()
+    }
+  }
+
+  suspend fun webApiPostMultipart(
+    path: String,
+    buildBody: MultipartBody.Builder.() -> Unit,
+  ): ApiResult<String> {
+    val cleanPath = if (path.startsWith("/")) path else "/$path"
+    val multipart = MultipartBody.Builder()
+      .setType(MultipartBody.FORM)
+      .apply(buildBody)
+      .build()
+    return executeWebApi { cookie ->
+      Request.Builder()
+        .url("$trustedOrigin$cleanPath")
+        .header("Cookie", cookie)
+        .header("Origin", trustedOrigin)
+        .header("Accept", "application/json")
+        .post(multipart)
+        .build()
+    }
+  }
+
+  private suspend fun executeWebApi(
+    buildRequest: (cookie: String) -> Request,
+  ): ApiResult<String> = withContext(Dispatchers.IO) {
+    val cookie = sessionStore.getSessionCookie()
+    if (cookie.isNullOrBlank()) {
+      return@withContext ApiResult.Error(
+        "Inicia sesión nuevamente para usar funciones IA/búsqueda externa.",
+        401,
+        unauthorized = false,
+      )
+    }
+
+    try {
+      webApiHttp.newCall(buildRequest(cookie)).execute().use { resp ->
+        val text = resp.body?.string().orEmpty()
+        if (!resp.isSuccessful) {
+          val msg = extractErrorMessage(text)
+            ?: when (resp.code) {
+              401, 403 -> "La ruta web no aceptó la sesión actual. Puedes continuar con registro manual."
+              429 -> "Límite temporal alcanzado. Intenta en unos minutos o usa registro manual."
+              else -> "Error del servidor web (HTTP ${resp.code})."
+            }
+          // Do NOT clear session or force logout on web API errors
+          return@withContext ApiResult.Error(msg, resp.code, unauthorized = false)
+        }
+        ApiResult.Success(text)
+      }
+    } catch (e: Exception) {
+      ApiResult.Error("Error de red hacia API web: ${e.localizedMessage ?: "sin conexión"}")
+    }
+  }
+
   private suspend fun executeAuthenticated(
     buildRequest: (jwt: String) -> Request,
   ): ApiResult<String> = withContext(Dispatchers.IO) {
@@ -291,8 +377,14 @@ class AmplifyBackendClient(
     if (body.isBlank()) return null
     return try {
       val obj = json.parseToJsonElement(body).jsonObject
+      val errorElem = obj["error"]
+      val nestedError = if (errorElem is JsonObject) {
+        errorElem["message"]?.jsonPrimitive?.contentOrNull
+      } else {
+        errorElem?.jsonPrimitive?.contentOrNull
+      }
       obj["message"]?.jsonPrimitive?.contentOrNull
-        ?: obj["error"]?.jsonPrimitive?.contentOrNull
+        ?: nestedError
         ?: obj["hint"]?.jsonPrimitive?.contentOrNull
     } catch (_: Exception) {
       null

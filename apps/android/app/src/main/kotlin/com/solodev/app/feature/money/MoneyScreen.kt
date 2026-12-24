@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,7 @@ import com.solodev.app.core.design.RadiusSm
 import com.solodev.app.core.design.SoloAccentButton
 import com.solodev.app.core.design.SoloBanner
 import com.solodev.app.core.design.SoloCard
+import com.solodev.app.core.design.SoloDatePickerField
 import com.solodev.app.core.design.SoloDevTheme
 import com.solodev.app.core.design.SoloPageHeader
 import com.solodev.app.core.design.SoloPrimaryButton
@@ -863,7 +865,7 @@ private fun TransactionSheet(
 
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = colors.surface1, contentColor = colors.textPrimary) {
     Column(
-      modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+      modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(if (editing == null) "Nuevo movimiento" else "Editar movimiento", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
@@ -991,7 +993,13 @@ private fun TransactionSheet(
 
       SoloTextField(value = desc, onValueChange = { desc = it }, label = "Descripción", placeholder = "Ej: Almuerzo, pasaje, Uber…")
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SoloTextField(value = localDate, onValueChange = { localDate = it }, label = "Fecha (YYYY-MM-DD)", modifier = Modifier.weight(1f))
+        SoloDatePickerField(
+          value = localDate,
+          onValueChange = { localDate = it },
+          label = "Fecha",
+          tone = CategoryTone.MONEY,
+          modifier = Modifier.weight(1f),
+        )
         SoloTextField(value = merchant, onValueChange = { merchant = it }, label = "Comercio (opc.)", modifier = Modifier.weight(1f))
       }
       SoloTextField(value = notes, onValueChange = { notes = it }, label = "Notas (opc.)")
@@ -1020,8 +1028,8 @@ private fun WalletSheet(saving: Boolean, onDismiss: () -> Unit, onSave: (String,
   var currency by remember { mutableStateOf("BOB") }
   var opening by remember { mutableStateOf("0") }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("Nueva billetera", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       SoloTextField(value = name, onValueChange = { name = it }, label = "Nombre", placeholder = "Ej: BNB QR / Airtm USD")
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1052,8 +1060,8 @@ private fun AdjustBalanceSheet(wallet: AccountWithBalance, saving: Boolean, onDi
   val colors = SoloDevTheme.colors
   var target by remember(wallet) { mutableStateOf("%.2f".format(wallet.liveBalance ?: wallet.openingBalance)) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("Ajustar saldo · ${wallet.name}", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       Text("Actualiza el saldo real sin ensuciar tus métricas de ingresos/gastos.", style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
       SoloTextField(value = target, onValueChange = { target = it }, label = "Saldo real (${wallet.currency})", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -1071,8 +1079,8 @@ private fun CooldownSheet(categories: List<MoneyCategoryRow>, saving: Boolean, o
   var reason by remember { mutableStateOf("") }
   var catId by remember { mutableStateOf(categories.firstOrNull()?.id) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("Regla 48 h (anti-impulso)", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       SoloTextField(value = name, onValueChange = { name = it }, label = "¿Qué quieres comprar?", placeholder = "Ej: Audífonos, camiseta…")
       SoloTextField(value = est, onValueChange = { est = it }, label = "Monto estimado (BOB)", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -1090,8 +1098,8 @@ private fun BudgetSheet(categories: List<MoneyCategoryRow>, saving: Boolean, onD
   var period by remember { mutableStateOf("monthly") }
   var amount by remember { mutableStateOf("") }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("Nuevo presupuesto", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         categories.forEach { cat ->
@@ -1131,8 +1139,8 @@ private fun SubscriptionSheet(
   var cycle by remember { mutableStateOf("monthly") }
   var nextDate by remember { mutableStateOf(LaPazTime.todayLocalDate()) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("Nueva suscripción", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       SoloTextField(value = name, onValueChange = { name = it }, label = "Servicio", placeholder = "Ej: ChatGPT, Gym, Spotify")
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1147,7 +1155,12 @@ private fun SubscriptionSheet(
           }
         }
       }
-      SoloTextField(value = nextDate, onValueChange = { nextDate = it }, label = "Próximo cobro (YYYY-MM-DD)")
+      SoloDatePickerField(
+        value = nextDate,
+        onValueChange = { nextDate = it },
+        label = "Próximo cobro",
+        tone = CategoryTone.MONEY,
+      )
       SoloPrimaryButton(text = "Guardar suscripción", loading = saving, onClick = {
         onSave(name, amount, currency, cycle, nextDate, categories.firstOrNull()?.id, accounts.firstOrNull()?.id)
       }, modifier = Modifier.fillMaxWidth())
@@ -1163,8 +1176,8 @@ private fun VentureSheet(saving: Boolean, onDismiss: () -> Unit, onSave: (String
   var stage by remember { mutableStateOf("building") }
   var desc by remember { mutableStateOf("") }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface1, contentColor = colors.textPrimary) {
-    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text("Nuevo proyecto / Startup", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
       SoloTextField(value = name, onValueChange = { name = it }, label = "Nombre", placeholder = "Ej: Startup MVP en Go")
       Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -17,11 +17,18 @@ import com.solodev.app.core.network.AmplifyBackendClient
 import com.solodev.app.core.network.SecureSessionStore
 import com.solodev.app.core.notifications.LocalReminderScheduler
 import com.solodev.app.core.notifications.ReminderAlarmReceiver
+import com.solodev.app.core.timers.MindTimerService
 import com.solodev.app.feature.auth.LoginScreen
+import com.solodev.app.feature.fitness.FitnessRepository
+import com.solodev.app.feature.fitness.FitnessViewModel
 import com.solodev.app.feature.hoy.HoyViewModel
 import com.solodev.app.feature.hoy.TodayRepository
+import com.solodev.app.feature.mind.MindRepository
+import com.solodev.app.feature.mind.MindViewModel
 import com.solodev.app.feature.money.MoneyRepository
 import com.solodev.app.feature.money.MoneyViewModel
+import com.solodev.app.feature.nutrition.NutritionRepository
+import com.solodev.app.feature.nutrition.NutritionViewModel
 import com.solodev.app.feature.planner.PlannerRepository
 import com.solodev.app.feature.planner.PlannerViewModel
 import com.solodev.app.feature.shopping.ShoppingRepository
@@ -34,6 +41,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
     ReminderAlarmReceiver.ensureChannel(applicationContext)
+    MindTimerService.ensureChannels(applicationContext)
 
     val sessionStore = SecureSessionStore(applicationContext)
     val backendClient = AmplifyBackendClient(sessionStore)
@@ -42,6 +50,9 @@ class MainActivity : ComponentActivity() {
     val plannerRepository = PlannerRepository(backendClient)
     val shoppingRepository = ShoppingRepository(backendClient)
     val moneyRepository = MoneyRepository(backendClient)
+    val fitnessRepository = FitnessRepository(backendClient)
+    val nutritionRepository = NutritionRepository(backendClient)
+    val mindRepository = MindRepository(backendClient)
 
     setContent {
       var darkTheme by remember { mutableStateOf(sessionStore.isDarkTheme()) }
@@ -101,6 +112,33 @@ class MainActivity : ComponentActivity() {
               }
             },
           )
+          val fitnessViewModel: FitnessViewModel = viewModel(
+            key = "fitness-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return FitnessViewModel(fitnessRepository) as T
+              }
+            },
+          )
+          val nutritionViewModel: NutritionViewModel = viewModel(
+            key = "nutrition-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return NutritionViewModel(nutritionRepository) as T
+              }
+            },
+          )
+          val mindViewModel: MindViewModel = viewModel(
+            key = "mind-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return MindViewModel(mindRepository) as T
+              }
+            },
+          )
 
           MainShell(
             userEmail = userEmail,
@@ -120,6 +158,9 @@ class MainActivity : ComponentActivity() {
             plannerViewModel = plannerViewModel,
             shoppingViewModel = shoppingViewModel,
             moneyViewModel = moneyViewModel,
+            fitnessViewModel = fitnessViewModel,
+            nutritionViewModel = nutritionViewModel,
+            mindViewModel = mindViewModel,
           )
         }
       }
