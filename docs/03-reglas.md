@@ -72,7 +72,10 @@
    - **Capturas desplazadas de entrenamiento**: máx. **15 MB**; **NO** reducir a 1024 px de alto (destruye la legibilidad). Se cortan en Canvas en franjas verticales (ancho ≤ 1080 px, alto ~1600 px, 15 % solapamiento) y se envían **franja por franja** (`/api/fitness/parse-tile`) procesándolas **únicamente en memoria** para extraer JSON — **no se guardan en S3 ni en PostgreSQL** y se descartan al finalizar.
    - **Fotos de comidas (Nutrición)**: máx. **5 MB**, compresión ligera en cliente (≤ 1080 px) y envío a `/api/nutrition/parse-meal-photo` procesándolas **únicamente en memoria** para extraer JSON de ingredientes/macros/Regla 1/3 — **no se guardan en S3 ni en PostgreSQL** y se descartan al finalizar.
    - **Amazon S3** queda reservado exclusivamente para backups semanales automatizados en F7 (no existe bucket de media ni `/api/uploads/sign` en F0–F6).
-5. Importación `.xlsx` / `.csv`: vista previa obligatoria antes de insertar; máx. 1 000 filas.
+5. **Audio transitorio (Captura rápida y Dictado):**
+   - MIME permitidos: `audio/webm`, `audio/ogg`, `audio/mp4`, `audio/wav`, `audio/mpeg` (verificación obligatoria de *magic bytes* en `shared/lib/audio-magic.ts`).
+   - Límite: máx. **4 MB** y **60 s** por grabación. Se procesa **únicamente en memoria** vía `/api/ai/quick-capture` o `/api/ai/transcribe` y se descarta al responder; **no se guarda en S3 ni en PostgreSQL**.
+6. Importación `.xlsx` / `.csv`: vista previa obligatoria antes de insertar; máx. 1 000 filas.
 
 ## 6. Nutrición y APIs externas
 

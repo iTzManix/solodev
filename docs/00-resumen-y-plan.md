@@ -1,6 +1,6 @@
 # solodev: resumen y plan
 
-> Estado: **F0, F1, F2, F3, F4, F5 y F6 completadas y desplegadas en `preview` (`us-east-2`)**. Última revisión: 2026-12-23.
+> Estado: **F0–F6 + QA integral + IA Multimodal completadas y desplegadas en `preview` (`us-east-2`)**. Última revisión: 2026-12-24.
 > Ubicación del repositorio: `C:\dev\solodev` (fuera de OneDrive).
 > Dispositivos objetivo: **Android (PWA)** + **PC (navegador)**.
 > Zona horaria por defecto: `America/La_Paz` (UTC−4). Moneda principal: **BOB** (con soporte opcional para USD).
@@ -31,7 +31,9 @@ Usuario: **solo yo**, pero construido con aislamiento por usuario (`owner_id` + 
 | Jobs y recordatorios | **Servicio Go en AWS Lambda (dueño exclusivo de EventBridge + DynamoDB + Web Push)** | Binario ligero, cold start mínimo, lenguaje preferido para backend; Next.js lo llama vía endpoint interno autenticado manteniendo Amplify en modo `scoped` (mínimo privilegio) |
 | Ubicación | **`C:\dev\solodev`** | Fuera de OneDrive para evitar bloqueos y lentitud con `node_modules` y `.git` |
 | Horario | **Precisión al minuto + Drag & Drop (jornada `05:00–23:30` configurable)** | Flujo principal 100 % nativo en la app (franja compacta/colapsable para sueño, solapamientos lado a lado, `task_id` opcional para time-blocking) + importador opcional de `docs/plantillas/horario_60_dias.xlsx` y `.csv` |
-| Imágenes (Ejercicio y Nutrición) | **Procesamiento 100 % transitorio en memoria (sin guardar imágenes)** | Capturas desplazadas de ejercicio cortadas en franjas y enviadas una a una (`/api/fitness/parse-tile`); fotos de comidas analizadas con Vision (`/api/nutrition/parse-meal-photo`) → JSON editable; las imágenes se descartan y S3 queda reservado solo para backups semanales en F7 |
+| Imágenes y audio (IA transitoria) | **Procesamiento 100 % transitorio en memoria (sin guardar media)** | Capturas desplazadas de ejercicio en franjas (`/api/fitness/parse-tile`), fotos de comidas (`/api/nutrition/parse-meal-photo`), captura rápida voz/texto (`/api/ai/quick-capture`) y dictado largo (`/api/ai/transcribe`, máx. 60 s / 4 MB) se procesan en memoria → JSON/texto editable y se descartan; S3 queda reservado solo para backups semanales en F7 |
+| Enrutamiento IA (2 perfiles) | **`gemini-3.1-flash-lite` (500 RPD) + `gemini-helium` (20 RPD)** | Perfil rápido/multimodal (`gemini-3.1-flash-lite`, 15 RPM / 500 RPD) para visión, captura rápida voz/texto y dictado; perfil razonamiento (`gemini-helium`, 5 RPM / 20 RPD, `maxOutputTokens: 4096`) para sugerencias IA bajo demanda con fallback automático a `gemini-3.1-flash-lite`. Límite interno compartido: `60/h` |
+| Navegación y temporizadores | **Caché SWR en memoria + timers globales (`useSyncExternalStore`)** | Cambiar de vista en el sidebar no recarga ni flashea skeletons (`view-cache.ts` + shells estáticos con `<Suspense>`). Los temporizadores de meditación y lectura persisten entre secciones con aviso sonoro/vibración (`ActiveTimersWatcher`) |
 | Estética | **Notion / Vercel / Linear (anti-slop)** | Orden, dark/light 100 % tokenizado, íconos con color semántico, gráficas limpias, skeletons y lazy loading |
 
 ## 3. Análisis de APIs de nutrición (¿cuál conviene?)
@@ -73,7 +75,7 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | 6 | **Límites de Amplify Basic** | 100 BCU-h/mes, 1 GiB/rama, pausa tras 7 días sin uso, sin PITR | 1 llamada agregada en Hoy (`today_overview`), sin polling agresivo, recordatorios sin tocar Postgres, backup semanal a S3 |
 | 7 | **Cuenta AWS Free Plan dura 6 meses** | Cierre o transición al mes 6 | Alerta de AWS Budgets en **\$1** desde el día 1; al mes 5 evaluar paso a cuenta estándar (Amplify Basic sigue en \$0) |
 | 8 | **Bun en dev vs. Node 24 en Amplify SSR** | Usar `Bun.*` por error y romper el deploy | Regla explícita + lint: prohibido `Bun.*` dentro de `apps/web/src`; Bun se usa para instalar, dev, scripts y tests |
-| 9 | **IA gratuita / cuotas de API** | Rate limits, modelos que rotan o errores temporales | Interfaz `AiProvider` intercambiable (`GeminiProvider` con `gemini-helium` → fallback `gemini-3.1-flash-lite`; `OpenRouterProvider` opcional), fallback manual obligatorio, enviar solo el fragmento mínimo (nunca finanzas ni diario) |
+| 9 | **IA gratuita / cuotas de API** | Rate limits, modelos que rotan o errores temporales | Interfaz `AiProvider` intercambiable en 2 perfiles (`GeminiProvider`: `gemini-3.1-flash-lite` 500 RPD rápido/multimodal y `gemini-helium` 20 RPD razonamiento con fallback automático; `OpenRouterProvider` opcional), cuota interna `60/h`, fallback manual obligatorio, enviar solo el fragmento mínimo descartando imágenes/audio en memoria (nunca historial financiero ni entradas pasadas del diario) |
 | 10 | **Datos privados sensibles** | Exposición de hábitos, salud o finanzas | Auth obligatoria en 100 % de rutas privadas, RLS en todas las tablas, registro público apagado, CSP estricta |
 
 ## 6. Stack definitivo
@@ -91,7 +93,7 @@ Comparando las 5 candidatas para una app serverless en AWS Amplify (costo \$0):
 | Jobs programados | **Go en AWS Lambda + EventBridge Scheduler + DynamoDB** | Servicio aislado dueño de recordatorios (Web Push), resumen diario 20:45 y backup semanal |
 | Almacenamiento | **Amazon S3** (solo F7) | Reservado exclusivamente para backups semanales automatizados (no se guardan capturas de ejercicio, fotos de comidas ni recibos) |
 | Nutrición APIs | **USDA FoodData Central + Open Food Facts** | Detrás de `FoodProvider` en servidor |
-| IA (opcional) | **Google Gemini API** (`gemini-helium` → fallback `gemini-3.1-flash-lite`) + OpenRouter opcional | Parseo transitorio de capturas de rutina y fotos de platos de comida, más sugerencias |
+| IA (opcional) | **Google Gemini API** (`gemini-3.1-flash-lite` 500 RPD rápido/multimodal + `gemini-helium` 20 RPD razonamiento con fallback) + OpenRouter opcional | Parseo transitorio de capturas de rutina y fotos de platos, captura rápida voz/texto (`[+] / Ctrl+K`), dictado largo en Mente y sugerencias bajo demanda |
 
 ## 7. Hoja de ruta (fases verticales)
 
@@ -106,21 +108,22 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 | ✅ **F4. Dinero y Negocios** | Cuentas con saldo vivo opcional (BOB/USD con tasa manual configurable y editable por transacción), gastos/ingresos/transferencias rápidos (< 10 s), categorías, presupuestos (alertas 80 % / 100 %), suscripciones con aviso Web Push y acción "Cobrar", **Regla 48 h con aviso Web Push al vencer**, Startup vinculable a Kanban, enlace Compras → Gasto y gráficas Recharts lazy-loaded (30d/12s/6m) | Registro mis gastos un mes completo |
 | ✅ **F5. Mente** | 3 pestañas en `/mente`: Libros (libro activo + cronómetro por timestamp en `localStorage` + cola ordenada del ciclo 60d + Kanban DnD lazy + notas con buscador), Diario (múltiples entradas/día, Markdown seguro con `react-markdown` sin `rehype-raw`, 4 plantillas rápidas: Libre / Reflexión / Revisión diaria / Revisión semanal) y Meditación (temporizador regresivo por timestamp con aviso Web Audio + vibración e historial), más vinculación opcional explícita con hábitos de Planner y gráficas Recharts lazy (`págs/min` y minutos/día) | Veo mi ritmo real de lectura y constancia |
 | ✅ **F6. Nutrición** | Registro híbrido (1 toque para comidas limpias/plantillas + "Repetir ayer" + modo detallado con catálogo local/USDA/Open Food Facts + escáner código de barras + **foto de plato transitoria vía Gemini Vision → JSON editable sin guardar imagen**), agua diaria con presets, recetas con vista `recipe_macros` (`security_invoker`), plan semanal conectado a `/compras`, reglas de dieta (3 comidas limpias, Regla 1/3, anti-masas), alternativas (`food_swaps`) y gráficas Recharts lazy | Sigo y registro mis comidas una semana entera |
-| ⏳ **F7. IA y Pulido** | Sugerencias de recetas/alternativas con Gemini / OpenRouter opcional, revisión semanal automatizada (domingo), dashboard cruzado, exportación/backup semanal en S3, passkeys (huella Android / Windows Hello) | Todo funciona incluso si la IA está caída |
+| ✅ **QA + IA Multimodal** | Corrección de 8 hallazgos QA en vivo (caché SWR + navegación sin recargas, DnD multi-día y reprogramación por ocurrencia, `Sheet` con portal + gasto directo desde `Hoy`, tarjeta viva `"Ahora · En curso"`, timer personalizado de meditación + persistencia global entre pestañas, historial clickable/editable en todos los módulos) + IA híbrida de 2 perfiles (`gemini-3.1-flash-lite` + `gemini-helium`), tarjeta de capacidades IA en Ajustes, sugerencias IA bajo demanda, capturador universal voz/texto (`[+] / Ctrl+K`) y dictado largo en Diario y Notas de libros | Navego sin recargas, edito cualquier registro desde historial, dicto gastos/comidas/notas por voz y recibo sugerencias IA bajo demanda |
+| ⏳ **F7. Pulido y Automatización** | Revisión semanal automatizada (domingo vía Go Lambda), dashboard cruzado entre módulos, exportación/backup semanal en S3 y passkeys (huella Android / Windows Hello) | Todo funciona incluso si la IA está caída |
 
-## 8. Estado actual del proyecto (post-F6)
+## 8. Estado actual del proyecto (post-F6 + QA + IA Multimodal)
 
-- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `x23c0p8uh9`).
+- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `895hen4xn4`). Entorno `production` ya creado en Amplify (sin despliegue inicial aún; listo para desplegar desde `main` previa confirmación humana).
 - ✅ **Servicio Go `solodev-jobs-preview`** desplegado vía CloudFormation en `us-east-2` y **Web Push operativo** (`JOBS_API_URL`, `VAPID_PUBLIC_KEY` y `JOBS_API_SECRET` enlazados en `preview`).
-- ✅ **IA transitoria enlazada:** `GEMINI_API_KEY` configurada en Amplify `preview` (`--secret`) y `.env.local`, detrás de `AiProvider` (`GeminiProvider`: `gemini-helium` → fallback automático `gemini-3.1-flash-lite`, `OpenRouterProvider` opcional y `NullProvider`).
+- ✅ **IA multimodal transitoria + USDA enlazados:** `GEMINI_API_KEY` y `USDA_API_KEY` configuradas en Amplify `preview` (`--secret`) y `.env.local`. `AiProvider` enruta automáticamente por perfil (`fast`: `gemini-3.1-flash-lite` 500 RPD para visión/voz/captura rápida; `reasoning`: `gemini-helium` 20 RPD con fallback a `gemini-3.1-flash-lite` para sugerencias; cuota interna `60/h`).
+- ✅ **Datos reales cargados en `preview`:** horario base importado desde `horario_60_dias.csv` y verificado en vivo.
 - ✅ **Migraciones SQL aplicadas (8):** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2), `20261223060000_init_fitness_and_ai.sql` (F3), `20261223070000_index_workout_sets_exercise_fk.sql` (F3: índice FK), `20261223080000_init_money.sql` (F4), `20261223140000_init_mind.sql` (F5) y `20261223180000_init_nutrition.sql` (F6).
 - ✅ **Auditoría RLS/seguridad en verde:** `aws amplifygen3 db lint --env preview` ejecutado con **`(0 rows)`** (cero hallazgos en F0–F6).
-- ✅ **Calidad local en verde:** `bun test` (**87 pruebas pasando**, 301 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**22/22 rutas** + `Proxy`).
+- ✅ **Calidad local en verde:** `bun test` (**110 pruebas pasando**, 395 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**26/26 rutas** + `Proxy`).
 - ✅ **Herramientas:** Bun 1.5.0, Node.js 24.13.1, Go 1.27.4, AWS CLI v2.44.6 (`aws login`, `us-east-2`) y plantilla `docs/plantillas/horario_60_dias.xlsx`.
-- ✅ **Remoto GitHub conectado:** `https://github.com/iTzManix/solodev.git` (`main` en GitHub; F5 en `feat/f5-mind` y F6 lista en `feat/f6-nutrition`).
-- ⏳ Opcional en F6: configurar `USDA_API_KEY` con `aws amplifygen3 var set USDA_API_KEY --secret` para subir de `DEMO_KEY` a 1,000 req/h.
+- ✅ **Remoto GitHub conectado:** `https://github.com/iTzManix/solodev.git` (trabajo actual en `feat/f6-nutrition`, listo para integrar a `main`).
 - ⏳ Pendiente operativo: crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).
-- 🔜 **Siguiente paso:** repasada de **QA integral (F0–F6)** y luego **F7 (IA y Pulido: sugerencias, revisión semanal automatizada, dashboard cruzado, backup semanal en S3 y passkeys)**.
+- 🔜 **Siguiente paso:** integrar a `main` y desplegar `production` (previa confirmación) o avanzar a **F7 (revisión semanal automatizada de domingo, dashboard cruzado, backup semanal en S3 y passkeys)** según prioridad.
 
 ## 9. Índice de documentos
 

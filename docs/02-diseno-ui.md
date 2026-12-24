@@ -127,7 +127,7 @@ En `apps/web/src/app/layout.tsx`:
 | Gráficas (Recharts), Calendario DnD, Editor Markdown, Mapa de carga muscular | `next/dynamic(..., { ssr: false, loading: () => <Skeleton /> })` — no inflan el bundle inicial de `Hoy` |
 | Listas largas (movimientos financieros, historial de entrenamientos, catálogo de alimentos) | Virtualización con `@tanstack/react-virtual` + paginación cursor/offset (límite 1,000 filas de Data API) |
 | Imágenes (assets PWA e íconos estáticos; fotos de ejercicio y comida se procesan solo en memoria y no se almacenan) | `loading="lazy"`, `decoding="async"`, `aspect-ratio` reservado (CLS = 0) |
-| Rutas | `loading.tsx` con skeletons exactos por pantalla + prefetch en enlaces visibles |
+| Rutas y navegación por sidebar | **Caché cliente SWR en memoria** (`shared/lib/view-cache.ts`, limpiada al cerrar sesión) + shells de ruta síncronos con `<Suspense>` + `loading.tsx` con skeletons exactos: al volver a una sección visitada se muestran de inmediato los datos previos y se revalidan en segundo plano sin recargar ni flashear skeletons |
 
 ### 3.3 Animaciones de carga y feedback
 
@@ -144,7 +144,7 @@ En `apps/web/src/app/layout.tsx`:
 - **Solapamientos lado a lado:** si un bloque puntual o tarea coincide en horario con un bloque recurrente, ambos se muestran lado a lado (estilo Google Calendar) sin sobrescribirse.
 - **Sin bloques fijos de 30 min:** creación y edición nativa como flujo principal a cualquier minuto exacto (ej. `06:15–06:50`, `11:30–11:45`, `20:30–21:00`), más importador opcional para `docs/plantillas/horario_60_dias.xlsx` / `.csv`.
 - **Interacciones:**
-  - **Arrastrar bloque** para cambiar de hora (snap suave configurable: 5 min por defecto, o edición exacta en el popover) o de día (vista semana).
+  - **Arrastrar bloque** para cambiar de hora (snap suave configurable: 5 min por defecto, o edición exacta en el popover) o **entre columnas de distintos días** en vista semana (con vista previa visual en vivo sobre la columna destino y umbral de 6 px para diferenciar clic de arrastre). En `ScheduleBlockSheet` también se puede reprogramar manualmente con *"Mover solo esta ocurrencia a otro día"* (`override_date`).
   - **Arrastrar borde inferior/superior** (*resize handle*) para alargar o acortar la duración en vivo con etiqueta flotante de hora (`09:00 – 11:25 · 2 h 25 m`).
   - **Arrastrar sobre espacio vacío** (en PC) o tocar un hueco (en Android) para crear un bloque rápido.
   - **Time-blocking opcional de tareas:** tus tareas de hoy viven en la lista del Kanban (trabajadas durante bloques como `Deep Work #1`), pero puedes agendar cualquier tarea puntual en el calendario (`Agendar hora` en Android o arrastrar en PC) mediante `task_id` opcional.
@@ -188,7 +188,7 @@ Todas lazy-loaded y con paleta derivada de tokens:
 | Android (< 768 px) | PC (≥ 768 px) |
 | --- | --- |
 | Barra inferior fija: **Hoy · Planner · [+] · Cuerpo · Más** | Sidebar colapsable estilo Notion (240 px) con íconos de color por módulo + paleta de comandos `Ctrl+K` + registro rápido `N` |
-| `[+]` abre Sheet rápido: Gasto (BOB), Hábito, Bloque, Sesión de ejercicio, Comida, Nota, Regla 48 h | Mismas acciones en `Ctrl+K` |
+| `[+]` abre Sheet rápido con **Capturador universal IA por voz o texto** (`QuickCapturePanel`: graba hasta 60 s o escribe una frase → borrador editable para gasto, comida, tarea, bloque o nota) y accesos directos: Gasto (BOB), Hábito, Bloque, Sesión de ejercicio, Comida, Nota, Regla 48 h | Mismas acciones + Capturador universal voz/texto en `Ctrl+K` y píldora global de temporizadores activos (`ActiveTimersWatcher`) en sidebar/cabecera |
 | **Cuerpo** agrupa Ejercicio y Nutrición en pestañas superiores | Cada módulo tiene entrada directa en el sidebar |
 | **Más** agrupa Mente, Dinero, Compras, Ciclos 60d y Ajustes | |
 
@@ -234,6 +234,14 @@ Todas lazy-loaded y con paleta derivada de tokens:
 │ Hoy  Planner  (+)  Cuerpo  Más │
 └────────────────────────────────┘
 ```
+
+### 5.4 Flujos clave transversales (QA + IA Multimodal)
+
+- **Actividad actual en vivo (`Hoy`):** tarjeta destacada *"Ahora · En curso"* actualizada cada 30 s en `America/La_Paz` (con soporte para bloques que cruzan la medianoche, progreso y próximo bloque).
+- **Registro rápido sin pérdida de contexto:** registrar un gasto/ingreso/transferencia desde `Hoy` abre directamente `TransactionSheet` (montado en `document.body` vía `createPortal`) sin sacar al usuario de `Hoy`; al abrir por query param en `/dinero`, la URL se limpia automáticamente al cerrar.
+- **Historial clickable y editable:** todos los registros recientes (transacciones, entrenamientos, comidas, sesiones de lectura/meditación y entradas del diario) se abren al hacer clic para ver detalle o editar.
+- **Temporizadores globales de Mente:** el temporizador de meditación soporta duración personalizada real (1–180 min) y tanto meditación como lectura persisten al cambiar de sección mediante `timer-store.ts` (`useSyncExternalStore`) y `ActiveTimersWatcher` en `AppShell`.
+- **IA transparente y bajo demanda:** tarjeta de capacidades/estado en `Ajustes` (`AiCapabilitiesCard`), sugerencias bajo demanda (`AiSuggestionsCard` en `Hoy` y `Nutrición`), capturador universal voz/texto en `[+] / Ctrl+K` (`QuickCapturePanel`) y botón `Dictar` (hasta 60 s) dentro de `MarkdownEditor` (Diario y Notas de libros).
 
 ## 6. Componentes base (`src/shared/ui`)
 

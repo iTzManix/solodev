@@ -49,7 +49,7 @@ flowchart LR
 | --- | --- | --- |
 | CRUD y lecturas de usuario | **Cliente → Data API** (con RLS y `sessionStore: 'cookie'`) | Crear/editar tareas, hábitos, gastos, bloques, comidas, sesiones |
 | Integridad y agregaciones | **PostgreSQL 17** (constraints, triggers, vistas, RPC) | `local_date`, punteo diario (con snapshot histórico), rachas, balances financieros, carga muscular |
-| Lógica con secretos / APIs externas | **Route Handlers de Next.js** (`app/api/**`, Amplify en modo `scoped`) | Parseo transitorio de franjas de ejercicio (`/api/fitness/parse-tile`) y fotos de comida (`/api/nutrition/parse-meal-photo`), búsqueda USDA/OFF, puente autenticado hacia el servicio Go |
+| Lógica con secretos / APIs externas | **Route Handlers de Next.js** (`app/api/**`, Amplify en modo `scoped`) | Parseo transitorio de franjas de ejercicio (`/api/fitness/parse-tile`) y fotos de comida (`/api/nutrition/parse-meal-photo`), captura rápida voz/texto (`/api/ai/quick-capture`), dictado largo (`/api/ai/transcribe`), sugerencias IA (`/api/ai/suggestions`, `/api/ai/status`), búsqueda USDA/OFF, puente autenticado hacia el servicio Go |
 | Recordatorios y tareas programadas | **Servicio Go en AWS Lambda (`services/jobs`)** | Dueño exclusivo de EventBridge Scheduler + DynamoDB + envío Web Push puntual (sin despertar Postgres), resumen diario 20:45, backup semanal a S3 (F7) |
 
 ### Bun + Next.js en AWS Amplify
@@ -269,7 +269,7 @@ sequenceDiagram
     actor Yo
     participant UI as Cliente Android/PC
     participant API as POST /api/fitness/parse-tile
-    participant IA as Gemini Vision (gemini-helium)
+    participant IA as Gemini Vision (gemini-3.1-flash-lite)
     participant DB as Data API
 
     Yo->>UI: Selecciono captura desplazada (hasta 15 MB)
@@ -312,7 +312,7 @@ Diseñada para ser **100 % compatible con USDA FoodData Central y Open Food Fact
 #### Pipeline transitorio para foto de comida (`POST /api/nutrition/parse-meal-photo`)
 
 - El cliente comprime la foto del plato en memoria (≤ 1080 px, ≤ 5 MB) y la envía a `/api/nutrition/parse-meal-photo`.
-- OpenRouter Vision (`:free`) devuelve JSON estricto validado con Zod: ingredientes estimados (`name`, `est_grams`, `kcal`, `protein_g`, `carbs_g`, `fat_g`), `is_clean_meal`, `rule_one_third_ok` y nivel de confianza.
+- Gemini Vision (`gemini-3.1-flash-lite`, perfil rápido 500 RPD; `OpenRouterProvider` opcional) devuelve JSON estricto validado con Zod: ingredientes estimados (`name`, `est_grams`, `kcal`, `protein_g`, `carbs_g`, `fat_g`), `is_clean_meal`, `rule_one_third_ok` y nivel de confianza.
 - La imagen se descarta de memoria de inmediato; el usuario revisa/edita el borrador y confirma el guardado en `meal_logs`.
 
 Interfaz de proveedor en `modules/nutrition/server/food-provider.ts`:
@@ -399,11 +399,11 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `/api/planner/reminders` | POST/PATCH/DELETE | planner | ✅ F2 | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
 | `/api/push/subscribe` | POST/DELETE | notifications | ✅ F2 | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
 | `/api/push/test` | POST | notifications | ✅ F2 | Envía una notificación Web Push de prueba al dispositivo autenticado vía servicio Go |
-| `/api/fitness/parse-tile` | POST | fitness | ✅ F3 | Recibe una franja vertical en memoria de captura desplazada → Gemini Vision (`gemini-helium` → `gemini-3.1-flash-lite`) → JSON validado con Zod (descarta imagen) |
+| `/api/fitness/parse-tile` | POST | fitness | ✅ F3 | Recibe una franja vertical en memoria de captura desplazada → Gemini Vision (`gemini-3.1-flash-lite`, perfil rápido 500 RPD) → JSON validado con Zod (descarta imagen) |
 | `/api/fitness/parse-text` | POST | fitness | ✅ F3 | Parsea resumen en texto plano de forma determinista (series `1, 2, 3, F, W, D`, kg/lbs) |
 | `/api/nutrition/search` | GET | nutrition | ✅ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
 | `/api/nutrition/barcode/[code]` | GET | nutrition | ✅ F6 | Consulta código de barras en catálogo local y Open Food Facts |
-| `/api/nutrition/parse-meal-photo` | POST | nutrition | ✅ F6 | Recibe foto de comida en memoria → Gemini Vision (`gemini-helium` → `gemini-3.1-flash-lite`) → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
+| `/api/nutrition/parse-meal-photo` | POST | nutrition | ✅ F6 | Recibe foto de comida en memoria → Gemini Vision (`gemini-3.1-flash-lite`, perfil rápido 500 RPD) → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
 | `/api/ai/status` | GET | ai | ✅ QA | Estado en vivo de IA (activo/apagado/sin clave, proveedor, perfil rápido y de razonamiento, y cuota usada/restante de 60/h) |
 | `/api/ai/suggestions` | POST | ai | ✅ QA | Sugerencias bajo demanda (`daily_focus`, `weekly_review`, `nutrition_ideas`, `meal_swaps`) en perfil razonamiento (`gemini-helium` → `gemini-3.1-flash-lite`) con solo métricas agregadas |
 | `/api/ai/quick-capture` | POST | ai | ✅ QA | Capturador universal voz/texto (`[+] / Ctrl+K`): audio ≤ 4 MB o frase puntual en memoria → borrador tipado (`transaction`, `meal`, `task`, `schedule_block`, `journal_note`) validado con Zod |
