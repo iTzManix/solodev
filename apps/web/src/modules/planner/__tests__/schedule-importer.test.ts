@@ -22,7 +22,7 @@ describe('planner/server/schedule-importer', () => {
     expect(deepWork?.is_key_block).toBe(true);
 
     // Check Gym block mapped from emerald fill #FFD1F9E4
-    const gym = preview.blocks.find((b) => b.title.includes('Gym: Torso A'));
+    const gym = preview.blocks.find((b) => b.title.includes('Gym: Push A'));
     expect(gym?.category_slug).toBe('fitness');
     expect(gym?.start_time).toBe('07:00');
     expect(gym?.end_time).toBe('08:00');
@@ -34,8 +34,8 @@ describe('planner/server/schedule-importer', () => {
     expect(sleep).toBeTruthy();
 
     // Check Column J sections
-    expect(preview.build_habits.length).toBeGreaterThanOrEqual(5);
-    expect(preview.avoid_habits.length).toBeGreaterThanOrEqual(5);
+    expect(preview.build_habits).toHaveLength(6);
+    expect(preview.avoid_habits).toHaveLength(5);
     expect(preview.cycle_goals).toHaveLength(3);
     expect(preview.reading_queue).toHaveLength(4);
   });
@@ -61,7 +61,7 @@ describe('planner/server/schedule-importer', () => {
     const csv = [
       'Hrs.,Lunes,Martes,Miercoles,Jueves,Viernes,Sábado,Domingo,,Habitos Diarios (Check 20:45)',
       '07:00:00,Gym: Push A,Gym: Pull A,Gym: Legs A,Gym: Push B,Gym: Pull B,Gym: Legs B,Caminata,,Agua 3.0 - 3.5 L',
-      '07:30:00,Gym: Push A,Gym: Pull A,Gym: Legs A,Gym: Push B,Gym: Pull B,Gym: Legs B,Caminata,,0 Shorts/TikTok/Porn',
+      '07:30:00,Gym: Push A,Gym: Pull A,Gym: Legs A,Gym: Push B,Gym: Pull B,Gym: Legs B,Caminata,,"0 Shorts, Reels y TikTok"',
       '09:00:00,Deep Work #1,Deep Work #1,Deep Work #1,Deep Work #1,Deep Work #1,Sprint Go,Descanso,,Lectura 45 min antes de dormir',
       '10:00:00,,,,,,,,,"Top 3 Profesional (60 Días - Main Go)"',
       '10:30:00,,,,,,,,,"1. Startup MVP en Go + PostgreSQL"',
@@ -79,7 +79,7 @@ describe('planner/server/schedule-importer', () => {
     expect(preview.blocks.length).toBeGreaterThanOrEqual(4);
     expect(preview.build_habits.map((h) => h.name)).toContain('Agua 3.0 - 3.5 L');
     expect(preview.build_habits.map((h) => h.name)).toContain('Lectura 45 min antes de dormir');
-    expect(preview.avoid_habits.map((h) => h.name)).toContain('0 Shorts/TikTok/Porn');
+    expect(preview.avoid_habits.map((h) => h.name)).toContain('0 Shorts, Reels y TikTok');
     expect(preview.avoid_habits.map((h) => h.name)).toContain('Gastos impulsivos (Regla 48 h)');
     expect(preview.cycle_goals).toHaveLength(3);
     expect(preview.reading_queue).toEqual(['El bosón de Higgs', 'Historia del tiempo']);
