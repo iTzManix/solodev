@@ -24,26 +24,28 @@ com/solodev/app/
 │   ├── design/
 │   │   ├── SoloDevTokens.kt     # Paleta Dark/Light + 9 categorías semánticas + estados
 │   │   ├── SoloDevTheme.kt      # CompositionLocal + Material3 + barras del sistema
-│   │   └── SoloDevComponents.kt # SoloCard, SoloPageHeader, SoloPrimaryButton, SoloAccentButton, SoloTextField, SoloScoreBar, SoloBanner
+│   │   ├── SoloDevComponents.kt # SoloCard, SoloPageHeader, SoloPrimaryButton, SoloAccentButton, SoloTextField, SoloScoreBar, SoloBanner
+│   │   └── SoloDevPickers.kt    # SoloDatePickerField (calendario es-BO) y SoloTimePickerField (HH:mm al minuto) 100 % tokenizados
 │   ├── network/
 │   │   ├── SecureSessionStore.kt    # Cookies de sesión y email cifrados con Android Keystore (AES-256-GCM)
-│   │   └── AmplifyBackendClient.kt  # Better Auth (/auth/sign-in/email, /auth/token, /auth/sign-out) + Data API (/rest/*, /rest/rpc/*)
+│   │   └── AmplifyBackendClient.kt  # Better Auth + Data API (/rest/*, /rest/rpc/*) + Web API (/api/* con cookie/Origin)
+│   ├── notifications/           # LocalReminderScheduler + ReminderAlarmReceiver (AlarmManager)
+│   ├── timers/
+│   │   └── MindTimerService.kt  # Foreground Service (specialUse) para lectura y meditación en segundo plano
 │   └── time/
 │       └── LaPazTime.kt         # Fecha/hora en America/La_Paz + resolveCurrentActivity (incluye bloques que cruzan medianoche)
 ├── feature/
 │   ├── auth/
 │   │   └── LoginScreen.kt       # Login privado contra producción
-│   ├── hoy/
-│   │   ├── TodayModels.kt       # DTOs @Serializable de today_overview
-│   │   ├── TodayRepository.kt   # RPC today_overview + habit_logs + tasks + daily_checkins
-│   │   ├── HoyViewModel.kt      # Estado reactivo + actualizaciones optimistas
-│   │   └── HoyScreen.kt         # Punteo, Ahora · En curso, hábitos 1 toque, tareas, resumen 2x2 y Check-in 20:45
+│   ├── hoy/                     # (A1) Punteo, Ahora · En curso, hábitos 1 toque, tareas, resumen 2x2 y Check-in 20:45
 │   ├── planner/                 # (A2) Horario, Kanban, Hábitos, Ciclo 60d, Recordatorios nativos
 │   ├── shopping/                # (A2) Listas táctiles de compras BOB
 │   ├── money/                   # (A3) Billeteras BOB/USD, movimientos, presupuestos, Regla 48 h
-│   ├── fitness/                 # (A4) Sesiones, series, capturas desplazadas transitorias
-│   ├── nutrition/               # (A4) Comidas 1 toque, agua, código de barras CameraX/ML Kit, foto plato IA
-│   └── mind/                    # (A4) Libros, diario, meditación con Foreground Service
+│   ├── cuerpo/
+│   │   └── CuerpoScreen.kt      # (A4) Contenedor unificado Ejercicio | Nutrición
+│   ├── fitness/                 # (A4) Sesiones, series (1..N/W/D/F), BitmapRegionDecoder transitorio, medidas y metas
+│   ├── nutrition/               # (A4) Comidas 1 toque, agua, CommonFoodsCatalog (Bolivia/LatAm), CameraX+ML Kit barcode, foto plato IA
+│   └── mind/                    # (A4) Libros, diario, meditación con duración personalizada + MindTimerService
 └── ui/
     └── MainShell.kt             # Bottom nav (Hoy · Planner · [+] · Cuerpo · Más) + Quick Sheet [+] + Más/Ajustes
 ```
@@ -79,3 +81,30 @@ Pop-Location
 ```
 
 > **Nota importante:** `android run` debe ejecutarse desde `apps/android/app` (donde reside el módulo `:app`), no desde la raíz `apps/android`.
+
+## 5. Convenciones verificadas en dispositivo físico (hand-off para Fase A5)
+
+Estas reglas ya están probadas en teléfono real (`23117RA68G`, serial `betossxod6nrz9be`) y **no deben romperse** al implementar Fase A5:
+
+- **Leyenda exacta de series en Ejercicio (capturas desplazadas y UI):**
+  - **`1, 2, 3, ...` (cualquier número)** → siempre **series normales** (`set_type = "normal"`).
+  - **`W`** → **calentamiento** (`set_type = "warmup"`, badge ámbar).
+  - **`D`** → **descendiente** (`set_type = "dropset"`, badge morado).
+  - **`F`** → **al fallo** (`set_type = "failure"`, badge rojo).
+  - Las capturas largas se leen en memoria por franjas con **`BitmapRegionDecoder`** (`MAX_TILES = 16`, nunca decodificar 15 000 px de golpe ni escribir a disco) y filas huérfanas entre franjas se fusionan vía `"__continuation__"`. En el servidor (`apps/web/src/modules/fitness/server/parse-tile.ts`), `sanitizeRawTilePayload` normaliza fechas/duraciones/volúmenes/sentimientos/músculos en español antes de Zod (desplegado en producción `tlf1pg2aod`).
+- **Teclado, edge-to-edge e insets:**
+  - `android:windowSoftInputMode="adjustResize"` debe ir siempre en `<activity android:name=".MainActivity">`, **nunca** en `<application>`.
+  - `enableEdgeToEdge()` activo en `MainActivity.onCreate`.
+  - En `MainShell`, el contenedor principal dentro de `Scaffold` usa `.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()` (**sin** `.statusBarsPadding()` duplicado, porque `Scaffold` ya incluye el inset superior).
+  - Todo `ModalBottomSheet` con inputs debe usar `rememberModalBottomSheetState(skipPartiallyExpanded = true)`, `.imePadding()`, `.navigationBarsPadding()` y `.verticalScroll(rememberScrollState())`.
+  - Todo buscador debe declarar `KeyboardOptions(imeAction = ImeAction.Search)` y `KeyboardActions(onSearch = ...)` para buscar con la lupa del teclado en 1 toque.
+- **Pickers y Nutrición:**
+  - Usar siempre `SoloDatePickerField` y `SoloTimePickerField` ([SoloDevPickers.kt](file:///c:/dev/SoloDev/apps/android/app/src/main/kotlin/com/solodev/app/core/design/SoloDevPickers.kt)) en lugar de inputs manuales `YYYY-MM-DD`/`HH:MM`.
+  - Nutrición incluye catálogo local instantáneo sin acentos (`CommonFoodsCatalog.kt`, 75+ ingredientes sueltos y platos populares de Bolivia/LatAm como *pique macho, silpancho, salteña, papas fritas, carne molida*) fusionado con Local + Open Food Facts + USDA.
+- **Foreground Service en Android 14+ (targetSdk 37):**
+  - `MindTimerService` declara `foregroundServiceType="specialUse"` + `<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" ... />` y llama `ServiceCompat.startForeground` con `FOREGROUND_SERVICE_TYPE_SPECIAL_USE` en API 34+.
+- **Siguiente fase lista para arrancar en el nuevo chat — Fase A5:**
+  1. Desbloqueo biométrico opcional (`BiometricPrompt` + toggle en `Más/Ajustes`).
+  2. Widget de pantalla de inicio (`Jetpack Glance` con punteo de hoy, bloque actual/próximo y hábitos clave).
+  3. Captura rápida IA por voz/texto en `[+]` (`/api/ai/quick-capture`, audio en memoria ≤ 60 s / 4 MB, sin guardar archivo).
+  4. Caché local persistente para arranque instantáneo + ícono adaptativo propio + configuración de build `release` firmado.
