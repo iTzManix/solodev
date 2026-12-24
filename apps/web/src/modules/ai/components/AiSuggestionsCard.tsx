@@ -191,7 +191,7 @@ export function AiSuggestionsCard({
             <span className="font-mono tabular-nums">
               {current.meta.model}
               {current.meta.remainingLastHour !== undefined
-                ? ` · ${current.meta.remainingLastHour}/20 disp.`
+                ? ` · ${current.meta.remainingLastHour}/60 disp.`
                 : ''}
             </span>
           </div>

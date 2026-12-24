@@ -81,8 +81,10 @@ export function buildContentSecurityPolicy(options: {
 
 export function buildPermissionsPolicy(pathname: string): string {
   const allowCamera = pathname === '/nutricion' || pathname.startsWith('/nutricion/');
+  const allowMic = !isPublicRoute(pathname);
   const cameraValue = allowCamera ? '(self)' : '()';
-  return `camera=${cameraValue}, microphone=(), geolocation=(), payment=(), usb=()`;
+  const micValue = allowMic ? '(self)' : '()';
+  return `camera=${cameraValue}, microphone=${micValue}, geolocation=(), payment=(), usb=()`;
 }
 
 export function buildSecurityHeaders(options: {

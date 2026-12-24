@@ -2,7 +2,16 @@ export type AiProviderName = 'gemini' | 'openrouter' | 'none';
 
 export type AiStatus = 'ok' | 'fallback_ok' | 'rate_limited' | 'error' | 'disabled';
 
+export type AiTier = 'fast' | 'reasoning';
+
 export type AllowedImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
+
+export type AllowedAudioMime =
+  | 'audio/webm'
+  | 'audio/ogg'
+  | 'audio/mp4'
+  | 'audio/wav'
+  | 'audio/mpeg';
 
 export type AiVisionJsonRequest = {
   feature: string;
@@ -10,6 +19,16 @@ export type AiVisionJsonRequest = {
   userPrompt: string;
   imageBase64: string;
   mimeType: AllowedImageMime;
+  maxOutputTokens?: number;
+  timeoutMs?: number;
+};
+
+export type AiAudioJsonRequest = {
+  feature: string;
+  systemPrompt: string;
+  userPrompt: string;
+  audioBase64: string;
+  mimeType: AllowedAudioMime;
   maxOutputTokens?: number;
   timeoutMs?: number;
 };
@@ -44,6 +63,7 @@ export type AiVisionJsonFailure = {
     | 'AI_RATE_LIMITED'
     | 'AI_TIMEOUT'
     | 'AI_INVALID_JSON'
+    | 'AI_UNSUPPORTED'
     | 'AI_UPSTREAM_ERROR';
   message: string;
   status: number;
@@ -58,6 +78,7 @@ export type AiJsonResult = AiVisionJsonResult;
 export interface AiProvider {
   readonly name: AiProviderName;
   generateVisionJson(request: AiVisionJsonRequest): Promise<AiVisionJsonResult>;
+  generateAudioJson(request: AiAudioJsonRequest): Promise<AiJsonResult>;
   generateTextJson(request: AiTextJsonRequest): Promise<AiJsonResult>;
 }
 
@@ -67,6 +88,8 @@ export type AiStatusPayload = {
   provider: AiProviderName;
   primaryModel: string | null;
   fallbackModel: string | null;
+  fastModel: string | null;
+  reasoningModel: string | null;
   hourlyLimit: number;
   usedLastHour: number;
   remainingLastHour: number;
@@ -90,6 +113,90 @@ export type AiSuggestionsPayload = {
   summary: string;
   items: AiSuggestionItem[];
   caution?: string;
+  meta: {
+    provider: AiProviderName;
+    model: string;
+    fallbackUsed: boolean;
+    latencyMs: number;
+    remainingLastHour?: number;
+  };
+};
+
+export type QuickCaptureTransactionDraft = {
+  kind: 'transaction';
+  tx_kind: 'expense' | 'income' | 'transfer';
+  amount: number;
+  currency: 'BOB' | 'USD';
+  local_date: string;
+  description: string;
+  merchant: string;
+  notes: string;
+};
+
+export type QuickCaptureMealDraft = {
+  kind: 'meal';
+  slot: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+  label: string;
+  local_date: string;
+  kcal: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  is_clean_meal: boolean;
+  rule_one_third_ok: boolean;
+  notes: string;
+};
+
+export type QuickCaptureTaskDraft = {
+  kind: 'task';
+  title: string;
+  planned_date: string | null;
+  priority: 1 | 2 | 3 | 4;
+  estimate_min: number | null;
+  notes: string;
+};
+
+export type QuickCaptureScheduleBlockDraft = {
+  kind: 'schedule_block';
+  title: string;
+  local_date: string;
+  start_time: string;
+  end_time: string;
+  is_key_block: boolean;
+  location: string;
+  notes: string;
+};
+
+export type QuickCaptureJournalNoteDraft = {
+  kind: 'journal_note';
+  local_date: string;
+  title: string;
+  content_md: string;
+  tags: string[];
+};
+
+export type QuickCaptureDraft =
+  | QuickCaptureTransactionDraft
+  | QuickCaptureMealDraft
+  | QuickCaptureTaskDraft
+  | QuickCaptureScheduleBlockDraft
+  | QuickCaptureJournalNoteDraft;
+
+export type QuickCaptureApiResponse = {
+  transcript: string;
+  confidence: 'high' | 'medium' | 'low';
+  draft: QuickCaptureDraft;
+  meta: {
+    provider: AiProviderName;
+    model: string;
+    fallbackUsed: boolean;
+    latencyMs: number;
+    remainingLastHour?: number;
+  };
+};
+
+export type TranscribeApiResponse = {
+  text: string;
   meta: {
     provider: AiProviderName;
     model: string;

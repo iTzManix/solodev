@@ -183,7 +183,8 @@ export async function generateAiSuggestions(params: {
     feature: `ai_suggestions_${params.mode}`,
     systemPrompt: SYSTEM_PROMPT,
     userPrompt,
-    maxOutputTokens: 1200,
+    maxOutputTokens: 4096,
+    timeoutMs: 32_000,
     temperature: 0.35,
   });
 

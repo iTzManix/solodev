@@ -44,7 +44,7 @@ export function AiCapabilitiesCard({ aiEnabledProp }: { aiEnabledProp?: boolean 
     <Card id="ia">
       <CardHeader
         title="Asistente de IA: capacidades, límites y privacidad"
-        description="Totalmente opcional: toda la app funciona 100 % en modo manual si decides apagarla."
+        description="Enrutamiento híbrido según cuotas reales de Google AI Studio. Toda la app funciona en modo manual si la apagas."
         action={
           <span
             className={cn(
@@ -59,24 +59,27 @@ export function AiCapabilitiesCard({ aiEnabledProp }: { aiEnabledProp?: boolean 
       />
 
       {status ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
           <div className="rounded-sm border border-border-subtle bg-surface-2 px-3 py-2">
-            <p className="text-[11px] text-text-muted">Proveedor</p>
-            <p className="text-[13px] font-medium text-text-primary capitalize">
-              {status.provider === 'none' ? 'No configurado' : status.provider}
-            </p>
-          </div>
-          <div className="rounded-sm border border-border-subtle bg-surface-2 px-3 py-2">
-            <p className="text-[11px] text-text-muted">Modelo activo</p>
+            <p className="text-[11px] text-text-muted">Rápido / Multimodal</p>
             <p className="text-[12px] font-mono text-text-primary truncate">
-              {status.primaryModel ?? '—'}
+              {status.fastModel ?? '—'}
             </p>
+            <p className="text-[11px] text-text-muted">Visión, voz y captura rápida</p>
           </div>
-          <div className="col-span-2 sm:col-span-1 rounded-sm border border-border-subtle bg-surface-2 px-3 py-2">
-            <p className="text-[11px] text-text-muted">Cuota esta hora</p>
+          <div className="rounded-sm border border-border-subtle bg-surface-2 px-3 py-2">
+            <p className="text-[11px] text-text-muted">Razonamiento</p>
+            <p className="text-[12px] font-mono text-text-primary truncate">
+              {status.reasoningModel ?? '—'}
+            </p>
+            <p className="text-[11px] text-text-muted">Sugerencias (respaldo → rápido)</p>
+          </div>
+          <div className="rounded-sm border border-border-subtle bg-surface-2 px-3 py-2">
+            <p className="text-[11px] text-text-muted">Cuota interna (1 h)</p>
             <p className="text-[13px] font-mono tabular-nums text-text-primary">
               {status.remainingLastHour} / {status.hourlyLimit} disp.
             </p>
+            <p className="text-[11px] text-text-muted">Proveedor: {status.provider}</p>
           </div>
         </div>
       ) : null}
@@ -88,9 +91,10 @@ export function AiCapabilitiesCard({ aiEnabledProp }: { aiEnabledProp?: boolean 
             Qué puede hacer
           </p>
           <ul className="text-text-secondary space-y-1 leading-snug">
-            <li>• Leer capturas desplazadas de gym (series, pesos y PR).</li>
-            <li>• Estimar ingredientes y macros desde fotos de platos.</li>
-            <li>• Generar sugerencias en Hoy (foco / revisión semanal) y Nutrición (ideas y reemplazos).</li>
+            <li>• Leer capturas desplazadas de gym y fotos de platos.</li>
+            <li>• Captura universal por voz o texto en [+] / Ctrl+K (gasto, comida, tarea, bloque, nota).</li>
+            <li>• Dictado largo por voz en Diario y Notas de libros.</li>
+            <li>• Sugerencias IA en Hoy y Nutrición.</li>
           </ul>
         </div>
 
@@ -100,9 +104,9 @@ export function AiCapabilitiesCard({ aiEnabledProp }: { aiEnabledProp?: boolean 
             Límites honestos
           </p>
           <ul className="text-text-secondary space-y-1 leading-snug">
-            <li>• Máximo 20 solicitudes por hora (compartido entre módulos).</li>
-            <li>• Solo genera borradores o ideas: nunca guarda ni edita datos sin tu aprobación.</li>
-            <li>• Las fotos estiman macros aproximados (porción visual).</li>
+            <li>• Límite interno de 60 solicitudes/hora (compartido).</li>
+            <li>• Audio máx. 60 s / 4 MB por toma; fotos estiman macros aproximados.</li>
+            <li>• Siempre genera borradores editables: nunca guarda sin tu confirmación.</li>
           </ul>
         </div>
 
@@ -112,9 +116,9 @@ export function AiCapabilitiesCard({ aiEnabledProp }: { aiEnabledProp?: boolean 
             Privacidad estricta
           </p>
           <ul className="text-text-secondary space-y-1 leading-snug">
-            <li>• Las imágenes se procesan 100 % en memoria y se descartan al instante (no se guardan).</li>
-            <li>• Nunca se envían tus finanzas ni tus entradas de diario personal.</li>
-            <li>• Respaldo automático y control total desde Ajustes.</li>
+            <li>• Imágenes y audios se procesan 100 % en memoria y se descartan al instante.</li>
+            <li>• En captura rápida solo se envía la frase o audio puntual que tú dictas.</li>
+            <li>• Nunca se envía historial financiero ni entradas pasadas del diario.</li>
           </ul>
         </div>
       </div>

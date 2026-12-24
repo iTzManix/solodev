@@ -1,9 +1,28 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { Bold, Code, Eye, Heading2, Italic, List, PenLine, Quote } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bold,
+  Code,
+  Eye,
+  Heading2,
+  Italic,
+  List,
+  Loader2,
+  Mic,
+  PenLine,
+  Quote,
+  Square,
+} from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { SafeMarkdown } from '@/modules/mind/components/SafeMarkdown';
+import {
+  isBrowserSpeechSupported,
+  startBrowserSpeechFallback,
+  useVoiceRecorder,
+} from '@/modules/ai/hooks/use-voice-recorder';
+import type { TranscribeApiResponse } from '@/modules/ai/types';
+import { useToast } from '@/shared/ui/Toast';
 
 type EditorMode = 'write' | 'preview';
 
@@ -39,8 +58,96 @@ export function MarkdownEditor({
   maxLength?: number;
   minHeightClass?: string;
 }) {
+  const { toast } = useToast();
   const [mode, setMode] = useState<EditorMode>('write');
+  const [transcribing, setTranscribing] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const valueRef = useRef(value);
+
+  useEffect(() => {
+    valueRef.current = value;
+  }, [value]);
+
+  const insertDictatedText = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const current = valueRef.current;
+    const el = textareaRef.current;
+    if (el) {
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const before = current.slice(0, start);
+      const after = current.slice(end);
+      const prefixSpace = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+      const suffixSpace = after.length > 0 && !/^\s/.test(after) ? ' ' : '';
+      const next = `${before}${prefixSpace}${clean}${suffixSpace}${after}`.slice(0, maxLength);
+      onChange(next);
+      return;
+    }
+    const sep = current.trim().length > 0 ? '\n\n' : '';
+    onChange(`${current}${sep}${clean}`.slice(0, maxLength));
+  };
+
+  const handleTranscribeBlob = async (blob: Blob) => {
+    setTranscribing(true);
+    try {
+      const form = new FormData();
+      form.append('audio', blob, 'dictation.webm');
+      form.append('context', maxLength <= 10000 ? 'book_note' : 'journal');
+
+      const res = await fetch('/api/ai/transcribe', { method: 'POST', body: form });
+      const body = (await res.json().catch(() => null)) as
+        | TranscribeApiResponse
+        | { error?: { code?: string; message?: string } }
+        | null;
+
+      if (!res.ok || !body || !('text' in body)) {
+        const msg =
+          body && 'error' in body && body.error?.message
+            ? body.error.message
+            : 'No se pudo transcribir el audio.';
+        if ((res.status === 403 || res.status === 503) && isBrowserSpeechSupported()) {
+          toast('IA apagada: usando dictado local del navegador.', 'warning');
+          startBrowserSpeechFallback({
+            onResult: insertDictatedText,
+            onError: (errMsg) => toast(errMsg, 'danger'),
+          });
+          return;
+        }
+        toast(msg, 'warning');
+        return;
+      }
+
+      insertDictatedText(body.text);
+      toast('Dictado insertado', 'success');
+    } catch {
+      toast('Error de conexión al transcribir.', 'danger');
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const recorder = useVoiceRecorder({
+    maxSeconds: 60,
+    onAutoStop: (blob) => {
+      void handleTranscribeBlob(blob);
+    },
+  });
+
+  const handleToggleDictation = async () => {
+    if (transcribing) return;
+    if (recorder.state === 'recording') {
+      const blob = await recorder.stopRecording();
+      if (blob) {
+        await handleTranscribeBlob(blob);
+      }
+      return;
+    }
+    const started = await recorder.startRecording();
+    if (!started && recorder.error) {
+      toast(recorder.error, 'danger');
+    }
+  };
 
   const applyWrap = (prefix: string, suffix = '', fallback = 'texto') => {
     const el = textareaRef.current;
@@ -109,6 +216,37 @@ export function MarkdownEditor({
                 </button>
               );
             })}
+
+            <span className="w-px h-4 bg-border-subtle mx-1" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={() => void handleToggleDictation()}
+              disabled={transcribing}
+              aria-label={recorder.state === 'recording' ? 'Detener dictado' : 'Dictar por voz'}
+              title="Dictado por voz (audio en memoria, no se guarda)"
+              className={cn(
+                'inline-flex items-center gap-1 px-2 h-7 rounded-xs border text-[11px] font-medium cursor-pointer transition-colors disabled:opacity-50',
+                recorder.state === 'recording'
+                  ? 'border-status-danger bg-status-danger-bg text-status-danger'
+                  : 'border-border-default bg-surface-1 text-text-secondary hover:text-text-primary hover:bg-surface-2',
+              )}
+            >
+              {transcribing ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : recorder.state === 'recording' ? (
+                <Square className="size-3 fill-current" />
+              ) : (
+                <Mic className="size-3.5" strokeWidth={1.75} />
+              )}
+              <span className="font-mono tabular-nums">
+                {transcribing
+                  ? '…'
+                  : recorder.state === 'recording'
+                    ? `00:${String(recorder.elapsedSec).padStart(2, '0')}`
+                    : 'Dictar'}
+              </span>
+            </button>
           </div>
         ) : null}
       </div>

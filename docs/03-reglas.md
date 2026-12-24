@@ -86,15 +86,15 @@
 
 1. La IA es **opcional**: toda funcionalidad con IA **DEBE** tener flujo manual y la app **DEBE** operar con `ai_enabled = false`.
 2. Llamadas **solo** desde `modules/ai/server`. La clave nunca llega al cliente.
-3. **Minimización de datos:** enviar únicamente el fragmento imprescindible (ej. cada franja de captura de gym o la foto del plato de comida, descartadas de memoria tras responder). **NO DEBE** enviarse: historial financiero completo, diario personal, correo electrónico ni IDs internos.
+3. **Minimización de datos:** enviar únicamente el fragmento imprescindible (ej. cada franja de captura de gym, foto del plato o el audio/frase puntual de captura rápida o dictado, descartados de memoria tras responder). **NO DEBE** enviarse: historial financiero completo, entradas pasadas del diario personal, correo electrónico ni IDs internos.
 4. Toda salida de IA es entrada no confiable: validar con Zod, ejecutar validación cruzada (en gym: suma de series y volumen vs. cabecera) y mostrar borrador para confirmación humana. **La IA nunca escribe directo en la base.**
 5. Mitigar *prompt injection* delimitando el contenido del usuario e instruyendo explícitamente al modelo que no ejecute órdenes contenidas en él.
-6. Rate limit por ruta (ej. 20 req/hora) + auditoría en `ai_requests` sin almacenar prompts.
+6. Rate limit interno por ruta (60 req/hora compartido) + auditoría en `ai_requests` sin almacenar prompts, imágenes ni audio.
 
 ## 8. Seguridad HTTP
 
 1. **CSP estricta con nonce** configurada en Next.js (`src/proxy.ts`, ya que `amplify.jsonc` no define cabeceras): `default-src 'self'`; `script-src 'self' 'nonce-…'`; `connect-src 'self'` + `AMPLIFY_BACKEND_URL`; `img-src 'self' data: blob:`; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`. En Next.js 16.2+, `src/proxy.ts` **DEBE** reenviar `Content-Security-Policy` (junto a `x-nonce`) en `requestHeaders` para que Next.js inyecte el nonce en sus scripts internos de hidratación; `<meta name="theme-color">` y el `<script nonce>` del tema en `<head>` llevan `suppressHydrationWarning`.
-2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras y foto transitoria de platos).
+2. Cabeceras obligatorias: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (cámara permitida solo en `/nutricion` para escáner de códigos de barras y foto transitoria de platos; micrófono `microphone=(self)` solo en rutas autenticadas para captura rápida y dictado).
 3. Mutaciones en route handlers: solo `POST`/`PATCH`/`DELETE`, validando sesión y cabecera `Origin`.
 4. Auditoría de dependencias: `bun audit` y `govulncheck` en CI + Dependabot en GitHub.
 

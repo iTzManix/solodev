@@ -82,7 +82,8 @@ const modelIdSchema = z
 const aiEnvSchema = z.object({
   GEMINI_API_KEY: z.string().trim().min(10).optional(),
   GEMINI_MODEL_PRIMARY: modelIdSchema.default('gemini-3.1-flash-lite'),
-  GEMINI_MODEL_FALLBACK: modelIdSchema.default('gemini-2.5-flash'),
+  GEMINI_MODEL_REASONING: modelIdSchema.default('gemini-helium'),
+  GEMINI_MODEL_FALLBACK: modelIdSchema.default('gemini-helium'),
   OPENROUTER_API_KEY: z.string().trim().min(10).optional(),
   OPENROUTER_MODEL_VISION: modelIdSchema.default('google/gemma-3-27b-it:free'),
 });
@@ -98,6 +99,7 @@ export function readAiEnv(): AiEnv {
   const parsed = aiEnvSchema.safeParse({
     GEMINI_API_KEY: optionalNonEmpty(process.env.GEMINI_API_KEY),
     GEMINI_MODEL_PRIMARY: optionalNonEmpty(process.env.GEMINI_MODEL_PRIMARY),
+    GEMINI_MODEL_REASONING: optionalNonEmpty(process.env.GEMINI_MODEL_REASONING),
     GEMINI_MODEL_FALLBACK: optionalNonEmpty(process.env.GEMINI_MODEL_FALLBACK),
     OPENROUTER_API_KEY: optionalNonEmpty(process.env.OPENROUTER_API_KEY),
     OPENROUTER_MODEL_VISION: optionalNonEmpty(process.env.OPENROUTER_MODEL_VISION),
@@ -108,7 +110,8 @@ export function readAiEnv(): AiEnv {
   return {
     GEMINI_API_KEY: undefined,
     GEMINI_MODEL_PRIMARY: 'gemini-3.1-flash-lite',
-    GEMINI_MODEL_FALLBACK: 'gemini-2.5-flash',
+    GEMINI_MODEL_REASONING: 'gemini-helium',
+    GEMINI_MODEL_FALLBACK: 'gemini-helium',
     OPENROUTER_API_KEY: undefined,
     OPENROUTER_MODEL_VISION: 'google/gemma-3-27b-it:free',
   };

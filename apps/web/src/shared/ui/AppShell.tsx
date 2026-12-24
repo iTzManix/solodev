@@ -32,6 +32,7 @@ import { Sheet } from '@/shared/ui/Sheet';
 import { ThemeToggle } from '@/shared/ui/ThemeToggle';
 import { UserSessionProvider } from '@/shared/ui/UserSessionContext';
 import { ActiveTimersWatcher } from '@/modules/mind/components/ActiveTimersWatcher';
+import { QuickCapturePanel } from '@/modules/ai';
 
 type NavItem = {
   href: string;
@@ -302,8 +303,9 @@ export function AppShell({
         open={quickOpen}
         onClose={() => setQuickOpen(false)}
         title="Registro rápido"
-        description="Accesos directos para capturar en menos de 10 segundos"
+        description="Dicta, escribe o elige un acceso directo en menos de 10 segundos"
       >
+        <QuickCapturePanel onSaved={() => setQuickOpen(false)} />
         <div className="flex flex-col gap-2">
           {[
             {

@@ -7,7 +7,7 @@ import {
 import { logger } from '@/shared/lib/logger';
 import { recordAiRequest } from '@/modules/ai/server/audit';
 import { createAiProvider } from '@/modules/ai/server/provider-factory';
-import { checkAiRateLimit } from '@/modules/ai/server/rate-limit';
+import { AI_HOURLY_LIMIT, checkAiRateLimit } from '@/modules/ai/server/rate-limit';
 import { MAX_TILE_BYTES, MAX_TILES } from '@/modules/fitness/lib/tile-slicer';
 import { detectImageMimeFromBytes } from '@/modules/fitness/server/image-magic';
 import { parseFitnessTileBuffer } from '@/modules/fitness/server/parse-tile';
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
   const rate = await checkAiRateLimit({
     ownerId: session.user.id,
     client: dbClient,
-    limit: 20,
+    limit: AI_HOURLY_LIMIT,
   });
 
   if (!rate.allowed) {
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
       {
         error: {
           code: 'AI_RATE_LIMITED',
-          message: 'Límite de 20 análisis de IA por hora alcanzado. Intenta más tarde o registra manual.',
+          message: `Límite de ${AI_HOURLY_LIMIT} análisis de IA por hora alcanzado. Intenta más tarde o registra manual.`,
         },
       },
       { status: 429 },

@@ -1,4 +1,5 @@
 export type {
+  AiAudioJsonRequest,
   AiJsonResult,
   AiProvider,
   AiProviderName,
@@ -8,11 +9,17 @@ export type {
   AiSuggestionMode,
   AiSuggestionsPayload,
   AiTextJsonRequest,
+  AiTier,
   AiVisionJsonFailure,
   AiVisionJsonRequest,
   AiVisionJsonResult,
   AiVisionJsonSuccess,
+  AllowedAudioMime,
   AllowedImageMime,
+  QuickCaptureApiResponse,
+  QuickCaptureDraft,
+  TranscribeApiResponse,
 } from './types';
 export { AiCapabilitiesCard } from './components/AiCapabilitiesCard';
 export { AiSuggestionsCard } from './components/AiSuggestionsCard';
+export { QuickCapturePanel } from './components/QuickCapturePanel';

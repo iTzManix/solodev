@@ -21,10 +21,15 @@ describe('shared/lib/security', () => {
     expect(csp).toContain("object-src 'none'");
   });
 
-  test('allows camera Permissions-Policy only on /nutricion', () => {
+  test('allows camera only on /nutricion and microphone on authenticated routes', () => {
     expect(buildPermissionsPolicy('/nutricion')).toContain('camera=(self)');
+    expect(buildPermissionsPolicy('/nutricion')).toContain('microphone=(self)');
     expect(buildPermissionsPolicy('/hoy')).toContain('camera=()');
+    expect(buildPermissionsPolicy('/hoy')).toContain('microphone=(self)');
+    expect(buildPermissionsPolicy('/mente')).toContain('microphone=(self)');
     expect(buildPermissionsPolicy('/login')).toContain('camera=()');
+    expect(buildPermissionsPolicy('/login')).toContain('microphone=()');
+    expect(buildPermissionsPolicy('/offline')).toContain('microphone=()');
   });
 
   test('blocks open redirects in next param', () => {

@@ -1,11 +1,12 @@
 import { readAiEnv } from '@/shared/config/env';
-import type { AiProvider } from '@/modules/ai/types';
+import type { AiProvider, AiTier } from '@/modules/ai/types';
 import { GeminiProvider } from '@/modules/ai/server/gemini-provider';
 import { NullProvider } from '@/modules/ai/server/null-provider';
 import { OpenRouterProvider } from '@/modules/ai/server/openrouter-provider';
 
 export function createAiProvider(options: {
   aiEnabled: boolean;
+  tier?: AiTier;
   fetchImpl?: typeof fetch;
 }): AiProvider {
   if (!options.aiEnabled) {
@@ -13,12 +14,18 @@ export function createAiProvider(options: {
   }
 
   const env = readAiEnv();
+  const tier = options.tier ?? 'fast';
 
   if (env.GEMINI_API_KEY) {
+    const primaryModel =
+      tier === 'reasoning' ? env.GEMINI_MODEL_REASONING : env.GEMINI_MODEL_PRIMARY;
+    const fallbackModel =
+      tier === 'reasoning' ? env.GEMINI_MODEL_PRIMARY : env.GEMINI_MODEL_FALLBACK;
+
     return new GeminiProvider({
       apiKey: env.GEMINI_API_KEY,
-      primaryModel: env.GEMINI_MODEL_PRIMARY,
-      fallbackModel: env.GEMINI_MODEL_FALLBACK,
+      primaryModel,
+      fallbackModel,
       fetchImpl: options.fetchImpl,
     });
   }

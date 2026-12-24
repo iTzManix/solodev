@@ -3,6 +3,7 @@ import {
   extractJsonFromModelText,
   GeminiProvider,
 } from '@/modules/ai/server/gemini-provider';
+import { createAiProvider } from '@/modules/ai/server/provider-factory';
 import { NullProvider } from '@/modules/ai/server/null-provider';
 import {
   checkInMemoryRateLimit,
@@ -156,11 +157,89 @@ describe('modules/ai', () => {
     expect(modelsHit.length).toBe(2);
   });
 
-  test('NullProvider returns AI_DISABLED for vision and text when disabled', async () => {
+  test('GeminiProvider generateAudioJson sends inlineData with audio mimeType', async () => {
+    let bodySent = '';
+    const mockFetch: typeof fetch = async (_input, init) => {
+      bodySent = String(init?.body ?? '');
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"text":"Hola mundo"}' }] } }],
+          usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 15 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiProvider({
+      apiKey: 'test-gemini-key-12345',
+      primaryModel: 'gemini-3.1-flash-lite',
+      fallbackModel: 'gemini-helium',
+      fetchImpl: mockFetch,
+    });
+
+    const result = await provider.generateAudioJson({
+      feature: 'ai_transcribe_audio',
+      systemPrompt: 'sys',
+      userPrompt: 'transcribe',
+      audioBase64: 'GkXfow==',
+      mimeType: 'audio/webm',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(bodySent).toContain('"mimeType":"audio/webm"');
+    expect(bodySent).toContain('"inlineData"');
+  });
+
+  test('createAiProvider routes fast tier to primary and reasoning tier to helium', async () => {
+    const prevKey = process.env.GEMINI_API_KEY;
+    const prevPrimary = process.env.GEMINI_MODEL_PRIMARY;
+    const prevReasoning = process.env.GEMINI_MODEL_REASONING;
+    const prevFallback = process.env.GEMINI_MODEL_FALLBACK;
+    process.env.GEMINI_API_KEY = 'test-gemini-key-123456';
+    process.env.GEMINI_MODEL_PRIMARY = 'gemini-3.1-flash-lite';
+    process.env.GEMINI_MODEL_REASONING = 'gemini-helium';
+    process.env.GEMINI_MODEL_FALLBACK = 'gemini-helium';
+
+    try {
+      const hitUrls: string[] = [];
+      const mockFetch: typeof fetch = async (input) => {
+        hitUrls.push(String(input));
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+            usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      };
+
+      const fast = createAiProvider({ aiEnabled: true, tier: 'fast', fetchImpl: mockFetch });
+      const reasoning = createAiProvider({ aiEnabled: true, tier: 'reasoning', fetchImpl: mockFetch });
+
+      await fast.generateTextJson({ feature: 'f', systemPrompt: 's', userPrompt: 'u' });
+      await reasoning.generateTextJson({ feature: 'r', systemPrompt: 's', userPrompt: 'u' });
+
+      expect(hitUrls[0]).toContain('gemini-3.1-flash-lite:generateContent');
+      expect(hitUrls[1]).toContain('gemini-helium:generateContent');
+    } finally {
+      if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevKey;
+      if (prevPrimary === undefined) delete process.env.GEMINI_MODEL_PRIMARY;
+      else process.env.GEMINI_MODEL_PRIMARY = prevPrimary;
+      if (prevReasoning === undefined) delete process.env.GEMINI_MODEL_REASONING;
+      else process.env.GEMINI_MODEL_REASONING = prevReasoning;
+      if (prevFallback === undefined) delete process.env.GEMINI_MODEL_FALLBACK;
+      else process.env.GEMINI_MODEL_FALLBACK = prevFallback;
+    }
+  });
+
+  test('NullProvider returns AI_DISABLED for vision, audio and text when disabled', async () => {
     const provider = new NullProvider('disabled');
     const visionResult = await provider.generateVisionJson();
+    const audioResult = await provider.generateAudioJson();
     const textResult = await provider.generateTextJson();
     expect(visionResult.ok).toBe(false);
+    expect(audioResult.ok).toBe(false);
     expect(textResult.ok).toBe(false);
     if (!textResult.ok) {
       expect(textResult.code).toBe('AI_DISABLED');

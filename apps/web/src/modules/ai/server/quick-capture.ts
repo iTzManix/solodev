@@ -1,0 +1,246 @@
+import { z } from 'zod';
+import type {
+  AiProvider,
+  AiVisionJsonFailure,
+  AllowedAudioMime,
+} from '@/modules/ai/types';
+
+const localDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (YYYY-MM-DD)');
+const timeHHMMSchema = z.string().regex(/^\d{2}:\d{2}$/, 'Hora inválida (HH:MM)');
+
+export const quickCaptureTextRequestSchema = z.object({
+  text: z.string().trim().min(2, 'Escribe al menos 2 caracteres.').max(1000),
+  localDate: localDateSchema,
+});
+
+const transactionDraftSchema = z.object({
+  kind: z.literal('transaction'),
+  tx_kind: z.enum(['expense', 'income', 'transfer']).default('expense'),
+  amount: z.number().positive().max(999_999_999),
+  currency: z.enum(['BOB', 'USD']).default('BOB'),
+  local_date: localDateSchema,
+  description: z.string().trim().max(200).default(''),
+  merchant: z.string().trim().max(120).default(''),
+  notes: z.string().trim().max(1000).default(''),
+});
+
+const mealDraftSchema = z.object({
+  kind: z.literal('meal'),
+  slot: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('lunch'),
+  label: z.string().trim().min(1).max(200),
+  local_date: localDateSchema,
+  kcal: z.number().min(0).max(5000).nullable().default(null),
+  protein_g: z.number().min(0).max(500).nullable().default(null),
+  carbs_g: z.number().min(0).max(1000).nullable().default(null),
+  fat_g: z.number().min(0).max(500).nullable().default(null),
+  is_clean_meal: z.boolean().default(true),
+  rule_one_third_ok: z.boolean().default(false),
+  notes: z.string().trim().max(1000).default(''),
+});
+
+const taskDraftSchema = z.object({
+  kind: z.literal('task'),
+  title: z.string().trim().min(1).max(200),
+  planned_date: localDateSchema.nullable().default(null),
+  priority: z
+    .number()
+    .int()
+    .min(1)
+    .max(4)
+    .transform((n) => n as 1 | 2 | 3 | 4)
+    .default(2),
+  estimate_min: z.number().int().min(1).max(1440).nullable().default(null),
+  notes: z.string().trim().max(2000).default(''),
+});
+
+const scheduleBlockDraftSchema = z.object({
+  kind: z.literal('schedule_block'),
+  title: z.string().trim().min(1).max(200),
+  local_date: localDateSchema,
+  start_time: timeHHMMSchema,
+  end_time: timeHHMMSchema,
+  is_key_block: z.boolean().default(false),
+  location: z.string().trim().max(200).default(''),
+  notes: z.string().trim().max(1000).default(''),
+});
+
+const journalNoteDraftSchema = z.object({
+  kind: z.literal('journal_note'),
+  local_date: localDateSchema,
+  title: z.string().trim().max(200).default(''),
+  content_md: z.string().trim().min(1).max(5000),
+  tags: z.array(z.string().trim().min(1).max(32)).max(8).default([]),
+});
+
+export const quickCaptureDraftSchema = z.discriminatedUnion('kind', [
+  transactionDraftSchema,
+  mealDraftSchema,
+  taskDraftSchema,
+  scheduleBlockDraftSchema,
+  journalNoteDraftSchema,
+]);
+
+export const quickCaptureModelResponseSchema = z.object({
+  transcript: z.string().trim().min(1).max(2000),
+  confidence: z.enum(['high', 'medium', 'low']).default('medium'),
+  draft: quickCaptureDraftSchema,
+});
+
+function buildSystemPrompt(localDate: string): string {
+  return `Eres el capturador universal de solodev (usuario en La Paz, Bolivia; hoy es ${localDate}).
+Tu trabajo es convertir UNA frase corta (texto o audio) en un borrador estructurado para que el usuario lo confirme.
+Devuelve EXCLUSIVAMENTE un objeto JSON válido con esta forma exacta:
+{
+  "transcript": "Texto limpio fiel de lo que dijo o escribió el usuario",
+  "confidence": "high" | "medium" | "low",
+  "draft": { ... uno de los 5 tipos abajo ... }
+}
+
+Tipos permitidos en "draft":
+1. Dinero (si menciona gasto, compra, pago, ingreso, cobro, transferencia, bs, bolivianos, dólares, usd):
+   { "kind": "transaction", "tx_kind": "expense"|"income"|"transfer", "amount": number>0, "currency": "BOB"|"USD", "local_date": "YYYY-MM-DD", "description": "string", "merchant": "string", "notes": "" }
+   - Moneda por defecto: "BOB". Usa "USD" solo si menciona dólares, $, o USD.
+   - Si no menciona fecha explícita, usa "${localDate}".
+2. Comida (si describe comida/bebida/alimento ingerido sin ser un gasto):
+   { "kind": "meal", "slot": "breakfast"|"lunch"|"dinner"|"snack", "label": "string", "local_date": "YYYY-MM-DD", "kcal": number|null, "protein_g": number|null, "carbs_g": number|null, "fat_g": number|null, "is_clean_meal": boolean, "rule_one_third_ok": boolean, "notes": "" }
+   - Estima kcal/macros razonables si es claro (ej. almuerzo casero, salteña, api, pollo con arroz, huevos), o null si no se puede estimar.
+3. Tarea (si es un pendiente por hacer):
+   { "kind": "task", "title": "string", "planned_date": "YYYY-MM-DD"|null, "priority": 1|2|3|4, "estimate_min": number|null, "notes": "" }
+4. Bloque horario (si incluye hora de inicio o rango horario en un día):
+   { "kind": "schedule_block", "title": "string", "local_date": "YYYY-MM-DD", "start_time": "HH:MM", "end_time": "HH:MM", "is_key_block": boolean, "location": "", "notes": "" }
+   - Si solo dice hora de inicio, asume 60 min de duración.
+5. Nota / Diario (si es una reflexión, idea o nota personal):
+   { "kind": "journal_note", "local_date": "YYYY-MM-DD", "title": "string", "content_md": "string", "tags": ["tag1"] }
+
+Reglas:
+- Responde siempre en español natural conservando términos técnicos en inglés (ej. Go, PR, Docker, API).
+- No inventes datos financieros ni personales que no estén en la entrada.`;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString('base64');
+}
+
+export async function parseQuickCaptureText(params: {
+  provider: AiProvider;
+  text: string;
+  localDate: string;
+}): Promise<
+  | {
+      ok: true;
+      parsed: z.infer<typeof quickCaptureModelResponseSchema>;
+      meta: {
+        provider: AiProvider['name'];
+        model: string;
+        inputTokens: number;
+        outputTokens: number;
+        latencyMs: number;
+        fallbackUsed: boolean;
+      };
+    }
+  | { ok: false; failure: AiVisionJsonFailure }
+> {
+  const res = await params.provider.generateTextJson({
+    feature: 'ai_quick_capture_text',
+    systemPrompt: buildSystemPrompt(params.localDate),
+    userPrompt: `Entrada del usuario:\n${params.text}`,
+    maxOutputTokens: 1500,
+    temperature: 0.1,
+  });
+
+  if (!res.ok) return { ok: false, failure: res };
+
+  const validated = quickCaptureModelResponseSchema.safeParse(res.data);
+  if (!validated.success) {
+    return {
+      ok: false,
+      failure: {
+        ok: false,
+        provider: res.provider,
+        model: res.model,
+        code: 'AI_INVALID_JSON',
+        message: 'No pude interpretar esa frase como un registro válido. Intenta ser más específico.',
+        status: 502,
+        latencyMs: res.latencyMs,
+        inputTokens: res.inputTokens,
+        outputTokens: res.outputTokens,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    parsed: validated.data,
+    meta: {
+      provider: res.provider,
+      model: res.model,
+      inputTokens: res.inputTokens,
+      outputTokens: res.outputTokens,
+      latencyMs: res.latencyMs,
+      fallbackUsed: res.fallbackUsed,
+    },
+  };
+}
+
+export async function parseQuickCaptureAudio(params: {
+  provider: AiProvider;
+  audioBytes: Uint8Array;
+  mimeType: AllowedAudioMime;
+  localDate: string;
+}): Promise<
+  | {
+      ok: true;
+      parsed: z.infer<typeof quickCaptureModelResponseSchema>;
+      meta: {
+        provider: AiProvider['name'];
+        model: string;
+        inputTokens: number;
+        outputTokens: number;
+        latencyMs: number;
+        fallbackUsed: boolean;
+      };
+    }
+  | { ok: false; failure: AiVisionJsonFailure }
+> {
+  const res = await params.provider.generateAudioJson({
+    feature: 'ai_quick_capture_audio',
+    systemPrompt: buildSystemPrompt(params.localDate),
+    userPrompt: 'Transcribe este audio corto en español y clasifícalo en el JSON solicitado.',
+    audioBase64: bytesToBase64(params.audioBytes),
+    mimeType: params.mimeType,
+    maxOutputTokens: 2048,
+  });
+
+  if (!res.ok) return { ok: false, failure: res };
+
+  const validated = quickCaptureModelResponseSchema.safeParse(res.data);
+  if (!validated.success) {
+    return {
+      ok: false,
+      failure: {
+        ok: false,
+        provider: res.provider,
+        model: res.model,
+        code: 'AI_INVALID_JSON',
+        message: 'No pude estructurar el audio en un registro válido. Intenta de nuevo o escríbelo.',
+        status: 502,
+        latencyMs: res.latencyMs,
+        inputTokens: res.inputTokens,
+        outputTokens: res.outputTokens,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    parsed: validated.data,
+    meta: {
+      provider: res.provider,
+      model: res.model,
+      inputTokens: res.inputTokens,
+      outputTokens: res.outputTokens,
+      latencyMs: res.latencyMs,
+      fallbackUsed: res.fallbackUsed,
+    },
+  };
+}

@@ -1,7 +1,8 @@
 import type { BackendClient } from '@aws-amplifygen3/backend-client-js';
 import type { Database } from '@/shared/types/database';
 
-const DEFAULT_LIMIT_PER_HOUR = 20;
+export const AI_HOURLY_LIMIT = 60;
+const DEFAULT_LIMIT_PER_HOUR = AI_HOURLY_LIMIT;
 const WINDOW_MS = 60 * 60 * 1000;
 
 const inMemoryHits = new Map<string, number[]>();

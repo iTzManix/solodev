@@ -2,9 +2,9 @@ import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { readAiEnv } from '@/shared/config/env';
 import { createUserBackendClient, getServerSessionContext } from '@/shared/lib/server-auth';
+import { AI_HOURLY_LIMIT } from '@/modules/ai/server/rate-limit';
 import type { AiProviderName, AiStatusPayload } from '@/modules/ai/types';
 
-const HOURLY_LIMIT = 20;
 const WINDOW_MS = 60 * 60 * 1000;
 
 export async function GET() {
@@ -47,7 +47,7 @@ export async function GET() {
         .select('id')
         .gte('created_at', sinceIso)
         .in('status', ['ok', 'fallback_ok', 'error'])
-        .limit(HOURLY_LIMIT + 1),
+        .limit(AI_HOURLY_LIMIT + 1),
     ]);
 
     if (profileRes.data) {
@@ -58,20 +58,30 @@ export async function GET() {
     }
   }
 
+  const fastModel =
+    provider === 'gemini'
+      ? env.GEMINI_MODEL_PRIMARY
+      : provider === 'openrouter'
+        ? env.OPENROUTER_MODEL_VISION
+        : null;
+  const reasoningModel =
+    provider === 'gemini'
+      ? env.GEMINI_MODEL_REASONING
+      : provider === 'openrouter'
+        ? env.OPENROUTER_MODEL_VISION
+        : null;
+
   const payload: AiStatusPayload = {
     aiEnabled,
     configured,
     provider,
-    primaryModel:
-      provider === 'gemini'
-        ? env.GEMINI_MODEL_PRIMARY
-        : provider === 'openrouter'
-          ? env.OPENROUTER_MODEL_VISION
-          : null,
+    primaryModel: fastModel,
     fallbackModel: provider === 'gemini' ? env.GEMINI_MODEL_FALLBACK : null,
-    hourlyLimit: HOURLY_LIMIT,
+    fastModel,
+    reasoningModel,
+    hourlyLimit: AI_HOURLY_LIMIT,
     usedLastHour,
-    remainingLastHour: Math.max(0, HOURLY_LIMIT - usedLastHour),
+    remainingLastHour: Math.max(0, AI_HOURLY_LIMIT - usedLastHour),
   };
 
   return NextResponse.json(payload, {

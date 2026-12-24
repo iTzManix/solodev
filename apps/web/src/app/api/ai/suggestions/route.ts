@@ -7,7 +7,7 @@ import {
 import { logger } from '@/shared/lib/logger';
 import { recordAiRequest } from '@/modules/ai/server/audit';
 import { createAiProvider } from '@/modules/ai/server/provider-factory';
-import { checkAiRateLimit } from '@/modules/ai/server/rate-limit';
+import { AI_HOURLY_LIMIT, checkAiRateLimit } from '@/modules/ai/server/rate-limit';
 import {
   aiSuggestionsRequestSchema,
   generateAiSuggestions,
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
   const rate = await checkAiRateLimit({
     ownerId: session.user.id,
     client: dbClient,
-    limit: 20,
+    limit: AI_HOURLY_LIMIT,
   });
 
   if (!rate.allowed) {
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
       {
         error: {
           code: 'AI_RATE_LIMITED',
-          message: 'Límite de 20 solicitudes de IA por hora alcanzado. Intenta más tarde.',
+          message: `Límite de ${AI_HOURLY_LIMIT} solicitudes de IA por hora alcanzado. Intenta más tarde.`,
         },
       },
       { status: 429 },
@@ -204,7 +204,7 @@ export async function POST(request: Request) {
     };
   }
 
-  const provider = createAiProvider({ aiEnabled: true });
+  const provider = createAiProvider({ aiEnabled: true, tier: 'reasoning' });
   const result = await generateAiSuggestions({ provider, mode, context });
 
   if (!result.ok) {

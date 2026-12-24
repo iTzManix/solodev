@@ -1,4 +1,5 @@
 import type {
+  AiAudioJsonRequest,
   AiJsonResult,
   AiProvider,
   AiTextJsonRequest,
@@ -8,7 +9,7 @@ import type {
 } from '@/modules/ai/types';
 
 const GEMINI_API_HOST = 'https://generativelanguage.googleapis.com/v1beta/models/';
-const DEFAULT_TIMEOUT_MS = 22_000;
+const DEFAULT_TIMEOUT_MS = 30_000;
 const FALLBACK_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
 
 type GeminiResponsePayload = {
@@ -67,12 +68,31 @@ export class GeminiProvider implements AiProvider {
     });
   }
 
+  async generateAudioJson(request: AiAudioJsonRequest): Promise<AiJsonResult> {
+    return this.runWithFallback({
+      systemPrompt: request.systemPrompt,
+      parts: [
+        { text: request.userPrompt },
+        {
+          inlineData: {
+            mimeType: request.mimeType,
+            data: request.audioBase64,
+          },
+        },
+      ],
+      temperature: 0.1,
+      maxOutputTokens: request.maxOutputTokens ?? 2048,
+      timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      emptyMessage: 'Gemini devolvió una respuesta vacía para este audio.',
+    });
+  }
+
   async generateTextJson(request: AiTextJsonRequest): Promise<AiJsonResult> {
     return this.runWithFallback({
       systemPrompt: request.systemPrompt,
       parts: [{ text: request.userPrompt }],
       temperature: request.temperature ?? 0.35,
-      maxOutputTokens: request.maxOutputTokens ?? 1500,
+      maxOutputTokens: request.maxOutputTokens ?? 4096,
       timeoutMs: request.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       emptyMessage: 'Gemini devolvió una respuesta vacía.',
     });

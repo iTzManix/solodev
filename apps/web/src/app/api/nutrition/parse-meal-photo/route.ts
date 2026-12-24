@@ -8,7 +8,7 @@ import { detectImageMimeFromBytes } from '@/shared/lib/image-magic';
 import { logger } from '@/shared/lib/logger';
 import { recordAiRequest } from '@/modules/ai/server/audit';
 import { createAiProvider } from '@/modules/ai/server/provider-factory';
-import { checkAiRateLimit } from '@/modules/ai/server/rate-limit';
+import { AI_HOURLY_LIMIT, checkAiRateLimit } from '@/modules/ai/server/rate-limit';
 import { MAX_MEAL_PHOTO_BYTES } from '@/modules/nutrition/lib/calculations';
 import { MEAL_SLOTS } from '@/modules/nutrition/schemas';
 import { parseMealPhotoBuffer } from '@/modules/nutrition/server/parse-meal-photo';
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   const rate = await checkAiRateLimit({
     ownerId: session.user.id,
     client: dbClient,
-    limit: 20,
+    limit: AI_HOURLY_LIMIT,
   });
 
   if (!rate.allowed) {
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
       {
         error: {
           code: 'AI_RATE_LIMITED',
-          message: 'Límite de 20 análisis de IA por hora alcanzado. Usa registro manual.',
+          message: `Límite de ${AI_HOURLY_LIMIT} análisis de IA por hora alcanzado. Usa registro manual.`,
         },
       },
       { status: 429 },

@@ -33,6 +33,10 @@ export class NullProvider implements AiProvider {
     return this.buildFailure();
   }
 
+  async generateAudioJson(): Promise<AiJsonResult> {
+    return this.buildFailure();
+  }
+
   async generateTextJson(): Promise<AiJsonResult> {
     return this.buildFailure();
   }

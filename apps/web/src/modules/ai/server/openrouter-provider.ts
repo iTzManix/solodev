@@ -51,6 +51,18 @@ export class OpenRouterProvider implements AiProvider {
     });
   }
 
+  async generateAudioJson(): Promise<AiJsonResult> {
+    return {
+      ok: false,
+      provider: this.name,
+      model: this.options.model,
+      code: 'AI_UNSUPPORTED',
+      message: 'El dictado por audio requiere una clave de Gemini configurada. Puedes escribir el texto.',
+      status: 501,
+      latencyMs: 0,
+    };
+  }
+
   async generateTextJson(request: AiTextJsonRequest): Promise<AiJsonResult> {
     return this.callOpenRouter({
       systemPrompt: request.systemPrompt,

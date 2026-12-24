@@ -1,0 +1,181 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  parseQuickCaptureAudio,
+  parseQuickCaptureText,
+  quickCaptureModelResponseSchema,
+} from '@/modules/ai/server/quick-capture';
+import { transcribeAudioBuffer } from '@/modules/ai/server/transcribe';
+import type { AiProvider } from '@/modules/ai/types';
+
+function makeMockProvider(data: unknown): AiProvider {
+  return {
+    name: 'gemini',
+    async generateVisionJson() {
+      throw new Error('unused');
+    },
+    async generateAudioJson() {
+      return {
+        ok: true,
+        provider: 'gemini',
+        model: 'gemini-3.1-flash-lite',
+        data,
+        inputTokens: 120,
+        outputTokens: 60,
+        latencyMs: 180,
+        fallbackUsed: false,
+      };
+    },
+    async generateTextJson() {
+      return {
+        ok: true,
+        provider: 'gemini',
+        model: 'gemini-3.1-flash-lite',
+        data,
+        inputTokens: 100,
+        outputTokens: 55,
+        latencyMs: 140,
+        fallbackUsed: false,
+      };
+    },
+  };
+}
+
+describe('modules/ai/server/quick-capture & transcribe', () => {
+  test('validates all 5 quick-capture draft kinds', () => {
+    const samples = [
+      {
+        transcript: 'Gasté 35 bs en almuerzo',
+        confidence: 'high',
+        draft: {
+          kind: 'transaction',
+          tx_kind: 'expense',
+          amount: 35,
+          currency: 'BOB',
+          local_date: '2026-12-24',
+          description: 'Almuerzo',
+          merchant: '',
+          notes: '',
+        },
+      },
+      {
+        transcript: 'Almorcé pollo con arroz y ensalada',
+        confidence: 'medium',
+        draft: {
+          kind: 'meal',
+          slot: 'lunch',
+          label: 'Pollo con arroz y ensalada',
+          local_date: '2026-12-24',
+          kcal: 620,
+          protein_g: 48,
+          carbs_g: 60,
+          fat_g: 16,
+          is_clean_meal: true,
+          rule_one_third_ok: true,
+          notes: '',
+        },
+      },
+      {
+        transcript: 'Tarea revisar PR de Go hoy',
+        confidence: 'high',
+        draft: {
+          kind: 'task',
+          title: 'Revisar PR de Go',
+          planned_date: '2026-12-24',
+          priority: 2,
+          estimate_min: 30,
+          notes: '',
+        },
+      },
+      {
+        transcript: 'Reunión mañana de 10 a 11',
+        confidence: 'high',
+        draft: {
+          kind: 'schedule_block',
+          title: 'Reunión',
+          local_date: '2026-12-25',
+          start_time: '10:00',
+          end_time: '11:00',
+          is_key_block: false,
+          location: '',
+          notes: '',
+        },
+      },
+      {
+        transcript: 'Nota hoy me sentí muy enfocado en Go',
+        confidence: 'high',
+        draft: {
+          kind: 'journal_note',
+          local_date: '2026-12-24',
+          title: 'Enfoque en Go',
+          content_md: 'Hoy me sentí muy enfocado en Go.',
+          tags: ['enfoque', 'go'],
+        },
+      },
+    ];
+
+    for (const sample of samples) {
+      expect(quickCaptureModelResponseSchema.safeParse(sample).success).toBe(true);
+    }
+  });
+
+  test('parseQuickCaptureText and parseQuickCaptureAudio parse valid drafts and reject malformed JSON', async () => {
+    const okProvider = makeMockProvider({
+      transcript: 'Gasté 20 bs en pasaje',
+      confidence: 'high',
+      draft: {
+        kind: 'transaction',
+        tx_kind: 'expense',
+        amount: 20,
+        currency: 'BOB',
+        local_date: '2026-12-24',
+        description: 'Pasaje',
+        merchant: '',
+        notes: '',
+      },
+    });
+
+    const textRes = await parseQuickCaptureText({
+      provider: okProvider,
+      text: 'Gasté 20 bs en pasaje',
+      localDate: '2026-12-24',
+    });
+    expect(textRes.ok).toBe(true);
+
+    const audioRes = await parseQuickCaptureAudio({
+      provider: okProvider,
+      audioBytes: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]),
+      mimeType: 'audio/webm',
+      localDate: '2026-12-24',
+    });
+    expect(audioRes.ok).toBe(true);
+
+    const badProvider = makeMockProvider({ transcript: 'x', draft: { kind: 'unknown' } });
+    const badRes = await parseQuickCaptureText({
+      provider: badProvider,
+      text: 'algo raro',
+      localDate: '2026-12-24',
+    });
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) {
+      expect(badRes.failure.code).toBe('AI_INVALID_JSON');
+    }
+  });
+
+  test('transcribeAudioBuffer validates output text', async () => {
+    const ok = await transcribeAudioBuffer({
+      provider: makeMockProvider({ text: 'Hoy cerré el MVP en Go.' }),
+      audioBytes: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]),
+      mimeType: 'audio/webm',
+      context: 'journal',
+    });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.text).toBe('Hoy cerré el MVP en Go.');
+
+    const bad = await transcribeAudioBuffer({
+      provider: makeMockProvider({ text: '   ' }),
+      audioBytes: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]),
+      mimeType: 'audio/webm',
+    });
+    expect(bad.ok).toBe(false);
+  });
+});

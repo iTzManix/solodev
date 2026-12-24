@@ -116,6 +116,9 @@ describe('nutrition/server providers & vision parser', () => {
       async generateTextJson() {
         throw new Error('unused');
       },
+      async generateAudioJson() {
+        throw new Error('unused');
+      },
     };
 
     const okRes = await parseMealPhotoBuffer({
@@ -145,6 +148,9 @@ describe('nutrition/server providers & vision parser', () => {
         };
       },
       async generateTextJson() {
+        throw new Error('unused');
+      },
+      async generateAudioJson() {
         throw new Error('unused');
       },
     };

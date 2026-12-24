@@ -63,6 +63,9 @@ describe('modules/ai/server/suggestions', () => {
           fallbackUsed: false,
         };
       },
+      async generateAudioJson() {
+        throw new Error('unused');
+      },
     };
 
     const res = await generateAiSuggestions({
