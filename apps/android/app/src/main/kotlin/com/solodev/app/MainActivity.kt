@@ -15,9 +15,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solodev.app.core.design.SoloDevAppTheme
 import com.solodev.app.core.network.AmplifyBackendClient
 import com.solodev.app.core.network.SecureSessionStore
+import com.solodev.app.core.notifications.LocalReminderScheduler
+import com.solodev.app.core.notifications.ReminderAlarmReceiver
 import com.solodev.app.feature.auth.LoginScreen
 import com.solodev.app.feature.hoy.HoyViewModel
 import com.solodev.app.feature.hoy.TodayRepository
+import com.solodev.app.feature.planner.PlannerRepository
+import com.solodev.app.feature.planner.PlannerViewModel
+import com.solodev.app.feature.shopping.ShoppingRepository
+import com.solodev.app.feature.shopping.ShoppingViewModel
 import com.solodev.app.ui.MainShell
 import kotlinx.coroutines.launch
 
@@ -25,10 +31,14 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    ReminderAlarmReceiver.ensureChannel(applicationContext)
 
     val sessionStore = SecureSessionStore(applicationContext)
     val backendClient = AmplifyBackendClient(sessionStore)
+    val reminderScheduler = LocalReminderScheduler(applicationContext)
     val todayRepository = TodayRepository(backendClient)
+    val plannerRepository = PlannerRepository(backendClient)
+    val shoppingRepository = ShoppingRepository(backendClient)
 
     setContent {
       var darkTheme by remember { mutableStateOf(sessionStore.isDarkTheme()) }
@@ -51,8 +61,9 @@ class MainActivity : ComponentActivity() {
             },
           )
         } else {
+          val sessionKey = userEmail ?: "active-session"
           val hoyViewModel: HoyViewModel = viewModel(
-            key = userEmail ?: "active-session",
+            key = "hoy-$sessionKey",
             factory = object : ViewModelProvider.Factory {
               @Suppress("UNCHECKED_CAST")
               override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -60,6 +71,25 @@ class MainActivity : ComponentActivity() {
               }
             },
           )
+          val plannerViewModel: PlannerViewModel = viewModel(
+            key = "planner-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return PlannerViewModel(plannerRepository, reminderScheduler) as T
+              }
+            },
+          )
+          val shoppingViewModel: ShoppingViewModel = viewModel(
+            key = "shopping-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return ShoppingViewModel(shoppingRepository) as T
+              }
+            },
+          )
+
           MainShell(
             userEmail = userEmail,
             isDarkTheme = darkTheme,
@@ -75,6 +105,8 @@ class MainActivity : ComponentActivity() {
               }
             },
             hoyViewModel = hoyViewModel,
+            plannerViewModel = plannerViewModel,
+            shoppingViewModel = shoppingViewModel,
           )
         }
       }

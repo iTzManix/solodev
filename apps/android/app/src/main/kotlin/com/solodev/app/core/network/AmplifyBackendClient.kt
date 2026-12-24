@@ -138,6 +138,17 @@ class AmplifyBackendClient(
     }
   }
 
+  suspend fun restGet(path: String): ApiResult<String> {
+    return executeAuthenticated { jwt ->
+      Request.Builder()
+        .url("$backendUrl/rest/$path")
+        .header("apikey", publishableKey)
+        .header("Authorization", "Bearer $jwt")
+        .get()
+        .build()
+    }
+  }
+
   suspend fun restPost(
     path: String,
     body: JsonElement,

@@ -41,12 +41,19 @@ data class CycleSummary(
 data class AgendaBlock(
   @SerialName("block_id") val blockId: String = "",
   @SerialName("local_date") val localDate: String = "",
+  @SerialName("original_date") val originalDate: String = "",
+  @SerialName("is_recurring") val isRecurring: Boolean = false,
   val title: String = "",
+  @SerialName("category_id") val categoryId: String? = null,
   @SerialName("category_slug") val categorySlug: String? = null,
+  val weekdays: List<Int> = emptyList(),
   @SerialName("start_time") val startTime: String = "00:00",
   @SerialName("end_time") val endTime: String = "00:30",
   @SerialName("crosses_midnight") val crossesMidnight: Boolean = false,
   @SerialName("is_key_block") val isKeyBlock: Boolean = false,
+  val notes: String = "",
+  val location: String = "",
+  @SerialName("is_override") val isOverride: Boolean = false,
   @SerialName("completed_at") val completedAt: String? = null,
 )
 
@@ -76,6 +83,7 @@ data class HabitStreakItem(
   @SerialName("habit_id") val habitId: String = "",
   @SerialName("current_streak") val currentStreak: Int = 0,
   @SerialName("best_streak") val bestStreak: Int = 0,
+  @SerialName("rate_30d") val rate30d: Double = 0.0,
 )
 
 @Serializable

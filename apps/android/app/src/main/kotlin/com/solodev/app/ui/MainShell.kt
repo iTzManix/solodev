@@ -21,12 +21,14 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
@@ -60,6 +62,11 @@ import com.solodev.app.core.design.SoloDevTheme
 import com.solodev.app.core.design.SoloPageHeader
 import com.solodev.app.feature.hoy.HoyScreen
 import com.solodev.app.feature.hoy.HoyViewModel
+import com.solodev.app.feature.planner.PlannerQuickAction
+import com.solodev.app.feature.planner.PlannerScreen
+import com.solodev.app.feature.planner.PlannerViewModel
+import com.solodev.app.feature.shopping.ShoppingScreen
+import com.solodev.app.feature.shopping.ShoppingViewModel
 
 enum class BottomTab {
   HOY,
@@ -76,11 +83,16 @@ fun MainShell(
   onToggleTheme: () -> Unit,
   onSignOut: () -> Unit,
   hoyViewModel: HoyViewModel,
+  plannerViewModel: PlannerViewModel,
+  shoppingViewModel: ShoppingViewModel,
 ) {
   val colors = SoloDevTheme.colors
   var currentTab by remember { mutableStateOf(BottomTab.HOY) }
+  var showShopping by remember { mutableStateOf(false) }
   var quickSheetOpen by remember { mutableStateOf(false) }
   var checkinTrigger by remember { mutableIntStateOf(0) }
+  var plannerQuickAction by remember { mutableStateOf<PlannerQuickAction?>(null) }
+  var plannerQuickTrigger by remember { mutableIntStateOf(0) }
 
   Scaffold(
     containerColor = colors.bgCanvas,
@@ -107,17 +119,24 @@ fun MainShell(
           NavTabButton(
             label = "Hoy",
             icon = Icons.Outlined.WbSunny,
-            active = currentTab == BottomTab.HOY,
+            active = currentTab == BottomTab.HOY && !showShopping,
             activeColor = colors.routine.icon,
-            onClick = { currentTab = BottomTab.HOY },
+            onClick = {
+              showShopping = false
+              currentTab = BottomTab.HOY
+              hoyViewModel.load(initial = false)
+            },
             modifier = Modifier.weight(1f),
           )
           NavTabButton(
             label = "Planner",
             icon = Icons.Outlined.CalendarMonth,
-            active = currentTab == BottomTab.PLANNER,
+            active = currentTab == BottomTab.PLANNER && !showShopping,
             activeColor = colors.deepWork.icon,
-            onClick = { currentTab = BottomTab.PLANNER },
+            onClick = {
+              showShopping = false
+              currentTab = BottomTab.PLANNER
+            },
             modifier = Modifier.weight(1f),
           )
           Box(
@@ -143,17 +162,23 @@ fun MainShell(
           NavTabButton(
             label = "Cuerpo",
             icon = Icons.Outlined.FitnessCenter,
-            active = currentTab == BottomTab.CUERPO,
+            active = currentTab == BottomTab.CUERPO && !showShopping,
             activeColor = colors.fitness.icon,
-            onClick = { currentTab = BottomTab.CUERPO },
+            onClick = {
+              showShopping = false
+              currentTab = BottomTab.CUERPO
+            },
             modifier = Modifier.weight(1f),
           )
           NavTabButton(
             label = "Más",
             icon = Icons.Outlined.MoreHoriz,
-            active = currentTab == BottomTab.MAS,
+            active = currentTab == BottomTab.MAS || showShopping,
             activeColor = colors.textPrimary,
-            onClick = { currentTab = BottomTab.MAS },
+            onClick = {
+              showShopping = false
+              currentTab = BottomTab.MAS
+            },
             modifier = Modifier.weight(1f),
           )
         }
@@ -166,30 +191,39 @@ fun MainShell(
         .padding(innerPadding)
         .statusBarsPadding(),
     ) {
-      when (currentTab) {
-        BottomTab.HOY -> HoyScreen(
-          viewModel = hoyViewModel,
-          openCheckinTrigger = checkinTrigger,
+      if (showShopping) {
+        ShoppingScreen(
+          viewModel = shoppingViewModel,
+          onBack = { showShopping = false },
           onSessionExpired = onSignOut,
         )
-        BottomTab.PLANNER -> UpcomingModuleScreen(
-          title = "Planner",
-          description = "Horario al minuto, Kanban, hábitos y recordatorios nativos (Fase A2).",
-          icon = Icons.Outlined.CalendarMonth,
-          tone = CategoryTone.DEEP_WORK,
-        )
-        BottomTab.CUERPO -> UpcomingModuleScreen(
-          title = "Cuerpo",
-          description = "Ejercicio (capturas desplazadas + series) y Nutrición (foto plato + código de barras) en Fase A3.",
-          icon = Icons.Outlined.FitnessCenter,
-          tone = CategoryTone.FITNESS,
-        )
-        BottomTab.MAS -> MoreAndSettingsScreen(
-          userEmail = userEmail,
-          isDarkTheme = isDarkTheme,
-          onToggleTheme = onToggleTheme,
-          onSignOut = onSignOut,
-        )
+      } else {
+        when (currentTab) {
+          BottomTab.HOY -> HoyScreen(
+            viewModel = hoyViewModel,
+            openCheckinTrigger = checkinTrigger,
+            onSessionExpired = onSignOut,
+          )
+          BottomTab.PLANNER -> PlannerScreen(
+            viewModel = plannerViewModel,
+            quickAction = plannerQuickAction,
+            quickActionTrigger = plannerQuickTrigger,
+            onSessionExpired = onSignOut,
+          )
+          BottomTab.CUERPO -> UpcomingModuleScreen(
+            title = "Cuerpo",
+            description = "Ejercicio (capturas desplazadas + series) y Nutrición (foto plato + código de barras) en Fase A4.",
+            icon = Icons.Outlined.FitnessCenter,
+            tone = CategoryTone.FITNESS,
+          )
+          BottomTab.MAS -> MoreAndSettingsScreen(
+            userEmail = userEmail,
+            isDarkTheme = isDarkTheme,
+            onToggleTheme = onToggleTheme,
+            onOpenShopping = { showShopping = true },
+            onSignOut = onSignOut,
+          )
+        }
       }
     }
   }
@@ -214,30 +248,66 @@ fun MainShell(
           color = colors.textPrimary,
         )
         Text(
-          text = "Acciones clave de tu día (más módulos nativos en A2 y A3).",
+          text = "Acciones clave de tu día (A2: Planner, Compras y Recordatorios activos).",
           style = MaterialTheme.typography.bodyMedium,
           color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(4.dp))
 
         QuickActionRow(
+          label = "Nuevo bloque horario",
+          icon = Icons.Outlined.CalendarMonth,
+          tone = CategoryTone.DEEP_WORK,
+          onClick = {
+            quickSheetOpen = false
+            showShopping = false
+            currentTab = BottomTab.PLANNER
+            plannerQuickAction = PlannerQuickAction.NEW_BLOCK
+            plannerQuickTrigger += 1
+          },
+        )
+        QuickActionRow(
+          label = "Nueva tarea Kanban",
+          icon = Icons.Outlined.CheckBox,
+          tone = CategoryTone.STUDY,
+          onClick = {
+            quickSheetOpen = false
+            showShopping = false
+            currentTab = BottomTab.PLANNER
+            plannerQuickAction = PlannerQuickAction.NEW_TASK
+            plannerQuickTrigger += 1
+          },
+        )
+        QuickActionRow(
+          label = "Nuevo recordatorio nativo",
+          icon = Icons.Outlined.NotificationsActive,
+          tone = CategoryTone.ROUTINE,
+          onClick = {
+            quickSheetOpen = false
+            showShopping = false
+            currentTab = BottomTab.PLANNER
+            plannerQuickAction = PlannerQuickAction.NEW_REMINDER
+            plannerQuickTrigger += 1
+          },
+        )
+        QuickActionRow(
+          label = "Añadir a Compras (BOB)",
+          icon = Icons.Outlined.ShoppingBag,
+          tone = CategoryTone.LEISURE,
+          onClick = {
+            quickSheetOpen = false
+            showShopping = true
+          },
+        )
+        QuickActionRow(
           label = "Check-in nocturno 20:45",
           icon = Icons.Outlined.AutoAwesome,
           tone = CategoryTone.ROUTINE,
           onClick = {
             quickSheetOpen = false
+            showShopping = false
             currentTab = BottomTab.HOY
             checkinTrigger += 1
-          },
-        )
-        QuickActionRow(
-          label = "Actualizar datos de Hoy",
-          icon = Icons.Outlined.WbSunny,
-          tone = CategoryTone.DEEP_WORK,
-          onClick = {
-            quickSheetOpen = false
-            currentTab = BottomTab.HOY
-            hoyViewModel.load(initial = false)
           },
         )
         QuickActionRow(
@@ -306,7 +376,7 @@ private fun QuickActionRow(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 14.dp, vertical = 13.dp),
+        .padding(horizontal = 14.dp, vertical = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -344,7 +414,7 @@ private fun UpcomingModuleScreen(
       )
       Spacer(modifier = Modifier.height(6.dp))
       Text(
-        text = "Esta sección ya está conectada a tu navegación nativa. En cuanto validemos Hoy y Auth en tu celular, seguimos con este módulo.",
+        text = "Esta sección ya está conectada a tu navegación nativa. En la siguiente fase implementamos este módulo completo.",
         style = MaterialTheme.typography.bodyMedium,
         color = colors.textSecondary,
       )
@@ -357,6 +427,7 @@ private fun MoreAndSettingsScreen(
   userEmail: String?,
   isDarkTheme: Boolean,
   onToggleTheme: () -> Unit,
+  onOpenShopping: () -> Unit,
   onSignOut: () -> Unit,
 ) {
   val colors = SoloDevTheme.colors
@@ -376,16 +447,22 @@ private fun MoreAndSettingsScreen(
 
     SoloCard {
       Text(
-        text = "Módulos próximos (A2–A3)",
+        text = "Módulos",
         style = MaterialTheme.typography.titleMedium,
         color = colors.textPrimary,
       )
       Spacer(modifier = Modifier.height(10.dp))
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ModuleBadgeRow("Mente (Libros, Diario, Meditación)", Icons.Outlined.MenuBook, CategoryTone.STUDY)
-        ModuleBadgeRow("Dinero (Billeteras BOB/USD, Regla 48 h)", Icons.Outlined.AccountBalanceWallet, CategoryTone.MONEY)
-        ModuleBadgeRow("Compras (Listas táctiles BOB)", Icons.Outlined.ShoppingBag, CategoryTone.LEISURE)
-        ModuleBadgeRow("Nutrición (Foto plato + Escáner)", Icons.Outlined.Restaurant, CategoryTone.NUTRITION)
+        ModuleBadgeRow(
+          label = "Compras (Listas táctiles BOB)",
+          icon = Icons.Outlined.ShoppingBag,
+          tone = CategoryTone.LEISURE,
+          onClick = onOpenShopping,
+          badge = "Activo",
+        )
+        ModuleBadgeRow("Dinero (Billeteras BOB/USD, Regla 48 h)", Icons.Outlined.AccountBalanceWallet, CategoryTone.MONEY, badge = "A3")
+        ModuleBadgeRow("Mente (Libros, Diario, Meditación)", Icons.Outlined.MenuBook, CategoryTone.STUDY, badge = "A4")
+        ModuleBadgeRow("Nutrición (Foto plato + Escáner)", Icons.Outlined.Restaurant, CategoryTone.NUTRITION, badge = "A4")
       }
     }
 
@@ -438,20 +515,32 @@ private fun ModuleBadgeRow(
   label: String,
   icon: ImageVector,
   tone: CategoryTone,
+  badge: String? = null,
+  onClick: (() -> Unit)? = null,
 ) {
   val colors = SoloDevTheme.colors
   val cat = colors.category(tone)
+  val mod = Modifier
+    .fillMaxWidth()
+    .clip(RadiusSm)
+    .background(colors.controlBg)
+    .border(1.dp, colors.borderSubtle, RadiusSm)
+    .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    .padding(horizontal = 12.dp, vertical = 12.dp)
+
   Row(
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RadiusSm)
-      .background(colors.controlBg)
-      .border(1.dp, colors.borderSubtle, RadiusSm)
-      .padding(horizontal = 12.dp, vertical = 10.dp),
+    modifier = mod,
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Icon(icon, contentDescription = null, tint = cat.icon, modifier = Modifier.size(17.dp))
-    Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+    Icon(icon, contentDescription = null, tint = cat.icon, modifier = Modifier.size(18.dp))
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+    if (!badge.isNullOrBlank()) {
+      Text(
+        text = badge,
+        style = MaterialTheme.typography.labelSmall,
+        color = if (onClick != null) colors.statusSuccess else colors.textMuted,
+      )
+    }
   }
 }
