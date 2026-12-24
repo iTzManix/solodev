@@ -19,7 +19,7 @@ import type {
   TaskWithItems,
 } from '@/modules/planner/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 import { cn } from '@/shared/lib/cn';
@@ -289,13 +289,13 @@ function TaskForm({
         </div>
 
         <Field id="task-notes" label="Notas">
-          <textarea
+          <Textarea
             id="task-notes"
             rows={3}
             maxLength={10000}
             value={notesMd}
             onChange={(e) => setNotesMd(e.target.value)}
-            className="w-full rounded-sm bg-surface-2 border border-border-default px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-focus focus:bg-surface-1 resize-none"
+            className="min-h-[80px] resize-none"
           />
         </Field>
 

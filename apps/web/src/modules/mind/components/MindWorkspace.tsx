@@ -14,7 +14,6 @@ import {
   Search,
   StickyNote,
 } from 'lucide-react';
-import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
 import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import { BOOK_NOTE_KIND_LABELS, BOOK_STATUS_LABELS } from '@/modules/mind/lib/calculations';
@@ -45,8 +44,10 @@ import { Button, IconButton } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Field, Input, Select } from '@/shared/ui/Input';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Sheet } from '@/shared/ui/Sheet';
 import { Skeleton } from '@/shared/ui/Skeleton';
+import { TabBar } from '@/shared/ui/TabBar';
 import { useToast } from '@/shared/ui/Toast';
 
 type MindTab = 'libros' | 'diario' | 'meditacion';
@@ -325,41 +326,40 @@ export function MindWorkspace({
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border-subtle pb-4">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text-primary">Mente</h1>
-          <p className="text-[13px] text-text-secondary mt-0.5">
-            Lectura, cola de 60 días, notas, diario seguro y meditación.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowCharts((v) => !v)}
-            icon={<BarChart3 className="size-3.5" />}
-          >
-            {showCharts ? 'Ocultar gráficas' : 'Gráficas'}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setHabitsSheetOpen(true)}
-            icon={<Link2 className="size-3.5" />}
-          >
-            Hábitos
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleOpenNewBook}
-            icon={<Plus className="size-3.5" />}
-          >
-            Nuevo libro
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        icon={BookOpen}
+        tone="study"
+        title="Mente"
+        description="Lectura, cola de 60 días, notas, diario seguro y meditación."
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowCharts((v) => !v)}
+              icon={<BarChart3 className="size-3.5" />}
+            >
+              {showCharts ? 'Ocultar gráficas' : 'Gráficas'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setHabitsSheetOpen(true)}
+              icon={<Link2 className="size-3.5" />}
+            >
+              Hábitos
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleOpenNewBook}
+              icon={<Plus className="size-3.5" />}
+            >
+              Nuevo libro
+            </Button>
+          </>
+        }
+      />
 
       {/* Barra de KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -410,41 +410,17 @@ export function MindWorkspace({
       {showCharts ? <LazyMindChartsPanel overview={overview} /> : null}
 
       {/* 3 pestañas acordadas */}
-      <nav
-        aria-label="Secciones de Mente"
-        className="flex gap-1 border-b border-border-subtle overflow-x-auto"
-      >
-        {(
-          [
-            { id: 'libros', label: 'Libros', icon: BookOpen },
-            { id: 'diario', label: 'Diario', icon: BookText },
-            { id: 'meditacion', label: 'Meditación', icon: Brain },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={cn(
-                'inline-flex items-center gap-2 px-3.5 min-h-[42px] border-b-2 text-[13px] font-medium shrink-0 cursor-pointer transition-colors',
-                active
-                  ? 'border-text-primary text-text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary',
-              )}
-            >
-              <Icon
-                className="size-4"
-                strokeWidth={1.75}
-                style={active ? { color: 'var(--cat-study-icon)' } : undefined}
-              />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <TabBar
+        ariaLabel="Secciones de Mente"
+        items={[
+          { id: 'libros', label: 'Libros', icon: BookOpen },
+          { id: 'diario', label: 'Diario', icon: BookText },
+          { id: 'meditacion', label: 'Meditación', icon: Brain },
+        ]}
+        value={tab}
+        onChange={setTab}
+        tone="study"
+      />
 
       {/* Contenido de pestaña */}
       {tab === 'libros' ? (
@@ -556,7 +532,9 @@ export function MindWorkspace({
 
               {/* Kanban DnD lazy */}
               <section className="flex flex-col gap-3">
-                <h2 className="text-[15px] font-semibold text-text-primary">Kanban de libros</h2>
+                <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-text-primary">
+                  Kanban de libros
+                </h2>
                 <LazyBooksKanban
                   books={overview.books}
                   onOpenBook={(book) => setDetailBookId(book.id)}

@@ -15,7 +15,7 @@ import {
 import { invalidateViewCache } from '@/shared/lib/view-cache';
 import type { AgendaBlock, LifeCategoryRow, TaskRow } from '@/modules/planner/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 import { cn } from '@/shared/lib/cn';
@@ -312,25 +312,17 @@ function ScheduleBlockForm({
         </Field>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <label className="inline-flex items-center gap-2 text-[13px] text-text-primary cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isKeyBlock}
-            onChange={(e) => setIsKeyBlock(e.target.checked)}
-            className="size-4 accent-[var(--accent-focus)]"
-          />
-          <span>Bloque clave (suma al punteo diario 0–100)</span>
-        </label>
-        <label className="inline-flex items-center gap-2 text-[13px] text-text-secondary cursor-pointer">
-          <input
-            type="checkbox"
-            checked={crossesMidnight}
-            onChange={(e) => setCrossesMidnight(e.target.checked)}
-            className="size-4 accent-[var(--accent-focus)]"
-          />
-          <span>Cruza medianoche (ej. Sueño 22:00 – 05:30)</span>
-        </label>
+      <div className="flex flex-col gap-2.5">
+        <Checkbox
+          checked={isKeyBlock}
+          onChange={setIsKeyBlock}
+          label="Bloque clave (suma al punteo diario 0–100)"
+        />
+        <Checkbox
+          checked={crossesMidnight}
+          onChange={setCrossesMidnight}
+          label="Cruza medianoche (ej. Sueño 22:00 – 05:30)"
+        />
       </div>
 
       <Field id="block-task" label="Tarea vinculada (opcional)">
@@ -355,13 +347,13 @@ function ScheduleBlockForm({
       </Field>
 
       <Field id="block-notes" label="Notas (opcional)">
-        <textarea
+        <Textarea
           id="block-notes"
           rows={2}
           maxLength={10000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          className="w-full rounded-sm bg-surface-2 border border-border-default px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-focus focus:bg-surface-1 resize-none"
+          className="min-h-[68px] resize-none"
         />
       </Field>
 

@@ -95,7 +95,8 @@ Cada categoría tiene 3 tokens: `--cat-<slug>-icon` (ícono y texto acentuado co
 - **Espaciado (múltiplos de 4 px):** `--space-1` (4) … `--space-12` (48).
 - **Radios (precisos, no caricaturescos):** `--radius-xs` (4px badges/teclas), `--radius-sm` (6px inputs/botones), `--radius-md` (8px tarjetas/bloques calendario), `--radius-lg` (12px modales/sheets), `--radius-full` (píldoras).
 - **Duraciones:** `--duration-fast` (120 ms), `--duration-base` (180 ms), `--duration-slow` (260 ms), `--ease-standard` (`cubic-bezier(0.2, 0, 0, 1)`).
-- **Capas (`z-index`):** `--z-sticky` (10), `--z-nav` (20), `--z-drag` (30), `--z-sheet` (40), `--z-modal` (50), `--z-toast` (60).
+- **Capas (`z-index`):** `--z-sticky` (10), `--z-nav` (20), `--z-drag` (30), `--z-sheet` (40), `--z-modal` (50), `--z-popover` (55, portales de `Select`/`DatePicker`/`TimePicker` por encima de `Sheet`), `--z-toast` (60).
+- **Controles y acentos (`tokens.css` + `globals.css`):** superficie de campos unificada (`.control-field` con `--control-bg`, `--control-border`, `--control-ring` sin doble outline, neutralización de autofill y ocultado de spinners numéricos), sombra de popover (`--popover-shadow`), slider tokenizado (`.control-range`) y botones de acento semántico por dominio (`.btn-accent` con `--btn-accent-mix-*` asegurando contraste WCAG AA en dark y light).
 
 ### 2.6 Cambio de tema sin parpadeo
 
@@ -245,15 +246,14 @@ Todas lazy-loaded y con paleta derivada de tokens:
 
 ## 6. Componentes base (`src/shared/ui`)
 
-- `Button`, `IconButton` (mínimo 44×44 px táctil en móvil).
-- `Input`, `Textarea`, `Select`, `MoneyInput` (BOB/USD), `TimeInput` (hora exacta al minuto), `DurationInput`.
-- `Sheet` (bottom sheet en Android, side panel en PC), `Dialog`, `CommandPalette` (`Ctrl+K`).
-- `CategoryIcon` (ícono Lucide + contenedor tintado con tokens `--cat-*`).
-- `KanbanBoard`, `KanbanColumn`, `KanbanCard` (lazy-loaded).
-- `ScheduleCalendar` (vista Día/Semana con DnD + resize al minuto, lazy-loaded).
-- `ScoreRing` / `ScoreBar`, `HeatmapGrid`, `ChartContainer` (lazy-loaded).
-- `Skeleton` (variantes `line`, `card`, `row`, `chart`, `calendar`).
-- `Toast` (con opción "Deshacer" tras mover/borrar/completar), `EmptyState`.
+- `Button` (`primary`, `accent` con `tone` semántico por módulo para acciones clave como Captura, Foto plato, Código, Importar, Regla 48 h, Dictar e IA, `secondary`, `ghost`, `danger`), `IconButton` (mínimo 44×44 px táctil en móvil).
+- `PageHeader` (`h1` unificado `26px md:30px font-bold tracking-[-0.025em]` + badge tintado del módulo estilo Notion) y `TabBar` unificado (pestañas con barra inferior e ícono en color semántico del módulo + badge numérico).
+- `Card` / `CardHeader` y `Sheet` (`h2` en `17px font-semibold tracking-[-0.015em]`, `Sheet` con protección de `Escape` cuando hay un popover abierto).
+- `FloatingPopover` (portal a `document.body` en `--z-popover`, auto-flip vertical en PC y bottom sheet táctil en Android).
+- Controles 100 % tokenizados (sin popups ni cromos nativos del navegador): `Input` (delega automáticamente `type="date"` y `type="time"`), `Textarea`, `Select` (búsqueda automática sin tildes con > 7 opciones, navegación por teclado y bottom sheet móvil), `DatePicker` (calendario mensual lunes primero `es-BO` + atajos `Ayer`/`Hoy`/`Mañana` en `America/La_Paz`), `TimePicker` (entrada directa `HH:MM` al minuto + columnas `00–23` / `00–59` + presets `:00/:15/:30/:45` + `Ahora`), `Checkbox` y `Switch`.
+- `AppShell` (sidebar colapsable PC, header móvil con ícono tintado del módulo, bottom nav Android y Sheet rápido `[+]` organizado en 3 grupos: **Atajos e IA**, **Registro diario** y **Planificación y mente**).
+- `CategoryIcon` / `CategoryBadge` (ícono Lucide + contenedor tintado con tokens `--cat-*`).
+- `Skeleton` (variantes `line`, `card`, `row`, `chart`, `calendar`), `Toast`, `EmptyState`, `ThemeToggle`.
 
 ## 7. Accesibilidad y textos
 

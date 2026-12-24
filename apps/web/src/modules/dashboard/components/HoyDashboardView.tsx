@@ -14,6 +14,7 @@ import {
   Plus,
   Sparkles,
   Square,
+  Sun,
   Target,
   Utensils,
   Wallet,
@@ -51,6 +52,7 @@ import { TransactionSheet } from '@/modules/money/components/TransactionSheet';
 import { AiSuggestionsCard } from '@/modules/ai';
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { CategoryIcon } from '@/shared/ui/CategoryIcon';
 import { Input } from '@/shared/ui/Input';
 import { Skeleton } from '@/shared/ui/Skeleton';
@@ -434,26 +436,22 @@ export function HoyDashboardView({
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border-subtle pb-4">
-        <div>
-          <p className="text-[13px] text-text-secondary tabular-nums">
-            {formatLongLocalDate(data.local_date, locale)} · {currentTime}
-            {cycleDay && cycleTotal ? ` · Día ${cycleDay}/${cycleTotal}` : ''}
-          </p>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text-primary mt-0.5">
-            {greeting}, {displayName}
-          </h1>
-        </div>
-
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => setCheckinOpen(true)}
-          icon={<Sparkles className="size-3.5" strokeWidth={1.75} />}
-        >
-          {data.checkin ? `Check-in (${data.checkin.score}/100)` : `Check-in ${checkinTime}`}
-        </Button>
-      </header>
+      <PageHeader
+        icon={Sun}
+        tone="routine"
+        eyebrow={`${formatLongLocalDate(data.local_date, locale)} · ${currentTime}${cycleDay && cycleTotal ? ` · Día ${cycleDay}/${cycleTotal}` : ''}`}
+        title={`${greeting}, ${displayName}`}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setCheckinOpen(true)}
+            icon={<Sparkles className="size-3.5" strokeWidth={1.75} />}
+          >
+            {data.checkin ? `Check-in (${data.checkin.score}/100)` : `Check-in ${checkinTime}`}
+          </Button>
+        }
+      />
 
       {/* Score Strip */}
       <Card>

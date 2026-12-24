@@ -18,7 +18,7 @@ import type {
 } from '@/modules/planner/types';
 import type { ScoreWeights } from '@/shared/types/database';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input } from '@/shared/ui/Input';
+import { Field, Input, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 import { cn } from '@/shared/lib/cn';
@@ -375,26 +375,26 @@ function CheckinFormBody({
       </section>
 
       <Field id="checkin-wins" label="¿Qué salió bien?">
-        <textarea
+        <Textarea
           id="checkin-wins"
           rows={2}
           maxLength={4000}
           value={winsNote}
           onChange={(e) => setWinsNote(e.target.value)}
           placeholder="Logros concretos del día"
-          className="w-full rounded-sm bg-surface-2 border border-border-default px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-focus focus:bg-surface-1 resize-none"
+          className="min-h-[68px] resize-none"
         />
       </Field>
 
       <Field id="checkin-improve" label="¿Qué ajustar mañana?">
-        <textarea
+        <Textarea
           id="checkin-improve"
           rows={2}
           maxLength={4000}
           value={improveNote}
           onChange={(e) => setImproveNote(e.target.value)}
           placeholder="Una sola mejora clara"
-          className="w-full rounded-sm bg-surface-2 border border-border-default px-3 py-2 text-text-primary placeholder:text-text-muted focus:border-accent-focus focus:bg-surface-1 resize-none"
+          className="min-h-[68px] resize-none"
         />
       </Field>
 

@@ -1,15 +1,22 @@
 'use client';
 
 import type {
+  ChangeEvent,
   InputHTMLAttributes,
   ReactNode,
-  SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { DatePicker } from '@/shared/ui/DatePicker';
+import { TimePicker } from '@/shared/ui/TimePicker';
+
+export { Select, type SelectProps } from '@/shared/ui/Select';
+export { DatePicker, type DatePickerProps } from '@/shared/ui/DatePicker';
+export { TimePicker, type TimePickerProps } from '@/shared/ui/TimePicker';
+export { Checkbox, Switch, type CheckboxProps, type SwitchProps } from '@/shared/ui/Checkbox';
 
 const BASE_CONTROL_CLASSES =
-  'w-full min-h-[44px] md:min-h-[36px] rounded-sm bg-surface-2 border border-border-default px-3 text-text-primary placeholder:text-text-muted transition-colors duration-[var(--duration-fast)] hover:border-border-strong focus:border-accent-focus focus:bg-surface-1 disabled:opacity-50 disabled:cursor-not-allowed';
+  'control-field w-full min-h-[44px] md:min-h-[36px] rounded-sm px-3 text-[14px] text-text-primary placeholder:text-text-muted disabled:opacity-50 disabled:cursor-not-allowed';
 
 export type FieldProps = {
   id: string;
@@ -23,7 +30,7 @@ export type FieldProps = {
 export function Field({ id, label, hint, error, children, className }: FieldProps) {
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-[13px] font-medium text-text-primary">
+      <label htmlFor={id} className="text-[13px] font-medium text-text-secondary">
         {label}
       </label>
       {children}
@@ -42,38 +49,52 @@ export type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   invalid?: boolean;
 };
 
-export function Input({ invalid = false, className, ...props }: InputProps) {
+export function Input({ invalid = false, className, type, ...props }: InputProps) {
+  if (type === 'date') {
+    return (
+      <DatePicker
+        id={props.id}
+        name={props.name}
+        value={props.value !== undefined ? String(props.value) : undefined}
+        onChange={props.onChange as ((event: ChangeEvent<HTMLInputElement>) => void) | undefined}
+        min={props.min !== undefined ? String(props.min) : undefined}
+        max={props.max !== undefined ? String(props.max) : undefined}
+        required={props.required}
+        disabled={props.disabled}
+        invalid={invalid}
+        placeholder={props.placeholder}
+        className={className}
+        aria-label={props['aria-label']}
+        aria-describedby={props['aria-describedby']}
+      />
+    );
+  }
+
+  if (type === 'time') {
+    return (
+      <TimePicker
+        id={props.id}
+        name={props.name}
+        value={props.value !== undefined ? String(props.value) : undefined}
+        onChange={props.onChange as ((event: ChangeEvent<HTMLInputElement>) => void) | undefined}
+        required={props.required}
+        disabled={props.disabled}
+        invalid={invalid}
+        placeholder={props.placeholder}
+        className={className}
+        aria-label={props['aria-label']}
+        aria-describedby={props['aria-describedby']}
+      />
+    );
+  }
+
   return (
     <input
+      type={type}
       aria-invalid={invalid || undefined}
-      className={cn(
-        BASE_CONTROL_CLASSES,
-        invalid && 'border-status-danger focus:border-status-danger',
-        className,
-      )}
+      className={cn(BASE_CONTROL_CLASSES, className)}
       {...props}
     />
-  );
-}
-
-export type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
-  invalid?: boolean;
-};
-
-export function Select({ invalid = false, className, children, ...props }: SelectProps) {
-  return (
-    <select
-      aria-invalid={invalid || undefined}
-      className={cn(
-        BASE_CONTROL_CLASSES,
-        'pr-8 cursor-pointer',
-        invalid && 'border-status-danger focus:border-status-danger',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </select>
   );
 }
 
@@ -86,8 +107,7 @@ export function Textarea({ invalid = false, className, ...props }: TextareaProps
     <textarea
       aria-invalid={invalid || undefined}
       className={cn(
-        'w-full min-h-[88px] rounded-sm bg-surface-2 border border-border-default px-3 py-2 text-text-primary placeholder:text-text-muted transition-colors duration-[var(--duration-fast)] hover:border-border-strong focus:border-accent-focus focus:bg-surface-1 disabled:opacity-50 disabled:cursor-not-allowed resize-y',
-        invalid && 'border-status-danger focus:border-status-danger',
+        'control-field w-full min-h-[88px] rounded-sm px-3 py-2.5 text-[14px] text-text-primary placeholder:text-text-muted disabled:opacity-50 disabled:cursor-not-allowed resize-y',
         className,
       )}
       {...props}

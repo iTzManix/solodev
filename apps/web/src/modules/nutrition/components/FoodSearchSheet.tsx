@@ -9,7 +9,7 @@ import {
 } from '@/modules/nutrition/services/nutrition-service';
 import type { FoodRow, NormalizedFoodCandidate } from '@/modules/nutrition/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -208,15 +208,12 @@ export function FoodSearchSheet({
                 <Input id="cf-servg" type="number" inputMode="decimal" value={cServingGrams} onChange={(e) => setCServingGrams(e.target.value)} />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-[13px] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cIsClean}
-                onChange={(e) => setCIsClean(e.target.checked)}
-                className="size-4 accent-[var(--status-success)]"
-              />
-              <span>Alimento limpio / mínimamente procesado</span>
-            </label>
+            <Checkbox
+              checked={cIsClean}
+              onChange={setCIsClean}
+              tone="success"
+              label="Alimento limpio / mínimamente procesado"
+            />
             {formError ? <p role="alert" className="text-[12px] text-status-danger">{formError}</p> : null}
             <div className="flex justify-end gap-2">
               <Button type="submit" variant="primary" loading={savingCustom}>

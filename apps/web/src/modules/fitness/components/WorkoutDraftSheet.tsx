@@ -24,7 +24,7 @@ import type {
   WorkoutSetType,
 } from '@/modules/fitness/types';
 import { Button, IconButton } from '@/shared/ui/Button';
-import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 
 function nextSetType(current: WorkoutSetType): WorkoutSetType {
@@ -423,15 +423,13 @@ export function WorkoutDraftSheet({
                 />
               </Field>
             </div>
-            <label className="inline-flex items-center gap-2 text-[13px] text-text-primary cursor-pointer min-h-[36px]">
-              <input
-                type="checkbox"
-                checked={Boolean(draft.details.sparring)}
-                onChange={(e) => updateDetail('sparring', e.target.checked)}
-                className="size-4 accent-[var(--accent-focus)]"
-              />
-              <span>Incluyó sparring</span>
-            </label>
+            <Checkbox
+              checked={Boolean(draft.details.sparring)}
+              onChange={(checked) => updateDetail('sparring', checked)}
+              label="Incluyó sparring"
+              tone="fitness"
+              className="min-h-[36px] items-center"
+            />
           </div>
         ) : null}
 

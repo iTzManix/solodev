@@ -1,14 +1,17 @@
 'use client';
 
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
+import type { CategoryVisualKey } from '@/shared/ui/CategoryIcon';
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
+export type ButtonTone = CategoryVisualKey | 'focus';
 type ButtonSize = 'sm' | 'md';
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
+  tone?: ButtonTone;
   size?: ButtonSize;
   loading?: boolean;
   icon?: ReactNode;
@@ -17,6 +20,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-hover border border-transparent',
+  accent: 'btn-accent border',
   secondary:
     'bg-surface-1 text-text-primary border border-border-default hover:bg-surface-2 hover:border-border-strong',
   ghost:
@@ -30,21 +34,34 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   md: 'min-h-[44px] md:min-h-[36px] px-3.5 text-[14px] gap-2',
 };
 
+function resolveToneVar(tone: ButtonTone | undefined): string {
+  if (!tone || tone === 'focus') return 'var(--accent-focus)';
+  return `var(--cat-${tone}-icon)`;
+}
+
 export function Button({
   variant = 'primary',
+  tone,
   size = 'md',
   loading = false,
   icon,
   disabled,
   className,
+  style,
   children,
   type = 'button',
   ...props
 }: ButtonProps) {
+  const accentStyle: CSSProperties | undefined =
+    variant === 'accent'
+      ? ({ ...style, '--btn-tone': resolveToneVar(tone) } as CSSProperties)
+      : style;
+
   return (
     <button
       type={type}
       disabled={disabled || loading}
+      style={accentStyle}
       className={cn(
         'inline-flex items-center justify-center rounded-sm font-medium transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)] select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed',
         VARIANT_CLASSES[variant],

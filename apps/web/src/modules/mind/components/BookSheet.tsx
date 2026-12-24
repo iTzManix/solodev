@@ -7,7 +7,7 @@ import { BOOK_STATUS_LABELS } from '@/modules/mind/lib/calculations';
 import { archiveBook, saveBook } from '@/modules/mind/services/mind-service';
 import type { BookStatus, BookWithStats, CycleRow } from '@/modules/mind/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -210,18 +210,12 @@ function BookFormInner({
       </div>
 
       <div className="rounded-sm border border-border-subtle bg-surface-2 p-3 flex flex-col gap-2.5">
-        <label className="flex items-center gap-2.5 text-[13px] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={inQueue}
-            onChange={(e) => setInQueue(e.target.checked)}
-            className="size-4 accent-[var(--cat-study-icon)]"
-          />
-          <span>
-            Incluir en cola de lectura
-            {activeCycle ? ` (${activeCycle.name})` : ''}
-          </span>
-        </label>
+        <Checkbox
+          checked={inQueue}
+          onChange={setInQueue}
+          tone="study"
+          label={`Incluir en cola de lectura${activeCycle ? ` (${activeCycle.name})` : ''}`}
+        />
         {inQueue ? (
           <Field id="book-order" label="Orden en la cola">
             <Input

@@ -6,7 +6,7 @@ import { commitScheduleImport } from '@/modules/planner/services/planner-service
 import type { LifeCategoryRow, ScheduleImportPreview } from '@/modules/planner/types';
 import { Button } from '@/shared/ui/Button';
 import { CategoryBadge } from '@/shared/ui/CategoryIcon';
-import { Field, Input } from '@/shared/ui/Input';
+import { Checkbox, Field, Input } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -112,8 +112,12 @@ export function ScheduleImportModal({
       description="Vista previa obligatoria antes de guardar en tu base"
     >
       <div className="flex flex-col gap-4">
-        <label className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-surface-2 px-4 py-6 text-center cursor-pointer hover:bg-surface-3 transition-colors">
-          <FileSpreadsheet className="size-6 text-text-secondary" strokeWidth={1.75} />
+        <label className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-border-default bg-control-bg px-4 py-6 text-center cursor-pointer hover:border-[var(--cat-deep_work-icon)] hover:bg-[var(--cat-deep_work-bg)] transition-colors">
+          <FileSpreadsheet
+            className="size-6"
+            style={{ color: 'var(--cat-deep_work-icon)' }}
+            strokeWidth={1.75}
+          />
           <div className="text-[13px] font-medium text-text-primary">
             {parsing ? 'Leyendo archivo...' : 'Seleccionar horario_60_dias.xlsx o .csv'}
           </div>
@@ -154,87 +158,67 @@ export function ScheduleImportModal({
             ) : null}
 
             <div className="flex flex-col gap-2">
-              <label className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px] cursor-pointer">
-                <span className="flex items-center gap-2 text-[13px]">
-                  <input
-                    type="checkbox"
-                    checked={includeBlocks}
-                    onChange={(e) => setIncludeBlocks(e.target.checked)}
-                    className="size-4 accent-[var(--accent-focus)]"
-                  />
-                  <span>Bloques horarios semanales</span>
-                </span>
+              <div className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px]">
+                <Checkbox
+                  checked={includeBlocks}
+                  onChange={setIncludeBlocks}
+                  label="Bloques horarios semanales"
+                />
                 <span className="font-mono text-[12px] text-text-secondary">
                   {preview.blocks.length}
                 </span>
-              </label>
+              </div>
 
               {preview.build_habits.length > 0 ? (
-                <label className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px] cursor-pointer">
-                  <span className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={includeBuildHabits}
-                      onChange={(e) => setIncludeBuildHabits(e.target.checked)}
-                      className="size-4 accent-[var(--accent-focus)]"
-                    />
-                    <span>Hábitos a construir</span>
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px]">
+                  <Checkbox
+                    checked={includeBuildHabits}
+                    onChange={setIncludeBuildHabits}
+                    label="Hábitos a construir"
+                  />
                   <span className="font-mono text-[12px] text-text-secondary">
                     {preview.build_habits.length}
                   </span>
-                </label>
+                </div>
               ) : null}
 
               {preview.avoid_habits.length > 0 ? (
-                <label className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px] cursor-pointer">
-                  <span className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={includeAvoidHabits}
-                      onChange={(e) => setIncludeAvoidHabits(e.target.checked)}
-                      className="size-4 accent-[var(--accent-focus)]"
-                    />
-                    <span>Hábitos a eliminar</span>
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px]">
+                  <Checkbox
+                    checked={includeAvoidHabits}
+                    onChange={setIncludeAvoidHabits}
+                    label="Hábitos a eliminar"
+                  />
                   <span className="font-mono text-[12px] text-text-secondary">
                     {preview.avoid_habits.length}
                   </span>
-                </label>
+                </div>
               ) : null}
 
               {preview.cycle_goals.length > 0 ? (
-                <label className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px] cursor-pointer">
-                  <span className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={includeCycleGoals}
-                      onChange={(e) => setIncludeCycleGoals(e.target.checked)}
-                      className="size-4 accent-[var(--accent-focus)]"
-                    />
-                    <span>Ciclo + Top 3 Profesional</span>
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px]">
+                  <Checkbox
+                    checked={includeCycleGoals}
+                    onChange={setIncludeCycleGoals}
+                    label="Ciclo + Top 3 Profesional"
+                  />
                   <span className="font-mono text-[12px] text-text-secondary">
                     {preview.cycle_goals.length}
                   </span>
-                </label>
+                </div>
               ) : null}
 
               {preview.reading_queue.length > 0 ? (
-                <label className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px] cursor-pointer">
-                  <span className="flex items-center gap-2 text-[13px]">
-                    <input
-                      type="checkbox"
-                      checked={includeReadingQueue}
-                      onChange={(e) => setIncludeReadingQueue(e.target.checked)}
-                      className="size-4 accent-[var(--accent-focus)]"
-                    />
-                    <span>Cola de lectura (Mente / Libros)</span>
-                  </span>
+                <div className="flex items-center justify-between gap-2 rounded-sm border border-border-subtle bg-surface-1 px-3 min-h-[44px]">
+                  <Checkbox
+                    checked={includeReadingQueue}
+                    onChange={setIncludeReadingQueue}
+                    label="Cola de lectura (Mente / Libros)"
+                  />
                   <span className="font-mono text-[12px] text-text-secondary">
                     {preview.reading_queue.length}
                   </span>
-                </label>
+                </div>
               ) : null}
             </div>
 

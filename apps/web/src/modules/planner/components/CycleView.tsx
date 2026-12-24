@@ -260,7 +260,7 @@ export function CycleView({
                     onChange={(e) =>
                       void handleProgressChange(goal.id, Number.parseInt(e.target.value, 10))
                     }
-                    className="w-full accent-[var(--accent-focus)] cursor-pointer"
+                    className="control-range w-full"
                   />
                 </div>
               );

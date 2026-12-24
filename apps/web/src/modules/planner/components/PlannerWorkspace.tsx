@@ -8,8 +8,9 @@ import { useCoreData } from '@/modules/core/hooks/use-core-data';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Skeleton } from '@/shared/ui/Skeleton';
-import { cn } from '@/shared/lib/cn';
+import { TabBar } from '@/shared/ui/TabBar';
 import { LazyScheduleCalendar } from '@/modules/planner/components/LazyScheduleCalendar';
 import { LazyKanbanBoard } from '@/modules/planner/components/LazyKanbanBoard';
 import { HabitsView } from '@/modules/planner/components/HabitsView';
@@ -99,39 +100,21 @@ export function PlannerWorkspace({ userName }: { userName?: string | null }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-3 border-b border-border-subtle pb-4">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">Planner</h1>
-          <p className="text-[13px] text-text-secondary mt-0.5">
-            Horario al minuto arrastrable, tareas Kanban, hábitos y ciclo de 60 días.
-          </p>
-        </div>
-
-        <nav
-          aria-label="Secciones de Planner"
-          className="flex items-center gap-1 overflow-x-auto"
-        >
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleSelectTab(id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-sm px-3 min-h-[38px] md:min-h-[34px] text-[13px] font-medium whitespace-nowrap border transition-colors cursor-pointer',
-                  active
-                    ? 'bg-surface-2 text-text-primary border-border-default'
-                    : 'bg-transparent text-text-secondary border-transparent hover:bg-surface-2 hover:text-text-primary',
-                )}
-              >
-                <Icon className="size-3.5 shrink-0" strokeWidth={1.75} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+      <PageHeader
+        icon={CalendarDays}
+        tone="deep_work"
+        title="Planner"
+        description="Horario al minuto arrastrable, tareas Kanban, hábitos y ciclo de 60 días."
+        tabs={
+          <TabBar
+            ariaLabel="Secciones de Planner"
+            items={TABS}
+            value={tab}
+            onChange={handleSelectTab}
+            tone="deep_work"
+          />
+        }
+      />
 
       {tab === 'horario' ? (
         <LazyScheduleCalendar

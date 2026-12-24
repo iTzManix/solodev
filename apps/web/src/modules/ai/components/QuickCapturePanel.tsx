@@ -350,11 +350,16 @@ export function QuickCapturePanel({ onSaved }: { onSaved?: () => void }) {
               disabled={analyzing}
               aria-label={recorder.state === 'recording' ? 'Detener grabación' : 'Grabar voz'}
               title={recorder.state === 'recording' ? 'Detener y analizar' : 'Dictar por voz'}
+              style={
+                recorder.state !== 'recording'
+                  ? ({ '--btn-tone': 'var(--cat-deep_work-icon)' } as React.CSSProperties)
+                  : undefined
+              }
               className={cn(
-                'inline-flex items-center justify-center min-w-[40px] min-h-[40px] md:min-w-[36px] md:min-h-[36px] rounded-sm border transition-colors cursor-pointer shrink-0',
+                'inline-flex items-center justify-center min-w-[44px] min-h-[44px] md:min-w-[36px] md:min-h-[36px] rounded-sm border transition-colors cursor-pointer shrink-0',
                 recorder.state === 'recording'
                   ? 'border-status-danger bg-status-danger-bg text-status-danger'
-                  : 'border-border-default bg-surface-1 text-text-secondary hover:text-text-primary hover:bg-surface-2',
+                  : 'btn-accent',
               )}
             >
               {recorder.state === 'recording' ? (

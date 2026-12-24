@@ -13,21 +13,28 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
 export function CardHeader({
   title,
   description,
+  icon,
   action,
   className,
 }: {
   title: string;
   description?: string;
+  icon?: ReactNode;
   action?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn('flex items-start justify-between gap-3 mb-4', className)}>
-      <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold text-text-primary leading-snug">{title}</h2>
-        {description ? (
-          <p className="text-[13px] text-text-secondary mt-0.5">{description}</p>
-        ) : null}
+      <div className="flex items-start gap-2.5 min-w-0">
+        {icon ? <div className="shrink-0 mt-0.5">{icon}</div> : null}
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-text-primary leading-snug">
+            {title}
+          </h2>
+          {description ? (
+            <p className="text-[13px] text-text-secondary mt-0.5">{description}</p>
+          ) : null}
+        </div>
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>

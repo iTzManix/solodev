@@ -225,11 +225,16 @@ export function MarkdownEditor({
               disabled={transcribing}
               aria-label={recorder.state === 'recording' ? 'Detener dictado' : 'Dictar por voz'}
               title="Dictado por voz (audio en memoria, no se guarda)"
+              style={
+                recorder.state !== 'recording'
+                  ? ({ '--btn-tone': 'var(--cat-study-icon)' } as React.CSSProperties)
+                  : undefined
+              }
               className={cn(
-                'inline-flex items-center gap-1 px-2 h-7 rounded-xs border text-[11px] font-medium cursor-pointer transition-colors disabled:opacity-50',
+                'inline-flex items-center gap-1 px-2.5 h-7 rounded-xs border text-[11px] font-medium cursor-pointer transition-colors disabled:opacity-50',
                 recorder.state === 'recording'
                   ? 'border-status-danger bg-status-danger-bg text-status-danger'
-                  : 'border-border-default bg-surface-1 text-text-secondary hover:text-text-primary hover:bg-surface-2',
+                  : 'btn-accent',
               )}
             >
               {transcribing ? (

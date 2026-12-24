@@ -17,7 +17,7 @@ import type {
   RecipeWithMacros,
 } from '@/modules/nutrition/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -579,25 +579,9 @@ function MealLogForm({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap gap-4 text-[13px]">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isClean}
-              onChange={(e) => setIsClean(e.target.checked)}
-              className="size-4 accent-[var(--status-success)]"
-            />
-            <span>Comida limpia</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={ruleOk}
-              onChange={(e) => setRuleOk(e.target.checked)}
-              className="size-4 accent-[var(--status-success)]"
-            />
-            <span>Regla 1/3</span>
-          </label>
+        <div className="flex flex-wrap gap-5">
+          <Checkbox checked={isClean} onChange={setIsClean} tone="success" label="Comida limpia" />
+          <Checkbox checked={ruleOk} onChange={setRuleOk} tone="success" label="Regla 1/3" />
         </div>
 
         <Field id="ml-notes" label="Nota (opcional)">

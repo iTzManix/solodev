@@ -86,6 +86,7 @@
   --z-drag: 30;
   --z-sheet: 40;
   --z-modal: 50;
+  --z-popover: 55;
   --z-toast: 60;
 
   /* --- 3. Semánticos: Light mode --- */
@@ -111,6 +112,20 @@
 
   --accent-focus: var(--p-blue-600);
   --overlay: rgb(9 9 11 / 0.45);
+
+  /* Controles, popovers y acentos de botón (Light) */
+  --control-bg: var(--p-neutral-50);
+  --control-bg-hover: var(--p-white);
+  --control-bg-focus: var(--p-white);
+  --control-border: var(--p-neutral-300);
+  --control-border-hover: var(--p-neutral-400);
+  --control-ring: color-mix(in oklab, var(--accent-focus) 20%, transparent);
+  --popover-shadow: 0 12px 32px -10px rgb(9 9 11 / 0.16), 0 2px 6px -2px rgb(9 9 11 / 0.08);
+  --btn-accent-mix-bg: 13%;
+  --btn-accent-mix-bg-hover: 21%;
+  --btn-accent-mix-border: 38%;
+  --btn-accent-mix-border-hover: 58%;
+  --btn-accent-text-mix: 68%;
 
   /* Categorías (Light) */
   --cat-deep_work-icon: var(--p-blue-600);
@@ -193,6 +208,20 @@
   --accent-focus: var(--p-blue-500);
   --overlay: rgb(0 0 0 / 0.72);
 
+  /* Controles, popovers y acentos de botón (Dark) */
+  --control-bg: #101012;
+  --control-bg-hover: #17171a;
+  --control-bg-focus: var(--p-neutral-975);
+  --control-border: #2c2c31;
+  --control-border-hover: #44444b;
+  --control-ring: color-mix(in oklab, var(--accent-focus) 28%, transparent);
+  --popover-shadow: 0 16px 40px -8px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.05);
+  --btn-accent-mix-bg: 15%;
+  --btn-accent-mix-bg-hover: 24%;
+  --btn-accent-mix-border: 42%;
+  --btn-accent-mix-border-hover: 64%;
+  --btn-accent-text-mix: 72%;
+
   /* Categorías (Dark) */
   --cat-deep_work-icon: var(--p-blue-400);
   --cat-fitness-icon: var(--p-emerald-400);
@@ -244,6 +273,19 @@
 
     --accent-focus: var(--p-blue-500);
     --overlay: rgb(0 0 0 / 0.72);
+
+    --control-bg: #101012;
+    --control-bg-hover: #17171a;
+    --control-bg-focus: var(--p-neutral-975);
+    --control-border: #2c2c31;
+    --control-border-hover: #44444b;
+    --control-ring: color-mix(in oklab, var(--accent-focus) 28%, transparent);
+    --popover-shadow: 0 16px 40px -8px rgb(0 0 0 / 0.72), 0 0 0 1px rgb(255 255 255 / 0.05);
+    --btn-accent-mix-bg: 15%;
+    --btn-accent-mix-bg-hover: 24%;
+    --btn-accent-mix-border: 42%;
+    --btn-accent-mix-border-hover: 64%;
+    --btn-accent-text-mix: 72%;
 
     --cat-deep_work-icon: var(--p-blue-400);
     --cat-fitness-icon: var(--p-emerald-400);

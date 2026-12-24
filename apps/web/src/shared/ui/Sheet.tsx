@@ -24,7 +24,9 @@ export function Sheet({
   useEffect(() => {
     if (!open) return;
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key !== 'Escape') return;
+      if (document.querySelector('[data-floating-popover="true"]')) return;
+      onClose();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
@@ -56,9 +58,11 @@ export function Sheet({
       >
         <div className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-text-primary truncate">{title}</h2>
+            <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-text-primary truncate">
+              {title}
+            </h2>
             {description ? (
-              <p className="text-[12px] text-text-secondary truncate">{description}</p>
+              <p className="text-[13px] text-text-secondary truncate">{description}</p>
             ) : null}
           </div>
           <IconButton label="Cerrar" onClick={onClose}>

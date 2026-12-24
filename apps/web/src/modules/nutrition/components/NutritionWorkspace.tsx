@@ -4,17 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   BarChart3,
+  BookOpen,
   Camera,
   Check,
   Copy,
   Droplets,
   Plus,
+  Repeat,
   ScanBarcode,
   Settings2,
   Trash2,
   Utensils,
 } from 'lucide-react';
-import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
 import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import {
@@ -45,7 +46,9 @@ import { MealPhotoModal } from '@/modules/nutrition/components/MealPhotoModal';
 import { RecipesAndPlanTab } from '@/modules/nutrition/components/RecipesAndPlanTab';
 import { Button, IconButton } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Skeleton } from '@/shared/ui/Skeleton';
+import { TabBar } from '@/shared/ui/TabBar';
 import { useToast } from '@/shared/ui/Toast';
 
 type NutritionTab = 'hoy' | 'recetas' | 'alimentos';
@@ -272,53 +275,53 @@ export function NutritionWorkspace({
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-border-subtle pb-4">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-text-primary">Nutrición</h1>
-          <p className="text-[13px] text-text-secondary mt-0.5">
-            {plan?.name ?? 'Plan limpio'} · 1 toque, USDA, Open Food Facts y foto IA transitoria.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowCharts((v) => !v)}
-            icon={<BarChart3 className="size-3.5" />}
-          >
-            {showCharts ? 'Ocultar gráficas' : 'Gráficas'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setPlanSheetOpen(true)}
-            icon={<Settings2 className="size-3.5" />}
-          >
-            Metas
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setPhotoOpen(true)}
-            icon={<Camera className="size-3.5" />}
-          >
-            Foto plato
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => {
-              setEditingMeal(null);
-              setMealSheetMode('quick');
-              setMealSheetOpen(true);
-            }}
-            icon={<Plus className="size-3.5" />}
-          >
-            Registrar
-          </Button>
-        </div>
-      </header>
+      <PageHeader
+        icon={Utensils}
+        tone="nutrition"
+        title="Nutrición"
+        description={`${plan?.name ?? 'Plan limpio'} · 1 toque, USDA, Open Food Facts y foto IA transitoria.`}
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowCharts((v) => !v)}
+              icon={<BarChart3 className="size-3.5" />}
+            >
+              {showCharts ? 'Ocultar gráficas' : 'Gráficas'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setPlanSheetOpen(true)}
+              icon={<Settings2 className="size-3.5" />}
+            >
+              Metas
+            </Button>
+            <Button
+              variant="accent"
+              tone="nutrition"
+              size="sm"
+              onClick={() => setPhotoOpen(true)}
+              icon={<Camera className="size-3.5" />}
+            >
+              Foto plato
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setEditingMeal(null);
+                setMealSheetMode('quick');
+                setMealSheetOpen(true);
+              }}
+              icon={<Plus className="size-3.5" />}
+            >
+              Registrar
+            </Button>
+          </>
+        }
+      />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -401,29 +404,17 @@ export function NutritionWorkspace({
       {showCharts ? <LazyNutritionChartsPanel overview={overview} /> : null}
 
       {/* 3 pestañas */}
-      <nav aria-label="Secciones de Nutrición" className="flex gap-1 border-b border-border-subtle overflow-x-auto">
-        {(
-          [
-            { id: 'hoy', label: 'Hoy' },
-            { id: 'recetas', label: 'Recetas y Plan' },
-            { id: 'alimentos', label: 'Alimentos y Alternativas' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={cn(
-              'px-3.5 min-h-[42px] border-b-2 text-[13px] font-medium shrink-0 cursor-pointer transition-colors',
-              tab === item.id
-                ? 'border-text-primary text-text-primary'
-                : 'border-transparent text-text-secondary hover:text-text-primary',
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
+      <TabBar
+        ariaLabel="Secciones de Nutrición"
+        items={[
+          { id: 'hoy', label: 'Hoy', icon: Utensils },
+          { id: 'recetas', label: 'Recetas y Plan', icon: BookOpen },
+          { id: 'alimentos', label: 'Alimentos y Alternativas', icon: Repeat },
+        ]}
+        value={tab}
+        onChange={setTab}
+        tone="nutrition"
+      />
 
       {tab === 'hoy' ? (
         <div className="flex flex-col gap-5">
@@ -444,7 +435,8 @@ export function NutritionWorkspace({
                     Repetir ayer
                   </Button>
                   <Button
-                    variant="secondary"
+                    variant="accent"
+                    tone="nutrition"
                     size="sm"
                     onClick={() => setBarcodeOpen(true)}
                     icon={<ScanBarcode className="size-3.5" />}

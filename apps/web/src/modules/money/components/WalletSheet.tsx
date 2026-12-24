@@ -6,7 +6,7 @@ import { ACCOUNT_KIND_LABELS } from '@/modules/money/lib/calculations';
 import { ACCOUNT_KINDS, accountInputSchema, CURRENCY_CODES } from '@/modules/money/schemas';
 import type { AccountKind, AccountRow, CurrencyCode } from '@/modules/money/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Field, Input, Select, Switch } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 
 export function WalletSheet({
@@ -139,15 +139,7 @@ export function WalletSheet({
           />
         </Field>
 
-        <label className="inline-flex items-center gap-2.5 text-[13px] text-text-primary cursor-pointer min-h-[36px]">
-          <input
-            type="checkbox"
-            checked={trackBalance}
-            onChange={(e) => setTrackBalance(e.target.checked)}
-            className="size-4 accent-[var(--accent-focus)]"
-          />
-          <span>Seguir saldo vivo</span>
-        </label>
+        <Switch checked={trackBalance} onChange={setTrackBalance} label="Seguir saldo vivo" />
 
         {error ? (
           <p

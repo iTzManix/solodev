@@ -124,7 +124,8 @@ export function AiSuggestionsCard({
         </div>
 
         <Button
-          variant={current ? 'secondary' : 'primary'}
+          variant="accent"
+          tone="deep_work"
           size="sm"
           disabled={!aiEnabled}
           loading={isLoading}

@@ -479,7 +479,8 @@ export function ScheduleCalendar({
           </div>
 
           <Button
-            variant="secondary"
+            variant="accent"
+            tone="deep_work"
             size="sm"
             onClick={() => setImportOpen(true)}
             icon={<FileSpreadsheet className="size-3.5" />}

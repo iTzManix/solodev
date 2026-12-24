@@ -193,9 +193,22 @@ export function AppShell({
 
       {/* Contenido principal + header móvil */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="md:hidden sticky top-0 z-[var(--z-sticky)] h-13 flex items-center justify-between gap-2 px-4 border-b border-border-subtle bg-subtle">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[15px] font-semibold text-text-primary truncate">
+        <header className="md:hidden sticky top-0 z-[var(--z-sticky)] h-14 flex items-center justify-between gap-2 px-4 border-b border-border-subtle bg-subtle">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {activeNav ? (
+              <span
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm border"
+                style={{
+                  color: `var(${activeNav.colorVar})`,
+                  backgroundColor: `color-mix(in oklab, var(${activeNav.colorVar}) 14%, var(--surface-1))`,
+                  borderColor: `color-mix(in oklab, var(${activeNav.colorVar}) 36%, transparent)`,
+                }}
+                aria-hidden="true"
+              >
+                <activeNav.icon className="size-4" strokeWidth={1.75} />
+              </span>
+            ) : null}
+            <span className="text-[16px] font-semibold tracking-tight text-text-primary truncate">
               {activeNav?.label ?? 'solodev'}
             </span>
           </div>
@@ -306,136 +319,204 @@ export function AppShell({
         description="Dicta, escribe o elige un acceso directo en menos de 10 segundos"
       >
         <QuickCapturePanel onSaved={() => setQuickOpen(false)} />
-        <div className="flex flex-col gap-2">
-          {[
-            {
-              href: '/dinero?new=expense',
-              label: 'Gasto rápido (BOB)',
-              icon: Wallet,
-              colorVar: '--cat-money-icon',
-            },
-            {
-              href: '/dinero?new=income',
-              label: 'Registrar ingreso',
-              icon: Wallet,
-              colorVar: '--cat-money-icon',
-            },
-            {
-              href: '/dinero?new=transfer',
-              label: 'Transferencia entre cuentas',
-              icon: Wallet,
-              colorVar: '--cat-money-icon',
-            },
-            {
-              href: '/dinero?new=cooldown',
-              label: 'Regla 48 h (anti-impulso)',
-              icon: Sparkles,
-              colorVar: '--cat-money-icon',
-            },
-            {
-              href: '/ejercicio?new=manual',
-              label: 'Registrar ejercicio',
-              icon: Dumbbell,
-              colorVar: '--cat-fitness-icon',
-            },
-            {
-              href: '/ejercicio?new=screenshot',
-              label: 'Captura desplazada de gym',
-              icon: Activity,
-              colorVar: '--cat-fitness-icon',
-            },
-            {
-              href: '/nutricion?new=quick',
-              label: 'Registrar comida (1 toque)',
-              icon: Utensils,
-              colorVar: '--cat-nutrition-icon',
-            },
-            {
-              href: '/nutricion?new=photo',
-              label: 'Escanear plato con foto IA',
-              icon: Camera,
-              colorVar: '--cat-nutrition-icon',
-            },
-            {
-              href: '/mente?tab=libros&new=reading',
-              label: 'Sesión de lectura',
-              icon: BookOpen,
-              colorVar: '--cat-study-icon',
-            },
-            {
-              href: '/mente?tab=diario&new=journal',
-              label: 'Entrada de diario',
-              icon: BookText,
-              colorVar: '--cat-study-icon',
-            },
-            {
-              href: '/mente?tab=meditacion&new=meditation',
-              label: 'Sesión de meditación',
-              icon: Brain,
-              colorVar: '--cat-routine-icon',
-            },
-            {
-              href: '/planner?tab=horario&new=block',
-              label: 'Nuevo bloque horario',
-              icon: CalendarDays,
-              colorVar: '--cat-deep_work-icon',
-            },
-            {
-              href: '/planner?tab=kanban&new=task',
-              label: 'Nueva tarea Kanban',
-              icon: CheckSquare,
-              colorVar: '--cat-study-icon',
-            },
-            {
-              href: '/planner?tab=habitos&new=habit',
-              label: 'Nuevo hábito',
-              icon: Flame,
-              colorVar: '--cat-fitness-icon',
-            },
-            {
-              href: '/planner?tab=recordatorios&new=reminder',
-              label: 'Nuevo recordatorio',
-              icon: Bell,
-              colorVar: '--cat-routine-icon',
-            },
-            {
-              href: '/compras',
-              label: 'Añadir a compras',
-              icon: ShoppingBag,
-              colorVar: '--cat-leisure-icon',
-            },
-            {
-              href: '/hoy?checkin=1',
-              label: 'Check-in nocturno 20:45',
-              icon: Sparkles,
-              colorVar: '--cat-routine-icon',
-            },
-            {
-              href: '/planner?tab=horario&import=1',
-              label: 'Importar horario (.xlsx / .csv)',
-              icon: FileSpreadsheet,
-              colorVar: '--cat-nutrition-icon',
-            },
-          ].map((action) => {
-            const Icon = action.icon;
-            return (
-              <Link
-                key={action.href}
-                href={action.href}
-                onClick={() => setQuickOpen(false)}
-                className="flex items-center justify-between rounded-sm border border-border-default bg-surface-2 px-3.5 min-h-[46px] text-[14px] hover:border-border-strong"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon
-                    className="size-4"
-                    strokeWidth={1.75}
-                    style={{ color: `var(${action.colorVar})` }}
-                  />
-                  <span>{action.label}</span>
-                </span>
-              </Link>
-            );
-          })}
+
+        <div className="flex flex-col gap-5">
+          {/* Atajos inteligentes / captura por imagen o IA */}
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[12px] font-semibold text-text-secondary">Atajos e IA</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                {
+                  href: '/nutricion?new=photo',
+                  label: 'Foto plato IA',
+                  icon: Camera,
+                  colorVar: '--cat-nutrition-icon',
+                },
+                {
+                  href: '/ejercicio?new=screenshot',
+                  label: 'Captura gym',
+                  icon: Activity,
+                  colorVar: '--cat-fitness-icon',
+                },
+                {
+                  href: '/dinero?new=cooldown',
+                  label: 'Regla 48 h',
+                  icon: Sparkles,
+                  colorVar: '--cat-money-icon',
+                },
+                {
+                  href: '/hoy?checkin=1',
+                  label: 'Check-in 20:45',
+                  icon: Sparkles,
+                  colorVar: '--cat-routine-icon',
+                },
+                {
+                  href: '/planner?tab=horario&import=1',
+                  label: 'Importar horario',
+                  icon: FileSpreadsheet,
+                  colorVar: '--cat-deep_work-icon',
+                },
+              ].map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Link
+                    key={action.href}
+                    href={action.href}
+                    onClick={() => setQuickOpen(false)}
+                    className="btn-accent flex items-center gap-2 rounded-sm border px-3 min-h-[46px] text-[13px] font-medium transition-colors"
+                    style={
+                      { '--btn-tone': `var(${action.colorVar})` } as React.CSSProperties
+                    }
+                  >
+                    <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="truncate">{action.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Registro diario */}
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[12px] font-semibold text-text-secondary">Registro diario</h3>
+            <div className="flex flex-col gap-1.5">
+              {[
+                {
+                  href: '/dinero?new=expense',
+                  label: 'Gasto rápido (BOB)',
+                  icon: Wallet,
+                  colorVar: '--cat-money-icon',
+                },
+                {
+                  href: '/dinero?new=income',
+                  label: 'Registrar ingreso',
+                  icon: Wallet,
+                  colorVar: '--cat-money-icon',
+                },
+                {
+                  href: '/dinero?new=transfer',
+                  label: 'Transferencia entre cuentas',
+                  icon: Wallet,
+                  colorVar: '--cat-money-icon',
+                },
+                {
+                  href: '/nutricion?new=quick',
+                  label: 'Registrar comida (1 toque)',
+                  icon: Utensils,
+                  colorVar: '--cat-nutrition-icon',
+                },
+                {
+                  href: '/ejercicio?new=manual',
+                  label: 'Registrar ejercicio',
+                  icon: Dumbbell,
+                  colorVar: '--cat-fitness-icon',
+                },
+                {
+                  href: '/compras',
+                  label: 'Añadir a compras',
+                  icon: ShoppingBag,
+                  colorVar: '--cat-leisure-icon',
+                },
+              ].map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Link
+                    key={action.href}
+                    href={action.href}
+                    onClick={() => setQuickOpen(false)}
+                    className="flex items-center gap-2.5 rounded-sm border border-border-default bg-control-bg px-3 min-h-[44px] text-[13.5px] font-medium text-text-primary hover:bg-surface-2 hover:border-border-strong transition-colors"
+                  >
+                    <span
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-xs border"
+                      style={{
+                        color: `var(${action.colorVar})`,
+                        backgroundColor: `color-mix(in oklab, var(${action.colorVar}) 14%, var(--surface-1))`,
+                        borderColor: `color-mix(in oklab, var(${action.colorVar}) 34%, transparent)`,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <Icon className="size-3.5" strokeWidth={1.75} />
+                    </span>
+                    <span className="truncate">{action.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Planificación y mente */}
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[12px] font-semibold text-text-secondary">Planificación y mente</h3>
+            <div className="flex flex-col gap-1.5">
+              {[
+                {
+                  href: '/planner?tab=horario&new=block',
+                  label: 'Nuevo bloque horario',
+                  icon: CalendarDays,
+                  colorVar: '--cat-deep_work-icon',
+                },
+                {
+                  href: '/planner?tab=kanban&new=task',
+                  label: 'Nueva tarea Kanban',
+                  icon: CheckSquare,
+                  colorVar: '--cat-study-icon',
+                },
+                {
+                  href: '/planner?tab=habitos&new=habit',
+                  label: 'Nuevo hábito',
+                  icon: Flame,
+                  colorVar: '--cat-fitness-icon',
+                },
+                {
+                  href: '/planner?tab=recordatorios&new=reminder',
+                  label: 'Nuevo recordatorio',
+                  icon: Bell,
+                  colorVar: '--cat-routine-icon',
+                },
+                {
+                  href: '/mente?tab=libros&new=reading',
+                  label: 'Sesión de lectura',
+                  icon: BookOpen,
+                  colorVar: '--cat-study-icon',
+                },
+                {
+                  href: '/mente?tab=diario&new=journal',
+                  label: 'Entrada de diario',
+                  icon: BookText,
+                  colorVar: '--cat-study-icon',
+                },
+                {
+                  href: '/mente?tab=meditacion&new=meditation',
+                  label: 'Sesión de meditación',
+                  icon: Brain,
+                  colorVar: '--cat-routine-icon',
+                },
+              ].map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Link
+                    key={action.href}
+                    href={action.href}
+                    onClick={() => setQuickOpen(false)}
+                    className="flex items-center gap-2.5 rounded-sm border border-border-default bg-control-bg px-3 min-h-[44px] text-[13.5px] font-medium text-text-primary hover:bg-surface-2 hover:border-border-strong transition-colors"
+                  >
+                    <span
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-xs border"
+                      style={{
+                        color: `var(${action.colorVar})`,
+                        backgroundColor: `color-mix(in oklab, var(${action.colorVar}) 14%, var(--surface-1))`,
+                        borderColor: `color-mix(in oklab, var(${action.colorVar}) 34%, transparent)`,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <Icon className="size-3.5" strokeWidth={1.75} />
+                    </span>
+                    <span className="truncate">{action.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
         </div>
       </Sheet>
 

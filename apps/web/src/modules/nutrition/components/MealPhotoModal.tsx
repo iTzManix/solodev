@@ -12,7 +12,7 @@ import { MEAL_SLOTS, mealLogSchema } from '@/modules/nutrition/schemas';
 import { parseMealPhotoApi, saveMealLog } from '@/modules/nutrition/services/nutrition-service';
 import type { MealPhotoDraft, MealPhotoItem, MealSlot } from '@/modules/nutrition/types';
 import { Button, IconButton } from '@/shared/ui/Button';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -162,7 +162,7 @@ export function MealPhotoModal({
           </Select>
         </Field>
 
-        <div className="rounded-md border border-dashed border-border-default bg-subtle p-5 flex flex-col items-center justify-center gap-3 text-center">
+        <div className="rounded-md border border-dashed border-border-default bg-control-bg p-5 flex flex-col items-center justify-center gap-3 text-center">
           <Camera className="size-6" style={{ color: 'var(--cat-nutrition-icon)' }} strokeWidth={1.75} />
           <p className="text-[13px] text-text-secondary max-w-[360px]">
             Toma una foto del plato o selecciona una imagen (JPG, PNG o WebP, se comprime en tu
@@ -181,10 +181,12 @@ export function MealPhotoModal({
           />
           <Button
             type="button"
-            variant="primary"
+            variant="accent"
+            tone="nutrition"
             size="sm"
             loading={analyzing}
             onClick={() => fileRef.current?.click()}
+            icon={<Camera className="size-3.5" />}
           >
             {analyzing ? 'Analizando plato…' : 'Elegir o tomar foto'}
           </Button>
@@ -332,25 +334,19 @@ export function MealPhotoModal({
               ))}
             </div>
 
-            <div className="flex flex-wrap gap-4 text-[13px]">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.is_clean_meal}
-                  onChange={(e) => setDraft({ ...draft, is_clean_meal: e.target.checked })}
-                  className="size-4 accent-[var(--status-success)]"
-                />
-                <span>Comida limpia</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.rule_one_third_ok}
-                  onChange={(e) => setDraft({ ...draft, rule_one_third_ok: e.target.checked })}
-                  className="size-4 accent-[var(--status-success)]"
-                />
-                <span>Cumple Regla 1/3</span>
-              </label>
+            <div className="flex flex-wrap gap-5">
+              <Checkbox
+                checked={draft.is_clean_meal}
+                onChange={(checked) => setDraft({ ...draft, is_clean_meal: checked })}
+                tone="success"
+                label="Comida limpia"
+              />
+              <Checkbox
+                checked={draft.rule_one_third_ok}
+                onChange={(checked) => setDraft({ ...draft, rule_one_third_ok: checked })}
+                tone="success"
+                label="Cumple Regla 1/3"
+              />
             </div>
 
             <div className="flex justify-end gap-2">

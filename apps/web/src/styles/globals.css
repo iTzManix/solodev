@@ -12,6 +12,12 @@
   --color-border-default: var(--border-default);
   --color-border-strong: var(--border-strong);
 
+  --color-control-bg: var(--control-bg);
+  --color-control-bg-hover: var(--control-bg-hover);
+  --color-control-bg-focus: var(--control-bg-focus);
+  --color-control-border: var(--control-border);
+  --color-control-border-hover: var(--control-border-hover);
+
   --color-text-primary: var(--text-primary);
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
@@ -74,6 +80,171 @@
       font-size: 16px;
     }
   }
+
+  /* Neutralizar autofill del navegador para mantener estética dark/light */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--text-primary);
+    box-shadow: 0 0 0 1000px var(--control-bg) inset;
+    caret-color: var(--text-primary);
+    transition: background-color 9999s ease-in-out 0s;
+  }
+
+  /* Ocultar spin buttons nativos en inputs numéricos */
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+}
+
+/* --- Controles de formulario unificados --- */
+.control-field {
+  background-color: var(--control-bg);
+  border: 1px solid var(--control-border);
+  color: var(--text-primary);
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.control-field:hover:not(:disabled):not([aria-disabled='true']):not([data-disabled='true']) {
+  background-color: var(--control-bg-hover);
+  border-color: var(--control-border-hover);
+}
+
+.control-field:focus,
+.control-field:focus-visible,
+.control-field:focus-within,
+.control-field[data-open='true'] {
+  outline: none;
+  background-color: var(--control-bg-focus);
+  border-color: var(--accent-focus);
+  box-shadow: 0 0 0 3px var(--control-ring);
+}
+
+.control-field[aria-invalid='true'],
+.control-field[data-invalid='true'] {
+  border-color: var(--status-danger);
+}
+
+.control-field[aria-invalid='true']:focus,
+.control-field[aria-invalid='true']:focus-visible,
+.control-field[aria-invalid='true']:focus-within,
+.control-field[data-invalid='true']:focus-within,
+.control-field[data-invalid='true'][data-open='true'] {
+  border-color: var(--status-danger);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--status-danger) 24%, transparent);
+}
+
+.control-field:disabled,
+.control-field[aria-disabled='true'],
+.control-field[data-disabled='true'] {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+/* --- Botones con acento semántico por dominio --- */
+.btn-accent {
+  --btn-tone: var(--accent-focus);
+  background-color: color-mix(in oklab, var(--btn-tone) var(--btn-accent-mix-bg), var(--surface-1));
+  border-color: color-mix(in oklab, var(--btn-tone) var(--btn-accent-mix-border), transparent);
+  color: color-mix(in oklab, var(--btn-tone) var(--btn-accent-text-mix), var(--text-primary));
+}
+
+.btn-accent > svg {
+  color: var(--btn-tone);
+}
+
+.btn-accent:hover:not(:disabled) {
+  background-color: color-mix(
+    in oklab,
+    var(--btn-tone) var(--btn-accent-mix-bg-hover),
+    var(--surface-1)
+  );
+  border-color: color-mix(in oklab, var(--btn-tone) var(--btn-accent-mix-border-hover), transparent);
+}
+
+/* --- Slider tokenizado --- */
+.control-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+
+.control-range:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--control-ring);
+}
+
+.control-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--action-primary-bg);
+  border: 2px solid var(--border-default);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.control-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.control-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--action-primary-bg);
+  border: 2px solid var(--border-default);
+}
+
+/* --- Scrollbars finos y ocultos --- */
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--border-default);
+  border-radius: var(--radius-full);
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--border-strong);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .tabular-nums {

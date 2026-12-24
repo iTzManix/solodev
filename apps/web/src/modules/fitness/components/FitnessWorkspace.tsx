@@ -55,7 +55,9 @@ import { GoalsAndMetricsPanel } from '@/modules/fitness/components/GoalsAndMetri
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { EmptyState } from '@/shared/ui/EmptyState';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Skeleton } from '@/shared/ui/Skeleton';
+import { TabBar } from '@/shared/ui/TabBar';
 import { useToast } from '@/shared/ui/Toast';
 
 const FitnessChartsPanel = dynamic(
@@ -357,17 +359,16 @@ export function FitnessWorkspace({
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-3 border-b border-border-subtle pb-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">Ejercicio</h1>
-            <p className="text-[13px] text-text-secondary mt-0.5">
-              Gym, baile, MMA y cardio con capturas desplazadas transitorias (sin guardar imágenes).
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        icon={Dumbbell}
+        tone="fitness"
+        title="Ejercicio"
+        description="Gym, baile, MMA y cardio con capturas desplazadas transitorias (sin guardar imágenes)."
+        actions={
+          <>
             <Button
-              variant="secondary"
+              variant="accent"
+              tone="fitness"
               size="sm"
               onClick={() => setScreenshotOpen(true)}
               icon={<Camera className="size-3.5" strokeWidth={1.75} />}
@@ -390,39 +391,23 @@ export function FitnessWorkspace({
             >
               Registrar
             </Button>
-          </div>
-        </div>
-
-        <nav aria-label="Secciones de ejercicio" className="flex items-center gap-1 overflow-x-auto">
-          {(
-            [
+          </>
+        }
+        tabs={
+          <TabBar
+            ariaLabel="Secciones de ejercicio"
+            items={[
               { id: 'resumen', label: 'Resumen', icon: Dumbbell },
               { id: 'historial', label: 'Historial', icon: History },
               { id: 'progreso', label: 'Progreso', icon: BarChart3 },
               { id: 'metas', label: 'Metas y cuerpo', icon: Target },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-sm px-3 min-h-[38px] md:min-h-[34px] text-[13px] font-medium whitespace-nowrap border transition-colors cursor-pointer',
-                  active
-                    ? 'bg-surface-2 text-text-primary border-border-default'
-                    : 'bg-transparent text-text-secondary border-transparent hover:bg-surface-2 hover:text-text-primary',
-                )}
-              >
-                <Icon className="size-3.5" strokeWidth={1.75} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+            ]}
+            value={tab}
+            onChange={setTab}
+            tone="fitness"
+          />
+        }
+      />
 
       {/* KPI Strip */}
       {summary ? (
@@ -502,7 +487,13 @@ export function FitnessWorkspace({
                   description="Sube una captura desplazada de tu app de gym, pega el resumen en texto o registra una sesión manual."
                   action={
                     <div className="flex flex-wrap justify-center gap-2">
-                      <Button variant="secondary" size="sm" onClick={() => setScreenshotOpen(true)}>
+                      <Button
+                        variant="accent"
+                        tone="fitness"
+                        size="sm"
+                        onClick={() => setScreenshotOpen(true)}
+                        icon={<Camera className="size-3.5" strokeWidth={1.75} />}
+                      >
                         Subir captura
                       </Button>
                       <Button

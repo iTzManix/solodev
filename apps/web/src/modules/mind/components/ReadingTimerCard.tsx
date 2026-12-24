@@ -21,7 +21,7 @@ import { logReadingSession } from '@/modules/mind/services/mind-service';
 import type { BookWithStats, LogReadingResult } from '@/modules/mind/types';
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
-import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -497,19 +497,18 @@ export function ReadingTimerCard({
             </p>
           ) : null}
 
-          <label className="flex items-center gap-2.5 rounded-sm border border-border-subtle bg-surface-2 px-3 py-2.5 text-[13px] cursor-pointer">
-            <input
-              type="checkbox"
+          <div className="rounded-sm border border-border-subtle bg-surface-2 px-3 py-2.5">
+            <Checkbox
               checked={markFinished}
-              onChange={(e) => setMarkFinished(e.target.checked)}
-              className="size-4 accent-[var(--status-success)]"
+              onChange={setMarkFinished}
+              tone="success"
+              label={
+                reachesEnd
+                  ? 'Llegaste al final: pasar este libro a "Leídos"'
+                  : 'Marcar libro como "Leído"'
+              }
             />
-            <span>
-              {reachesEnd
-                ? 'Llegaste al final: pasar este libro a "Leídos"'
-                : 'Marcar libro como "Leído"'}
-            </span>
-          </label>
+          </div>
 
           <Field id="rs-note" label="Nota rápida (opcional)">
             <Textarea

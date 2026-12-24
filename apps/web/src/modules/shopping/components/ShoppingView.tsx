@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { formatMoneyFromCents, parseDecimalToCents } from '@/shared/lib/money';
 import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
-import { cn } from '@/shared/lib/cn';
 import {
   clearCheckedShoppingItems,
   createShoppingItem,
@@ -31,8 +30,10 @@ import { Button } from '@/shared/ui/Button';
 import { Card } from '@/shared/ui/Card';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Input } from '@/shared/ui/Input';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Sheet } from '@/shared/ui/Sheet';
 import { Skeleton } from '@/shared/ui/Skeleton';
+import { TabBar } from '@/shared/ui/TabBar';
 import { useToast } from '@/shared/ui/Toast';
 
 export function ShoppingView() {
@@ -273,14 +274,12 @@ export function ShoppingView() {
 
   return (
     <div className="flex flex-col gap-5 max-w-[820px]">
-      <header className="flex flex-col gap-3 border-b border-border-subtle pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">Compras</h1>
-            <p className="text-[13px] text-text-secondary mt-0.5">
-              Listas táctiles pensadas para marcar rápido desde el celular con subtotal en BOB.
-            </p>
-          </div>
+      <PageHeader
+        icon={ShoppingBag}
+        tone="leisure"
+        title="Compras"
+        description="Listas táctiles pensadas para marcar rápido desde el celular con subtotal en BOB."
+        actions={
           <Button
             variant="secondary"
             size="sm"
@@ -289,29 +288,17 @@ export function ShoppingView() {
           >
             Nueva lista
           </Button>
-        </div>
-
-        <nav aria-label="Listas de compras" className="flex items-center gap-1 overflow-x-auto">
-          {lists.map((list) => {
-            const active = list.id === activeListId;
-            return (
-              <button
-                key={list.id}
-                type="button"
-                onClick={() => setActiveListId(list.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-sm px-3 min-h-[38px] md:min-h-[34px] text-[13px] font-medium whitespace-nowrap border transition-colors cursor-pointer',
-                  active
-                    ? 'bg-surface-2 text-text-primary border-border-default'
-                    : 'bg-transparent text-text-secondary border-transparent hover:bg-surface-2 hover:text-text-primary',
-                )}
-              >
-                <span>{list.name}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+        }
+        tabs={
+          <TabBar
+            ariaLabel="Listas de compras"
+            items={lists.map((list) => ({ id: list.id, label: list.name }))}
+            value={activeListId ?? ''}
+            onChange={setActiveListId}
+            tone="leisure"
+          />
+        }
+      />
 
       {/* Resumen subtotal BOB + indicador F4 */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

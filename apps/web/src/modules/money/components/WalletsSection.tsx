@@ -154,7 +154,7 @@ export function WalletsSection({
                         <Icon className="size-4" strokeWidth={1.75} />
                       </span>
                       <div className="min-w-0">
-                        <h2 className="text-[14px] font-semibold text-text-primary truncate leading-snug">
+                        <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-text-primary truncate leading-snug">
                           {wallet.name}
                         </h2>
                         <p className="text-[12px] text-text-secondary truncate">

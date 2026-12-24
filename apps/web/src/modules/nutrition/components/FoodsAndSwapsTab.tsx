@@ -12,7 +12,7 @@ import {
 import type { FoodSwapWithMeta, FoodWithServings } from '@/modules/nutrition/types';
 import { Button, IconButton } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Checkbox, Field, Input, Select } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -201,7 +201,13 @@ export function FoodsAndSwapsTab({
           description="Alimentos guardados de USDA (CC0), Open Food Facts (ODbL) y propios."
           action={
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={onOpenBarcode} icon={<ScanBarcode className="size-3.5" />}>
+              <Button
+                variant="accent"
+                tone="nutrition"
+                size="sm"
+                onClick={onOpenBarcode}
+                icon={<ScanBarcode className="size-3.5" />}
+              >
                 Código
               </Button>
               <Button variant="primary" size="sm" onClick={onOpenSearch} icon={<Search className="size-3.5" />}>
@@ -304,15 +310,12 @@ export function FoodsAndSwapsTab({
                 <Input id="fe-fib" type="number" step="0.1" value={fFiber} onChange={(e) => setFFiber(e.target.value)} className="font-mono" />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-[13px] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={fClean}
-                onChange={(e) => setFClean(e.target.checked)}
-                className="size-4 accent-[var(--status-success)]"
-              />
-              <span>Alineado a comida limpia</span>
-            </label>
+            <Checkbox
+              checked={fClean}
+              onChange={setFClean}
+              tone="success"
+              label="Alineado a comida limpia"
+            />
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-subtle">
               <Button
                 type="button"

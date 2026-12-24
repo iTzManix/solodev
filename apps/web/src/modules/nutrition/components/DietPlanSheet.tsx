@@ -5,7 +5,7 @@ import { dietPlanSchema } from '@/modules/nutrition/schemas';
 import { saveDietPlan } from '@/modules/nutrition/services/nutrition-service';
 import type { DietPlanRow } from '@/modules/nutrition/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input } from '@/shared/ui/Input';
+import { Checkbox, Field, Input } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 import { useToast } from '@/shared/ui/Toast';
 
@@ -135,34 +135,25 @@ function DietPlanForm({
         />
       </Field>
 
-      <div className="flex flex-col gap-2 rounded-sm border border-border-subtle bg-surface-2 p-3 text-[13px]">
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={ruleOneThird}
-            onChange={(e) => setRuleOneThird(e.target.checked)}
-            className="size-4 accent-[var(--status-success)]"
-          />
-          <span>Regla 1/3 (proteína + vegetales/fibra + carbos/grasas limpias)</span>
-        </label>
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={avoidPastries}
-            onChange={(e) => setAvoidPastries(e.target.checked)}
-            className="size-4 accent-[var(--status-success)]"
-          />
-          <span>Anti-masas (reemplazar pan blanco / repostería)</span>
-        </label>
-        <label className="flex items-center gap-2.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={avoidFastFood}
-            onChange={(e) => setAvoidFastFood(e.target.checked)}
-            className="size-4 accent-[var(--status-success)]"
-          />
-          <span>Evitar comida rápida ultraprocesada</span>
-        </label>
+      <div className="flex flex-col gap-3 rounded-sm border border-border-subtle bg-surface-2 p-3.5">
+        <Checkbox
+          checked={ruleOneThird}
+          onChange={setRuleOneThird}
+          tone="success"
+          label="Regla 1/3 (proteína + vegetales/fibra + carbos/grasas limpias)"
+        />
+        <Checkbox
+          checked={avoidPastries}
+          onChange={setAvoidPastries}
+          tone="success"
+          label="Anti-masas (reemplazar pan blanco / repostería)"
+        />
+        <Checkbox
+          checked={avoidFastFood}
+          onChange={setAvoidFastFood}
+          tone="success"
+          label="Evitar comida rápida ultraprocesada"
+        />
       </div>
 
       {error ? (

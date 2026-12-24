@@ -234,15 +234,22 @@ export function ScreenshotImportSheet({
               disabled={slicing || running}
               onClick={() => inputRef.current?.click()}
               className={cn(
-                'rounded-md border border-dashed border-border-default bg-surface-2 px-4 py-8',
+                'rounded-md border border-dashed border-border-default bg-control-bg px-4 py-8',
                 'flex flex-col items-center justify-center gap-2 text-center',
-                'hover:border-border-strong transition-colors cursor-pointer disabled:opacity-50',
+                'hover:border-[var(--cat-fitness-icon)] hover:bg-[var(--cat-fitness-bg)] transition-colors cursor-pointer disabled:opacity-50',
               )}
             >
               {slicing ? (
-                <Loader2 className="size-6 animate-spin text-text-secondary" />
+                <Loader2
+                  className="size-6 animate-spin"
+                  style={{ color: 'var(--cat-fitness-icon)' }}
+                />
               ) : (
-                <Upload className="size-6 text-text-secondary" strokeWidth={1.75} />
+                <Upload
+                  className="size-6"
+                  style={{ color: 'var(--cat-fitness-icon)' }}
+                  strokeWidth={1.75}
+                />
               )}
               <span className="text-[14px] font-medium text-text-primary">
                 {slicing

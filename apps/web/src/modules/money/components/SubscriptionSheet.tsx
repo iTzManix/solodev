@@ -12,7 +12,7 @@ import type {
   SubscriptionRow,
 } from '@/modules/money/types';
 import { Button } from '@/shared/ui/Button';
-import { Field, Input, Select, Textarea } from '@/shared/ui/Input';
+import { Field, Input, Select, Switch, Textarea } from '@/shared/ui/Input';
 import { Sheet } from '@/shared/ui/Sheet';
 
 export function SubscriptionSheet({
@@ -202,15 +202,11 @@ export function SubscriptionSheet({
           </Field>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-[13px] text-text-primary cursor-pointer min-h-[36px]">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(e) => setIsActive(e.target.checked)}
-            className="size-4 accent-[var(--accent-focus)]"
-          />
-          <span>Suscripción activa (con aviso Web Push)</span>
-        </label>
+        <Switch
+          checked={isActive}
+          onChange={setIsActive}
+          label="Suscripción activa (con aviso Web Push)"
+        />
 
         <Field id="sub-notes" label="Notas (opc.)">
           <Textarea

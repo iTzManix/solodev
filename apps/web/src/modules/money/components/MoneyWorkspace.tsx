@@ -79,7 +79,9 @@ import { Button, IconButton } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { Field, Input, Select } from '@/shared/ui/Input';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Skeleton } from '@/shared/ui/Skeleton';
+import { TabBar } from '@/shared/ui/TabBar';
 import { useToast } from '@/shared/ui/Toast';
 
 const MoneyChartsPanel = dynamic(
@@ -719,23 +721,24 @@ export function MoneyWorkspace({
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-3 border-b border-border-subtle pb-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">
-              Dinero y Negocios
-            </h1>
-            <p className="text-[13px] text-text-secondary mt-0.5">
-              BOB principal (+ USD a tasa base{' '}
-              <span className="font-mono tabular-nums">
-                {overview?.default_usd_bob_rate ?? 6.96}
-              </span>
-              ), presupuestos, suscripciones y Regla 48 h.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <PageHeader
+        icon={Wallet}
+        tone="money"
+        title="Dinero y Negocios"
+        description={
+          <>
+            BOB principal (+ USD a tasa base{' '}
+            <span className="font-mono tabular-nums">
+              {overview?.default_usd_bob_rate ?? 6.96}
+            </span>
+            ), presupuestos, suscripciones y Regla 48 h.
+          </>
+        }
+        actions={
+          <>
             <Button
-              variant="secondary"
+              variant="accent"
+              tone="money"
               size="sm"
               onClick={() => setCooldownOpen(true)}
               icon={<Clock className="size-3.5" strokeWidth={1.75} />}
@@ -750,47 +753,32 @@ export function MoneyWorkspace({
             >
               Registrar
             </Button>
-          </div>
-        </div>
-
-        <nav aria-label="Secciones de dinero" className="flex items-center gap-1 overflow-x-auto">
-          {(
-            [
+          </>
+        }
+        tabs={
+          <TabBar
+            ariaLabel="Secciones de dinero"
+            items={[
               { id: 'resumen', label: 'Resumen', icon: Wallet },
               { id: 'movimientos', label: 'Movimientos', icon: List },
               { id: 'presupuestos', label: 'Presupuestos', icon: Repeat },
               {
                 id: 'regla48',
-                label:
-                  (overview?.cooldown_summary.ready_count ?? 0) > 0
-                    ? `Regla 48 h (${overview?.cooldown_summary.ready_count})`
-                    : 'Regla 48 h',
+                label: 'Regla 48 h',
                 icon: ShieldCheck,
+                badge:
+                  (overview?.cooldown_summary.ready_count ?? 0) > 0
+                    ? overview?.cooldown_summary.ready_count
+                    : undefined,
               },
               { id: 'graficas', label: 'Gráficas y Startup', icon: BarChart3 },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-sm px-3 min-h-[38px] md:min-h-[34px] text-[13px] font-medium whitespace-nowrap border transition-colors cursor-pointer',
-                  active
-                    ? 'bg-surface-2 text-text-primary border-border-default'
-                    : 'bg-transparent text-text-secondary border-transparent hover:bg-surface-2 hover:text-text-primary',
-                )}
-              >
-                <Icon className="size-3.5" strokeWidth={1.75} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </header>
+            ]}
+            value={tab}
+            onChange={setTab}
+            tone="money"
+          />
+        }
+      />
 
       {/* KPI Strip */}
       {overview ? (

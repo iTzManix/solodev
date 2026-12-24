@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { LogOut, Save } from 'lucide-react';
+import { LogOut, Save, Settings } from 'lucide-react';
 import { normalizeTimeHHMM } from '@/shared/lib/date';
 import { profileUpdateSchema } from '@/modules/core/schemas';
 import { signOutUser } from '@/modules/core/services/auth-service';
@@ -18,7 +18,8 @@ import type {
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { CategoryBadge } from '@/shared/ui/CategoryIcon';
-import { Field, Input, Select } from '@/shared/ui/Input';
+import { Field, Input, Select, Switch } from '@/shared/ui/Input';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Skeleton } from '@/shared/ui/Skeleton';
 import { ThemeSegmentedControl } from '@/shared/ui/ThemeToggle';
 import { useToast } from '@/shared/ui/Toast';
@@ -128,12 +129,12 @@ function ProfileSettingsForm({
 
   return (
     <div className="flex flex-col gap-6 max-w-[780px]">
-      <header className="border-b border-border-subtle pb-4">
-        <h1 className="text-[22px] font-semibold tracking-tight text-text-primary">Ajustes</h1>
-        <p className="text-[13px] text-text-secondary mt-0.5">
-          Preferencias de perfil, apariencia, jornada diaria, moneda y pesos del punteo.
-        </p>
-      </header>
+      <PageHeader
+        icon={Settings}
+        tone="zinc"
+        title="Ajustes"
+        description="Preferencias de perfil, apariencia, jornada diaria, moneda y pesos del punteo."
+      />
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
         <Card>
@@ -313,17 +314,11 @@ function ProfileSettingsForm({
                 Habilita extracción transitoria con Gemini Vision / IA en Ejercicio y Nutrición.
               </p>
             </div>
-            <label className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[44px]">
-              <input
-                type="checkbox"
-                checked={aiEnabled}
-                onChange={(e) => setAiEnabled(e.target.checked)}
-                className="size-4 accent-[var(--accent-focus)] cursor-pointer"
-              />
-              <span className="text-[13px] text-text-primary">
-                {aiEnabled ? 'Activada' : 'Apagada'}
-              </span>
-            </label>
+            <Switch
+              checked={aiEnabled}
+              onChange={setAiEnabled}
+              label={aiEnabled ? 'Activada' : 'Apagada'}
+            />
           </div>
         </Card>
 
@@ -372,7 +367,7 @@ function ProfileSettingsForm({
 
       <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold text-text-primary">Sesión</h2>
+          <h2 className="text-[17px] font-semibold tracking-[-0.015em] text-text-primary">Sesión</h2>
           <p className="text-[13px] text-text-secondary">
             Cierra tu sesión invalidando el token en el servidor de Amplify.
           </p>
