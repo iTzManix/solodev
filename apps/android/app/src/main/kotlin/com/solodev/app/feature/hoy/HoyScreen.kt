@@ -31,7 +31,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Schedule
@@ -550,7 +550,7 @@ fun HoyScreen(
             title = "Mente",
             value = overview.mindToday?.let { "${it.readingMinutes} min" } ?: "—",
             subtitle = overview.mindToday?.let { "Med: ${it.meditationMinutes} min" } ?: "",
-            icon = Icons.Outlined.MenuBook,
+            icon = Icons.AutoMirrored.Outlined.MenuBook,
             tone = CategoryTone.STUDY,
             modifier = Modifier.weight(1f),
           )

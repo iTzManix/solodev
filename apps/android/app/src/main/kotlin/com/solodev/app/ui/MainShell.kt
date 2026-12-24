@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -25,11 +27,10 @@ import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Logout
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.WbSunny
@@ -62,6 +63,9 @@ import com.solodev.app.core.design.SoloDevTheme
 import com.solodev.app.core.design.SoloPageHeader
 import com.solodev.app.feature.hoy.HoyScreen
 import com.solodev.app.feature.hoy.HoyViewModel
+import com.solodev.app.feature.money.MoneyLaunchAction
+import com.solodev.app.feature.money.MoneyScreen
+import com.solodev.app.feature.money.MoneyViewModel
 import com.solodev.app.feature.planner.PlannerQuickAction
 import com.solodev.app.feature.planner.PlannerScreen
 import com.solodev.app.feature.planner.PlannerViewModel
@@ -75,6 +79,12 @@ enum class BottomTab {
   MAS,
 }
 
+private enum class SubScreen {
+  NONE,
+  SHOPPING,
+  MONEY,
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainShell(
@@ -85,14 +95,16 @@ fun MainShell(
   hoyViewModel: HoyViewModel,
   plannerViewModel: PlannerViewModel,
   shoppingViewModel: ShoppingViewModel,
+  moneyViewModel: MoneyViewModel,
 ) {
   val colors = SoloDevTheme.colors
   var currentTab by remember { mutableStateOf(BottomTab.HOY) }
-  var showShopping by remember { mutableStateOf(false) }
+  var subScreen by remember { mutableStateOf(SubScreen.NONE) }
   var quickSheetOpen by remember { mutableStateOf(false) }
   var checkinTrigger by remember { mutableIntStateOf(0) }
   var plannerQuickAction by remember { mutableStateOf<PlannerQuickAction?>(null) }
   var plannerQuickTrigger by remember { mutableIntStateOf(0) }
+  var moneyLaunchAction by remember { mutableStateOf(MoneyLaunchAction()) }
 
   Scaffold(
     containerColor = colors.bgCanvas,
@@ -119,10 +131,10 @@ fun MainShell(
           NavTabButton(
             label = "Hoy",
             icon = Icons.Outlined.WbSunny,
-            active = currentTab == BottomTab.HOY && !showShopping,
+            active = currentTab == BottomTab.HOY && subScreen == SubScreen.NONE,
             activeColor = colors.routine.icon,
             onClick = {
-              showShopping = false
+              subScreen = SubScreen.NONE
               currentTab = BottomTab.HOY
               hoyViewModel.load(initial = false)
             },
@@ -131,10 +143,10 @@ fun MainShell(
           NavTabButton(
             label = "Planner",
             icon = Icons.Outlined.CalendarMonth,
-            active = currentTab == BottomTab.PLANNER && !showShopping,
+            active = currentTab == BottomTab.PLANNER && subScreen == SubScreen.NONE,
             activeColor = colors.deepWork.icon,
             onClick = {
-              showShopping = false
+              subScreen = SubScreen.NONE
               currentTab = BottomTab.PLANNER
             },
             modifier = Modifier.weight(1f),
@@ -162,10 +174,10 @@ fun MainShell(
           NavTabButton(
             label = "Cuerpo",
             icon = Icons.Outlined.FitnessCenter,
-            active = currentTab == BottomTab.CUERPO && !showShopping,
+            active = currentTab == BottomTab.CUERPO && subScreen == SubScreen.NONE,
             activeColor = colors.fitness.icon,
             onClick = {
-              showShopping = false
+              subScreen = SubScreen.NONE
               currentTab = BottomTab.CUERPO
             },
             modifier = Modifier.weight(1f),
@@ -173,10 +185,10 @@ fun MainShell(
           NavTabButton(
             label = "Más",
             icon = Icons.Outlined.MoreHoriz,
-            active = currentTab == BottomTab.MAS || showShopping,
+            active = currentTab == BottomTab.MAS || subScreen != SubScreen.NONE,
             activeColor = colors.textPrimary,
             onClick = {
-              showShopping = false
+              subScreen = SubScreen.NONE
               currentTab = BottomTab.MAS
             },
             modifier = Modifier.weight(1f),
@@ -191,14 +203,28 @@ fun MainShell(
         .padding(innerPadding)
         .statusBarsPadding(),
     ) {
-      if (showShopping) {
-        ShoppingScreen(
+      when (subScreen) {
+        SubScreen.SHOPPING -> ShoppingScreen(
           viewModel = shoppingViewModel,
-          onBack = { showShopping = false },
+          onBack = { subScreen = SubScreen.NONE },
+          onConvertCheckedToExpense = { amountStr, desc ->
+            moneyLaunchAction = MoneyLaunchAction(
+              openTx = true,
+              prefillAmountBob = amountStr,
+              prefillDescription = desc,
+              triggerId = moneyLaunchAction.triggerId + 1,
+            )
+            subScreen = SubScreen.MONEY
+          },
           onSessionExpired = onSignOut,
         )
-      } else {
-        when (currentTab) {
+        SubScreen.MONEY -> MoneyScreen(
+          viewModel = moneyViewModel,
+          launchAction = moneyLaunchAction,
+          onBack = { subScreen = SubScreen.NONE },
+          onSessionExpired = onSignOut,
+        )
+        SubScreen.NONE -> when (currentTab) {
           BottomTab.HOY -> HoyScreen(
             viewModel = hoyViewModel,
             openCheckinTrigger = checkinTrigger,
@@ -220,7 +246,8 @@ fun MainShell(
             userEmail = userEmail,
             isDarkTheme = isDarkTheme,
             onToggleTheme = onToggleTheme,
-            onOpenShopping = { showShopping = true },
+            onOpenShopping = { subScreen = SubScreen.SHOPPING },
+            onOpenMoney = { subScreen = SubScreen.MONEY },
             onSignOut = onSignOut,
           )
         }
@@ -248,19 +275,45 @@ fun MainShell(
           color = colors.textPrimary,
         )
         Text(
-          text = "Acciones clave de tu día (A2: Planner, Compras y Recordatorios activos).",
+          text = "Acciones clave de tu día (A3: Dinero BOB/USD y Regla 48 h activos).",
           style = MaterialTheme.typography.bodyMedium,
           color = colors.textSecondary,
         )
         Spacer(modifier = Modifier.height(4.dp))
 
         QuickActionRow(
+          label = "Gasto rápido (BOB)",
+          icon = Icons.Outlined.AccountBalanceWallet,
+          tone = CategoryTone.MONEY,
+          onClick = {
+            quickSheetOpen = false
+            moneyLaunchAction = MoneyLaunchAction(
+              openTx = true,
+              triggerId = moneyLaunchAction.triggerId + 1,
+            )
+            subScreen = SubScreen.MONEY
+          },
+        )
+        QuickActionRow(
+          label = "Regla 48 h (anti-impulso)",
+          icon = Icons.Outlined.Schedule,
+          tone = CategoryTone.MONEY,
+          onClick = {
+            quickSheetOpen = false
+            moneyLaunchAction = MoneyLaunchAction(
+              openCooldown = true,
+              triggerId = moneyLaunchAction.triggerId + 1,
+            )
+            subScreen = SubScreen.MONEY
+          },
+        )
+        QuickActionRow(
           label = "Nuevo bloque horario",
           icon = Icons.Outlined.CalendarMonth,
           tone = CategoryTone.DEEP_WORK,
           onClick = {
             quickSheetOpen = false
-            showShopping = false
+            subScreen = SubScreen.NONE
             currentTab = BottomTab.PLANNER
             plannerQuickAction = PlannerQuickAction.NEW_BLOCK
             plannerQuickTrigger += 1
@@ -272,7 +325,7 @@ fun MainShell(
           tone = CategoryTone.STUDY,
           onClick = {
             quickSheetOpen = false
-            showShopping = false
+            subScreen = SubScreen.NONE
             currentTab = BottomTab.PLANNER
             plannerQuickAction = PlannerQuickAction.NEW_TASK
             plannerQuickTrigger += 1
@@ -284,7 +337,7 @@ fun MainShell(
           tone = CategoryTone.ROUTINE,
           onClick = {
             quickSheetOpen = false
-            showShopping = false
+            subScreen = SubScreen.NONE
             currentTab = BottomTab.PLANNER
             plannerQuickAction = PlannerQuickAction.NEW_REMINDER
             plannerQuickTrigger += 1
@@ -296,7 +349,7 @@ fun MainShell(
           tone = CategoryTone.LEISURE,
           onClick = {
             quickSheetOpen = false
-            showShopping = true
+            subScreen = SubScreen.SHOPPING
           },
         )
         QuickActionRow(
@@ -305,7 +358,7 @@ fun MainShell(
           tone = CategoryTone.ROUTINE,
           onClick = {
             quickSheetOpen = false
-            showShopping = false
+            subScreen = SubScreen.NONE
             currentTab = BottomTab.HOY
             checkinTrigger += 1
           },
@@ -428,6 +481,7 @@ private fun MoreAndSettingsScreen(
   isDarkTheme: Boolean,
   onToggleTheme: () -> Unit,
   onOpenShopping: () -> Unit,
+  onOpenMoney: () -> Unit,
   onSignOut: () -> Unit,
 ) {
   val colors = SoloDevTheme.colors
@@ -454,14 +508,20 @@ private fun MoreAndSettingsScreen(
       Spacer(modifier = Modifier.height(10.dp))
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ModuleBadgeRow(
+          label = "Dinero (Billeteras BOB/USD, Regla 48 h)",
+          icon = Icons.Outlined.AccountBalanceWallet,
+          tone = CategoryTone.MONEY,
+          onClick = onOpenMoney,
+          badge = "Activo",
+        )
+        ModuleBadgeRow(
           label = "Compras (Listas táctiles BOB)",
           icon = Icons.Outlined.ShoppingBag,
           tone = CategoryTone.LEISURE,
           onClick = onOpenShopping,
           badge = "Activo",
         )
-        ModuleBadgeRow("Dinero (Billeteras BOB/USD, Regla 48 h)", Icons.Outlined.AccountBalanceWallet, CategoryTone.MONEY, badge = "A3")
-        ModuleBadgeRow("Mente (Libros, Diario, Meditación)", Icons.Outlined.MenuBook, CategoryTone.STUDY, badge = "A4")
+        ModuleBadgeRow("Mente (Libros, Diario, Meditación)", Icons.AutoMirrored.Outlined.MenuBook, CategoryTone.STUDY, badge = "A4")
         ModuleBadgeRow("Nutrición (Foto plato + Escáner)", Icons.Outlined.Restaurant, CategoryTone.NUTRITION, badge = "A4")
       }
     }
@@ -494,7 +554,7 @@ private fun MoreAndSettingsScreen(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Icon(
-            imageVector = Icons.Outlined.Logout,
+            imageVector = Icons.AutoMirrored.Outlined.Logout,
             contentDescription = null,
             tint = colors.statusDanger,
             modifier = Modifier.size(18.dp),

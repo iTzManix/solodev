@@ -69,6 +69,7 @@ import com.solodev.app.core.design.SoloTextField
 fun ShoppingScreen(
   viewModel: ShoppingViewModel,
   onBack: () -> Unit,
+  onConvertCheckedToExpense: (amountBob: String, description: String) -> Unit,
   onSessionExpired: () -> Unit,
 ) {
   val colors = SoloDevTheme.colors
@@ -280,25 +281,39 @@ fun ShoppingScreen(
 
       if (checkedItems.isNotEmpty()) {
         item(key = "checked-header") {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Comprados (${checkedItems.size})",
-              style = MaterialTheme.typography.labelMedium,
-              color = colors.textSecondary,
-            )
-            OutlinedButton(
-              onClick = { viewModel.clearChecked() },
-              shape = RadiusSm,
-              border = BorderStroke(1.dp, colors.borderDefault),
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
               Text(
-                text = "Limpiar",
+                text = "Comprados (${checkedItems.size})",
                 style = MaterialTheme.typography.labelMedium,
-                color = colors.statusDanger,
+                color = colors.textSecondary,
+              )
+              OutlinedButton(
+                onClick = { viewModel.clearChecked() },
+                shape = RadiusSm,
+                border = BorderStroke(1.dp, colors.borderDefault),
+              ) {
+                Text(
+                  text = "Limpiar",
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.statusDanger,
+                )
+              }
+            }
+            if (state.totals.checkedCents > 0L) {
+              val activeListName = state.lists.firstOrNull { it.id == state.activeListId }?.name ?: "Compras"
+              SoloAccentButton(
+                text = "Pasar comprados a gasto (${ShoppingMath.formatBobFromCents(state.totals.checkedCents)})",
+                tone = CategoryTone.MONEY,
+                onClick = {
+                  val amountStr = "%.2f".format(java.util.Locale.US, state.totals.checkedCents / 100.0)
+                  onConvertCheckedToExpense(amountStr, "Compras: $activeListName")
+                },
+                modifier = Modifier.fillMaxWidth(),
               )
             }
           }

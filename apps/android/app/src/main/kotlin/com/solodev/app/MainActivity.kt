@@ -20,6 +20,8 @@ import com.solodev.app.core.notifications.ReminderAlarmReceiver
 import com.solodev.app.feature.auth.LoginScreen
 import com.solodev.app.feature.hoy.HoyViewModel
 import com.solodev.app.feature.hoy.TodayRepository
+import com.solodev.app.feature.money.MoneyRepository
+import com.solodev.app.feature.money.MoneyViewModel
 import com.solodev.app.feature.planner.PlannerRepository
 import com.solodev.app.feature.planner.PlannerViewModel
 import com.solodev.app.feature.shopping.ShoppingRepository
@@ -39,6 +41,7 @@ class MainActivity : ComponentActivity() {
     val todayRepository = TodayRepository(backendClient)
     val plannerRepository = PlannerRepository(backendClient)
     val shoppingRepository = ShoppingRepository(backendClient)
+    val moneyRepository = MoneyRepository(backendClient)
 
     setContent {
       var darkTheme by remember { mutableStateOf(sessionStore.isDarkTheme()) }
@@ -89,6 +92,15 @@ class MainActivity : ComponentActivity() {
               }
             },
           )
+          val moneyViewModel: MoneyViewModel = viewModel(
+            key = "money-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return MoneyViewModel(moneyRepository, reminderScheduler) as T
+              }
+            },
+          )
 
           MainShell(
             userEmail = userEmail,
@@ -107,6 +119,7 @@ class MainActivity : ComponentActivity() {
             hoyViewModel = hoyViewModel,
             plannerViewModel = plannerViewModel,
             shoppingViewModel = shoppingViewModel,
+            moneyViewModel = moneyViewModel,
           )
         }
       }
