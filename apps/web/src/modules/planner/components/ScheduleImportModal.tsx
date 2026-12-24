@@ -229,7 +229,7 @@ export function ScheduleImportModal({
                       onChange={(e) => setIncludeReadingQueue(e.target.checked)}
                       className="size-4 accent-[var(--accent-focus)]"
                     />
-                    <span>Cola de lectura (tablero Kanban)</span>
+                    <span>Cola de lectura (Mente / Libros)</span>
                   </span>
                   <span className="font-mono text-[12px] text-text-secondary">
                     {preview.reading_queue.length}

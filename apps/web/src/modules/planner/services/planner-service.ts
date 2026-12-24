@@ -865,6 +865,8 @@ export async function commitScheduleImport(params: {
   let habitsCount = 0;
   let goalsCount = 0;
   let booksCount = 0;
+  let createdCycleId: string | null = null;
+  let createdReadingHabitId: string | null = null;
 
   if (params.includeBlocks && params.preview.blocks.length > 0) {
     const rows = params.preview.blocks.map((block, index) => ({
@@ -907,12 +909,21 @@ export async function commitScheduleImport(params: {
       position: index,
     }));
 
-    const { error } = await client.from('habits').insert(rows);
+    const { data: insertedHabits, error } = await client
+      .from('habits')
+      .insert(rows)
+      .select('id, name, polarity');
     if (error) {
       logger.error('planner.import.habits_failed', { code: error.code });
       return { data: null, error: 'Error al importar los hábitos.' };
     }
     habitsCount = rows.length;
+    const readHabit = (insertedHabits ?? []).find(
+      (h) => h.polarity === 'build' && h.name.toLowerCase().includes('lectura'),
+    );
+    if (readHabit) {
+      createdReadingHabitId = readHabit.id;
+    }
   }
 
   if (params.includeCycleGoals && params.preview.cycle_goals.length > 0) {
@@ -925,6 +936,7 @@ export async function commitScheduleImport(params: {
     if (cycleRes.error || !cycleRes.data) {
       return { data: null, error: 'Error al crear el ciclo de 60 días.' };
     }
+    createdCycleId = cycleRes.data.id;
     const goalRows = params.preview.cycle_goals.map((g) => ({
       cycle_id: cycleRes.data!.id,
       title: g.title,
@@ -942,30 +954,29 @@ export async function commitScheduleImport(params: {
   }
 
   if (params.includeReadingQueue && params.preview.reading_queue.length > 0) {
-    const boardRes = await createBoard(
-      'Lectura 60 días',
-      resolveCategoryId('study'),
-      10,
-    );
-    if (boardRes.error || !boardRes.data) {
-      return { data: null, error: 'Error al crear tablero de lectura.' };
+    const bookRows = params.preview.reading_queue.map((title, idx) => ({
+      title,
+      author: '',
+      status: 'to_read' as const,
+      position: (idx + 1) * 1000,
+      reading_order: idx + 1,
+      cycle_id: createdCycleId,
+    }));
+    const { error } = await client.from('books').insert(bookRows);
+    if (error) {
+      logger.error('planner.import.reading_failed', { code: error.code });
+      return { data: null, error: 'Error al importar la cola de lectura en Mente.' };
     }
-    const todoCol = boardRes.data.columns[0];
-    if (todoCol) {
-      const taskRows = params.preview.reading_queue.map((title, idx) => ({
-        board_id: boardRes.data!.id,
-        column_id: todoCol.id,
-        category_id: resolveCategoryId('study'),
-        title,
-        priority: Math.min(4, idx + 1),
-        position: (idx + 1) * 1000,
-      }));
-      const { error } = await client.from('tasks').insert(taskRows);
-      if (error) {
-        logger.error('planner.import.reading_failed', { code: error.code });
-        return { data: null, error: 'Error al importar la cola de lectura.' };
-      }
-      booksCount = taskRows.length;
+    booksCount = bookRows.length;
+  }
+
+  if (createdReadingHabitId) {
+    const prof = await client.from('profiles').select('owner_id, reading_habit_id').maybeSingle();
+    if (prof.data && !prof.data.reading_habit_id) {
+      await client
+        .from('profiles')
+        .update({ reading_habit_id: createdReadingHabitId })
+        .eq('owner_id', prof.data.owner_id);
     }
   }
 

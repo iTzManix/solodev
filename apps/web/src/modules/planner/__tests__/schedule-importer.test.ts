@@ -56,4 +56,32 @@ describe('planner/server/schedule-importer', () => {
     expect(preview.blocks[1]?.start_time).toBe('09:00');
     expect(preview.blocks[1]?.end_time).toBe('11:25');
   });
+
+  test('parses matrix CSV format including Column J habits, Top 3 goals, and reading queue', () => {
+    const csv = [
+      'Hrs.,Lunes,Martes,Miercoles,Jueves,Viernes,Sábado,Domingo,,Habitos Diarios (Check 20:45)',
+      '07:00:00,Gym: Push A,Gym: Pull A,Gym: Legs A,Gym: Push B,Gym: Pull B,Gym: Legs B,Caminata,,Agua 3.0 - 3.5 L',
+      '07:30:00,Gym: Push A,Gym: Pull A,Gym: Legs A,Gym: Push B,Gym: Pull B,Gym: Legs B,Caminata,,0 Shorts/TikTok/Porn',
+      '09:00:00,Deep Work #1,Deep Work #1,Deep Work #1,Deep Work #1,Deep Work #1,Sprint Go,Descanso,,Lectura 45 min antes de dormir',
+      '10:00:00,,,,,,,,,"Top 3 Profesional (60 Días - Main Go)"',
+      '10:30:00,,,,,,,,,"1. Startup MVP en Go + PostgreSQL"',
+      '11:00:00,,,,,,,,,"2. Empleo Go Backend"',
+      '11:30:00,,,,,,,,,"3. Inglés B2->C1"',
+      '12:00:00,,,,,,,,,"Orden de Lectura (60 Días)"',
+      '12:30:00,,,,,,,,,"1. El bosón de Higgs"',
+      '13:00:00,,,,,,,,,"2. Historia del tiempo"',
+      '13:30:00,,,,,,,,,"Hábitos a Eliminar"',
+      '14:00:00,,,,,,,,,"Gastos impulsivos (Regla 48 h)"',
+    ].join('\n');
+
+    const preview = parseCsvSchedule(csv, 'horario_60_dias.csv');
+    expect(preview.format).toBe('csv_matrix');
+    expect(preview.blocks.length).toBeGreaterThanOrEqual(4);
+    expect(preview.build_habits.map((h) => h.name)).toContain('Agua 3.0 - 3.5 L');
+    expect(preview.build_habits.map((h) => h.name)).toContain('Lectura 45 min antes de dormir');
+    expect(preview.avoid_habits.map((h) => h.name)).toContain('0 Shorts/TikTok/Porn');
+    expect(preview.avoid_habits.map((h) => h.name)).toContain('Gastos impulsivos (Regla 48 h)');
+    expect(preview.cycle_goals).toHaveLength(3);
+    expect(preview.reading_queue).toEqual(['El bosón de Higgs', 'Historia del tiempo']);
+  });
 });

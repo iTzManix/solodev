@@ -164,10 +164,12 @@ function extractFillArgb(cell: ExcelJS.Cell): string | null {
 function parseHabitLine(raw: string, forcedAvoid: boolean): ImportedHabit {
   const cleaned = cleanLabel(raw.replace(/^\d+[\.\)]\s*/, ''));
   const normalized = normalizeText(cleaned);
+  const startsWithPositiveCount = /^[1-9]\d*\s+/.test(cleaned);
   const isAvoid =
     forcedAvoid ||
     /^0\s+/.test(cleaned) ||
-    /(fuera de cama|shorts|tiktok|porn|comida rapida|gastos impulsivos|masas en)/.test(normalized);
+    (!startsWithPositiveCount &&
+      /(fuera de cama|shorts|tiktok|porn|comida rapida|gastos impulsivos|masas en)/.test(normalized));
 
   let kind: ImportedHabit['kind'] = 'check';
   let targetValue = 1;
@@ -309,6 +311,75 @@ function dedupeHabits(habits: ImportedHabit[]): ImportedHabit[] {
   return out;
 }
 
+function parseColumnJSections(lines: string[]): {
+  build_habits: ImportedHabit[];
+  avoid_habits: ImportedHabit[];
+  cycle_goals: ImportedCycleGoal[];
+  reading_queue: string[];
+} {
+  const buildHabits: ImportedHabit[] = [];
+  const avoidHabits: ImportedHabit[] = [];
+  const cycleGoals: ImportedCycleGoal[] = [];
+  const readingQueue: string[] = [];
+
+  type ColJSection = 'none' | 'daily_habits' | 'top3' | 'reading' | 'avoid';
+  let currentSection: ColJSection = 'none';
+
+  for (const raw of lines) {
+    const text = cleanLabel(raw);
+    if (!text) continue;
+    const norm = normalizeText(text);
+
+    if (norm.includes('habitos diarios')) {
+      currentSection = 'daily_habits';
+      continue;
+    }
+    if (norm.includes('top 3 profesional')) {
+      currentSection = 'top3';
+      continue;
+    }
+    if (norm.includes('orden de lectura')) {
+      currentSection = 'reading';
+      continue;
+    }
+    if (norm.includes('habitos a eliminar')) {
+      currentSection = 'avoid';
+      continue;
+    }
+
+    if (currentSection === 'daily_habits') {
+      const parsedHabit = parseHabitLine(text, false);
+      if (parsedHabit.polarity === 'avoid') avoidHabits.push(parsedHabit);
+      else buildHabits.push(parsedHabit);
+    } else if (currentSection === 'avoid') {
+      avoidHabits.push(parseHabitLine(text, true));
+    } else if (currentSection === 'top3') {
+      const numMatch = /^(\d+)[\.\)]\s*(.+)$/.exec(text);
+      const priority = numMatch?.[1]
+        ? Math.min(3, Math.max(1, Number.parseInt(numMatch[1], 10)))
+        : cycleGoals.length + 1;
+      const title = cleanLabel(numMatch?.[2] ?? text).slice(0, 200);
+      if (priority <= 3 && title) {
+        cycleGoals.push({
+          title,
+          priority,
+          category_slug: inferCategoryFromText(title),
+        });
+      }
+    } else if (currentSection === 'reading') {
+      const title = cleanLabel(text.replace(/^\d+[\.\)]\s*/, '')).slice(0, 200);
+      if (title) readingQueue.push(title);
+    }
+  }
+
+  return {
+    build_habits: dedupeHabits(buildHabits),
+    avoid_habits: dedupeHabits(avoidHabits),
+    cycle_goals: cycleGoals.sort((a, b) => a.priority - b.priority).slice(0, 3),
+    reading_queue: readingQueue,
+  };
+}
+
 export async function parseXlsxSchedule(
   buffer: Buffer,
   filename: string,
@@ -407,58 +478,11 @@ export async function parseXlsxSchedule(
   const blocks = consolidateMultiWeekdayBlocks(perDayRawBlocks);
 
   // 4. Parse optional Column J sections (Hábitos diarios, Top 3 Profesional, Orden de Lectura, Hábitos a Eliminar)
-  const buildHabits: ImportedHabit[] = [];
-  const avoidHabits: ImportedHabit[] = [];
-  const cycleGoals: ImportedCycleGoal[] = [];
-  const readingQueue: string[] = [];
-
-  type ColJSection = 'none' | 'daily_habits' | 'top3' | 'reading' | 'avoid';
-  let currentSection: ColJSection = 'none';
-
+  const colJLines: string[] = [];
   for (let r = 1; r <= rowCount; r += 1) {
-    const text = extractCellString(sheet.getCell(r, 10).value); // Column J
-    if (!text) continue;
-    const norm = normalizeText(text);
-
-    if (norm.includes('habitos diarios')) {
-      currentSection = 'daily_habits';
-      continue;
-    }
-    if (norm.includes('top 3 profesional')) {
-      currentSection = 'top3';
-      continue;
-    }
-    if (norm.includes('orden de lectura')) {
-      currentSection = 'reading';
-      continue;
-    }
-    if (norm.includes('habitos a eliminar')) {
-      currentSection = 'avoid';
-      continue;
-    }
-
-    if (currentSection === 'daily_habits') {
-      const parsedHabit = parseHabitLine(text, false);
-      if (parsedHabit.polarity === 'avoid') avoidHabits.push(parsedHabit);
-      else buildHabits.push(parsedHabit);
-    } else if (currentSection === 'avoid') {
-      avoidHabits.push(parseHabitLine(text, true));
-    } else if (currentSection === 'top3') {
-      const numMatch = /^(\d+)[\.\)]\s*(.+)$/.exec(text);
-      const priority = numMatch?.[1] ? Math.min(3, Math.max(1, Number.parseInt(numMatch[1], 10))) : cycleGoals.length + 1;
-      const title = cleanLabel(numMatch?.[2] ?? text).slice(0, 200);
-      if (priority <= 3 && title) {
-        cycleGoals.push({
-          title,
-          priority,
-          category_slug: inferCategoryFromText(title),
-        });
-      }
-    } else if (currentSection === 'reading') {
-      const title = cleanLabel(text.replace(/^\d+[\.\)]\s*/, '')).slice(0, 200);
-      if (title) readingQueue.push(title);
-    }
+    colJLines.push(extractCellString(sheet.getCell(r, 10).value)); // Column J
   }
+  const colJ = parseColumnJSections(colJLines);
 
   if (sheet.rowCount > MAX_IMPORT_ROWS) {
     warnings.push(`El archivo supera ${MAX_IMPORT_ROWS} filas; solo se leyeron las primeras ${MAX_IMPORT_ROWS}.`);
@@ -468,10 +492,10 @@ export async function parseXlsxSchedule(
     source_filename: filename,
     format: 'xlsx_matrix',
     blocks,
-    build_habits: dedupeHabits(buildHabits),
-    avoid_habits: dedupeHabits(avoidHabits),
-    cycle_goals: cycleGoals.sort((a, b) => a.priority - b.priority).slice(0, 3),
-    reading_queue: readingQueue,
+    build_habits: colJ.build_habits,
+    avoid_habits: colJ.avoid_habits,
+    cycle_goals: colJ.cycle_goals,
+    reading_queue: colJ.reading_queue,
     warnings,
   };
 }
@@ -658,14 +682,16 @@ export function parseCsvSchedule(content: string, filename: string): ScheduleImp
     perDayRawBlocks.push(...mergeSlotsForWeekday(slots, weekday));
   }
 
+  const colJ = parseColumnJSections(rows.map((r) => r[9] ?? ''));
+
   return {
     source_filename: filename,
     format: 'csv_matrix',
     blocks: consolidateMultiWeekdayBlocks(perDayRawBlocks),
-    build_habits: [],
-    avoid_habits: [],
-    cycle_goals: [],
-    reading_queue: [],
+    build_habits: colJ.build_habits,
+    avoid_habits: colJ.avoid_habits,
+    cycle_goals: colJ.cycle_goals,
+    reading_queue: colJ.reading_queue,
     warnings,
   };
 }
