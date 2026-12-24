@@ -203,6 +203,7 @@ export function HoyDashboardView({
     exchange_rate: number;
     account_id?: string | null;
     transfer_account_id?: string | null;
+    transfer_amount?: number | null;
     category_id?: string | null;
     venture_id?: string | null;
     subscription_id?: string | null;

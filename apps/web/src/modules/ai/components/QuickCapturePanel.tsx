@@ -193,14 +193,20 @@ export function QuickCapturePanel({ onSaved }: { onSaved?: () => void }) {
           getCachedView<{ profile?: { default_usd_bob_rate?: number } }>('core:data')?.profile
             ?.default_usd_bob_rate ?? 6.96;
 
+        const matchingAccount =
+          meta?.accounts.find((a) => a.currency === draft.currency) ?? meta?.accounts[0];
+        const otherAccount = matchingAccount
+          ? meta?.accounts.find((a) => a.id !== matchingAccount.id)
+          : undefined;
+
         const res = await saveTransaction({
           kind: draft.tx_kind,
           amount: draft.amount,
           currency: draft.currency,
           exchange_rate: draft.currency === 'USD' ? defaultRate : 1,
-          account_id: meta?.accounts[0]?.id ?? null,
+          account_id: matchingAccount?.id ?? null,
           transfer_account_id:
-            draft.tx_kind === 'transfer' ? (meta?.accounts[1]?.id ?? null) : null,
+            draft.tx_kind === 'transfer' ? (otherAccount?.id ?? null) : null,
           local_date: draft.local_date,
           description: draft.description,
           merchant: draft.merchant,

@@ -1,11 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import {
   advanceSubscriptionChargeDate,
+  computeAccountImpactCents,
+  computeAdjustedOpeningBalanceCents,
   computeBudgetProgress,
+  computeConsolidatedWalletTotals,
   computeCooldownUnlockSchedule,
+  computeImpliedExchangeRate,
   computeSubscriptionMonthlyBobCents,
   computeSubscriptionReminderDate,
   computeTransactionBobCents,
+  computeTransferDestinationCents,
+  convertBobCentsToUsdCents,
   formatRemainingCooldown,
 } from '@/modules/money/lib/calculations';
 
@@ -48,5 +54,79 @@ describe('modules/money calculations', () => {
     const now = Date.parse('2026-12-23T12:00:00Z');
     expect(formatRemainingCooldown('2026-12-23T11:59:00Z', now).ready).toBe(true);
     expect(formatRemainingCooldown('2026-12-23T14:30:00Z', now).label).toBe('Faltan 2 h 30 m');
+  });
+
+  test('converts BOB cents to USD cents using exact integer math', () => {
+    expect(convertBobCentsToUsdCents(6960, 6.96)).toBe(1000);
+    expect(convertBobCentsToUsdCents(10500, 10.5)).toBe(1000);
+    expect(convertBobCentsToUsdCents(10000, 6.96)).toBe(1437);
+  });
+
+  test('computes transfer destination across all 4 currency pairs', () => {
+    expect(computeTransferDestinationCents(5000, 'BOB', 'BOB', 6.96)).toBe(5000);
+    expect(computeTransferDestinationCents(1000, 'USD', 'USD', 6.96)).toBe(1000);
+    expect(computeTransferDestinationCents(1000, 'USD', 'BOB', 10.5)).toBe(10500);
+    expect(computeTransferDestinationCents(10500, 'BOB', 'USD', 10.5)).toBe(1000);
+  });
+
+  test('computes implied USD->BOB exchange rate cleanly', () => {
+    expect(computeImpliedExchangeRate(5000, 'BOB', 5000, 'BOB')).toBe(1);
+    expect(computeImpliedExchangeRate(1000, 'USD', 10500, 'BOB')).toBe(10.5);
+    expect(computeImpliedExchangeRate(10500, 'BOB', 1000, 'USD')).toBe(10.5);
+    expect(computeImpliedExchangeRate(10000, 'BOB', 1000, 'USD')).toBe(10);
+    expect(() => computeImpliedExchangeRate(0, 'BOB', 100, 'USD')).toThrow();
+  });
+
+  test('computes wallet impact in account currency for same and cross-currency tx', () => {
+    expect(computeAccountImpactCents(5000, 'BOB', 'BOB', 6.96)).toBe(5000);
+    expect(computeAccountImpactCents(1000, 'USD', 'BOB', 10.2)).toBe(10200);
+    expect(computeAccountImpactCents(10200, 'BOB', 'USD', 10.2)).toBe(1000);
+  });
+
+  test('computes adjusted opening balance without mutating transactions', () => {
+    // Current opening 0, current live 120.00, target real 450.00 -> new opening 330.00
+    expect(computeAdjustedOpeningBalanceCents(0, 12000, 45000)).toBe(33000);
+    // Current opening 500.00, current live 300.00, target real 200.00 -> new opening 400.00
+    expect(computeAdjustedOpeningBalanceCents(50000, 30000, 20000)).toBe(40000);
+  });
+
+  test('computes consolidated wallet totals ignoring untracked wallets', () => {
+    const totals = computeConsolidatedWalletTotals(
+      [
+        {
+          id: '1',
+          name: 'Efectivo',
+          kind: 'cash',
+          currency: 'BOB',
+          track_balance: true,
+          opening_balance: 0,
+          live_balance: 500,
+        },
+        {
+          id: '2',
+          name: 'Tarjeta USD',
+          kind: 'card',
+          currency: 'USD',
+          track_balance: true,
+          opening_balance: 0,
+          live_balance: 100,
+        },
+        {
+          id: '3',
+          name: 'Oculta',
+          kind: 'bank',
+          currency: 'BOB',
+          track_balance: false,
+          opening_balance: 9999,
+          live_balance: null,
+        },
+      ],
+      10,
+    );
+    expect(totals.bobWalletsTotalCents).toBe(50000);
+    expect(totals.usdWalletsTotalCents).toBe(10000);
+    expect(totals.totalConsolidatedBobCents).toBe(150000);
+    expect(totals.totalConsolidatedUsdCents).toBe(15000);
+    expect(totals.trackedCount).toBe(2);
   });
 });

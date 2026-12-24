@@ -113,13 +113,13 @@ Cada fase termina desplegada en `preview` y probada en Android + PC.
 
 ## 8. Estado actual del proyecto (post-F6 + QA + IA Multimodal)
 
-- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `895hen4xn4`). Entorno `production` ya creado en Amplify (sin despliegue inicial aún; listo para desplegar desde `main` previa confirmación humana).
+- ✅ **App Amplify Gen 3 `solodev`** activa en `us-east-2` (`preview`: `https://preview-nad7--solodev.amplify.app`, deploy `ai5h0exs5p`). Entorno `production` ya creado en Amplify (sin despliegue inicial aún; listo para desplegar desde `main` previa confirmación humana).
 - ✅ **Servicio Go `solodev-jobs-preview`** desplegado vía CloudFormation en `us-east-2` y **Web Push operativo** (`JOBS_API_URL`, `VAPID_PUBLIC_KEY` y `JOBS_API_SECRET` enlazados en `preview`).
 - ✅ **IA multimodal transitoria + USDA enlazados:** `GEMINI_API_KEY` y `USDA_API_KEY` configuradas en Amplify `preview` (`--secret`) y `.env.local`. `AiProvider` enruta automáticamente por perfil (`fast`: `gemini-3.1-flash-lite` 500 RPD para visión/voz/captura rápida; `reasoning`: `gemini-helium` 20 RPD con fallback a `gemini-3.1-flash-lite` para sugerencias; cuota interna `60/h`).
 - ✅ **Datos reales cargados en `preview`:** horario base importado desde `horario_60_dias.csv` y verificado en vivo.
-- ✅ **Migraciones SQL aplicadas (8):** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2), `20261223060000_init_fitness_and_ai.sql` (F3), `20261223070000_index_workout_sets_exercise_fk.sql` (F3: índice FK), `20261223080000_init_money.sql` (F4), `20261223140000_init_mind.sql` (F5) y `20261223180000_init_nutrition.sql` (F6).
-- ✅ **Auditoría RLS/seguridad en verde:** `aws amplifygen3 db lint --env preview` ejecutado con **`(0 rows)`** (cero hallazgos en F0–F6).
-- ✅ **Calidad local en verde:** `bun test` (**110 pruebas pasando**, 395 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**26/26 rutas** + `Proxy`).
+- ✅ **Migraciones SQL aplicadas (9):** `20261222233000_init_core.sql` (F0), `20261223030000_init_planner_and_dashboard.sql` (F1), `20261223040000_init_reminders_and_shopping.sql` (F2), `20261223060000_init_fitness_and_ai.sql` (F3), `20261223070000_index_workout_sets_exercise_fk.sql` (F3: índice FK), `20261223080000_init_money.sql` (F4), `20261223140000_init_mind.sql` (F5), `20261223180000_init_nutrition.sql` (F6) y `20261224163000_wallets_multicurrency.sql` (Billeteras multi-moneda BOB/USD + `transfer_amount`).
+- ✅ **Auditoría RLS/seguridad en verde:** `aws amplifygen3 db lint --env preview` ejecutado con **`(0 rows)`** (cero hallazgos en las 9 migraciones).
+- ✅ **Calidad local en verde:** `bun test` (**117 pruebas pasando**, 423 assertions), `go test ./...` (**4 pruebas pasando**), `tsc --noEmit` (0 errores), `eslint` (0 warnings) y `next build` limpio (**26/26 rutas** + `Proxy`).
 - ✅ **Herramientas:** Bun 1.5.0, Node.js 24.13.1, Go 1.27.4, AWS CLI v2.44.6 (`aws login`, `us-east-2`) y plantilla `docs/plantillas/horario_60_dias.xlsx`.
 - ✅ **Remoto GitHub conectado:** `https://github.com/iTzManix/solodev.git` (trabajo actual en `feat/f6-nutrition`, listo para integrar a `main`).
 - ⏳ Pendiente operativo: crear alerta de presupuesto de **\$1** en AWS Billing and Cost Management (o spend limit en AWS Settings).

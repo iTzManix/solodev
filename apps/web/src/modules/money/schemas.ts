@@ -19,6 +19,12 @@ export const transactionInputSchema = z
     exchange_rate: z.number().positive('La tasa debe ser mayor a 0').max(10_000).default(1),
     account_id: z.string().uuid().nullable().optional(),
     transfer_account_id: z.string().uuid().nullable().optional(),
+    transfer_amount: z
+      .number()
+      .positive('El monto destino debe ser mayor a 0')
+      .max(999_999_999)
+      .nullable()
+      .optional(),
     category_id: z.string().uuid().nullable().optional(),
     venture_id: z.string().uuid().nullable().optional(),
     subscription_id: z.string().uuid().nullable().optional(),
@@ -42,15 +48,21 @@ export const transactionInputSchema = z
           path: ['transfer_account_id'],
         });
       }
+    } else if (data.transfer_amount != null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Solo las transferencias pueden tener monto destino.',
+        path: ['transfer_amount'],
+      });
     }
   });
 
 export const accountInputSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().trim().min(1, 'El nombre de la cuenta es obligatorio').max(80),
+  name: z.string().trim().min(1, 'El nombre de la billetera es obligatorio').max(80),
   kind: z.enum(ACCOUNT_KINDS).default('cash'),
   currency: z.enum(CURRENCY_CODES).default('BOB'),
-  track_balance: z.boolean().default(false),
+  track_balance: z.boolean().default(true),
   opening_balance: z.number().min(-999_999_999).max(999_999_999).default(0),
 });
 

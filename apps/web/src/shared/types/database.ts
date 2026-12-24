@@ -539,6 +539,7 @@ export type TransactionRow = {
   merchant: string;
   subscription_id: string | null;
   transfer_account_id: string | null;
+  transfer_amount: number | null;
   venture_id: string | null;
   notes: string;
   created_at: string;
@@ -1493,6 +1494,7 @@ export type Database = {
           merchant?: string;
           subscription_id?: string | null;
           transfer_account_id?: string | null;
+          transfer_amount?: number | null;
           venture_id?: string | null;
           notes?: string;
           archived_at?: string | null;
@@ -1513,6 +1515,7 @@ export type Database = {
             | 'merchant'
             | 'subscription_id'
             | 'transfer_account_id'
+            | 'transfer_amount'
             | 'venture_id'
             | 'notes'
             | 'archived_at'

@@ -2,6 +2,7 @@ import { addDays, DEFAULT_TIMEZONE, getLocalDateString, getLocalTimeString } fro
 import { convertUsdCentsToBobCents, formatMoneyFromCents } from '@/shared/lib/money';
 import type {
   AccountKind,
+  AccountWithBalance,
   BudgetPeriod,
   CurrencyCode,
   SubscriptionCycle,
@@ -48,6 +49,110 @@ export function computeTransactionBobCents(
 ): number {
   if (currency === 'BOB') return amountCents;
   return convertUsdCentsToBobCents(amountCents, exchangeRate);
+}
+
+/**
+ * Converts BOB cents to USD cents using a USD->BOB exchange rate (up to 4 decimals)
+ * with strictly integer math.
+ */
+export function convertBobCentsToUsdCents(bobCents: number, exchangeRate: number): number {
+  if (!Number.isInteger(bobCents)) {
+    throw new Error('bobCents debe ser entero.');
+  }
+  if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
+    throw new Error('La tasa de cambio debe ser mayor a 0.');
+  }
+  const rateScaled = Math.round(exchangeRate * 10000);
+  return Math.round((bobCents * 10000) / rateScaled);
+}
+
+export function computeTransferDestinationCents(
+  sourceCents: number,
+  sourceCurrency: CurrencyCode,
+  destCurrency: CurrencyCode,
+  exchangeRate: number,
+): number {
+  if (sourceCurrency === destCurrency) return sourceCents;
+  if (sourceCurrency === 'USD' && destCurrency === 'BOB') {
+    return convertUsdCentsToBobCents(sourceCents, exchangeRate);
+  }
+  return convertBobCentsToUsdCents(sourceCents, exchangeRate);
+}
+
+export function computeImpliedExchangeRate(
+  sourceCents: number,
+  sourceCurrency: CurrencyCode,
+  destCents: number,
+  destCurrency: CurrencyCode,
+): number {
+  if (sourceCents <= 0 || destCents <= 0) {
+    throw new Error('Los montos origen y destino deben ser mayores a 0.');
+  }
+  if (sourceCurrency === destCurrency) return 1;
+  const rawRate =
+    sourceCurrency === 'USD' ? destCents / sourceCents : sourceCents / destCents;
+  return Math.round(rawRate * 10000) / 10000;
+}
+
+export function computeAccountImpactCents(
+  amountCents: number,
+  txCurrency: CurrencyCode,
+  accountCurrency: CurrencyCode,
+  exchangeRate: number,
+): number {
+  return computeTransferDestinationCents(amountCents, txCurrency, accountCurrency, exchangeRate);
+}
+
+export function computeAdjustedOpeningBalanceCents(
+  currentOpeningCents: number,
+  currentLiveCents: number,
+  targetBalanceCents: number,
+): number {
+  return currentOpeningCents + (targetBalanceCents - currentLiveCents);
+}
+
+export function computeConsolidatedWalletTotals(
+  balances: AccountWithBalance[],
+  defaultUsdBobRate: number,
+): {
+  bobWalletsTotalCents: number;
+  usdWalletsTotalCents: number;
+  totalConsolidatedBobCents: number;
+  totalConsolidatedUsdCents: number;
+  trackedCount: number;
+} {
+  const safeRate =
+    Number.isFinite(defaultUsdBobRate) && defaultUsdBobRate > 0 ? defaultUsdBobRate : 6.96;
+
+  let bobWalletsTotalCents = 0;
+  let usdWalletsTotalCents = 0;
+  let trackedCount = 0;
+
+  for (const acc of balances) {
+    if (!acc.track_balance || acc.live_balance === null || acc.live_balance === undefined) {
+      continue;
+    }
+    const cents = Math.round(Number(acc.live_balance) * 100);
+    if (acc.currency === 'USD') {
+      usdWalletsTotalCents += cents;
+    } else {
+      bobWalletsTotalCents += cents;
+    }
+    trackedCount += 1;
+  }
+
+  const usdInBobCents =
+    usdWalletsTotalCents === 0 ? 0 : convertUsdCentsToBobCents(usdWalletsTotalCents, safeRate);
+  const bobInUsdCents =
+    bobWalletsTotalCents === 0 ? 0 : convertBobCentsToUsdCents(bobWalletsTotalCents, safeRate);
+
+  return {
+    bobWalletsTotalCents,
+    usdWalletsTotalCents,
+    totalConsolidatedBobCents: bobWalletsTotalCents + usdInBobCents,
+    totalConsolidatedUsdCents: usdWalletsTotalCents + bobInUsdCents,
+    trackedCount,
+  };
 }
 
 export function computeBudgetProgress(

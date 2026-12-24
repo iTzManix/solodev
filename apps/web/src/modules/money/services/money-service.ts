@@ -5,6 +5,7 @@ import { centsToDecimalString, parseDecimalToCents } from '@/shared/lib/money';
 import { createReminder, deleteReminder } from '@/modules/notifications';
 import {
   advanceSubscriptionChargeDate,
+  computeAdjustedOpeningBalanceCents,
   computeCooldownUnlockSchedule,
   computeSubscriptionReminderDate,
   computeTransactionBobCents,
@@ -82,7 +83,15 @@ export async function listTransactions(
     query = query.eq('category_id', filters.categoryId);
   }
   if (filters.accountId) {
-    query = query.eq('account_id', filters.accountId);
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        filters.accountId,
+      );
+    if (isUuid) {
+      query = query.or(
+        `account_id.eq.${filters.accountId},transfer_account_id.eq.${filters.accountId}`,
+      );
+    }
   }
   if (filters.ventureId) {
     query = query.eq('venture_id', filters.ventureId);
@@ -110,6 +119,7 @@ export async function saveTransaction(input: {
   exchange_rate: number;
   account_id?: string | null;
   transfer_account_id?: string | null;
+  transfer_amount?: number | null;
   category_id?: string | null;
   venture_id?: string | null;
   subscription_id?: string | null;
@@ -120,10 +130,17 @@ export async function saveTransaction(input: {
 }): Promise<Result<TransactionRow>> {
   const client = getBackendClient();
   const amountCents = parseDecimalToCents(input.amount);
-  const safeRate = input.currency === 'USD' ? input.exchange_rate : 1;
+  const safeRate =
+    Number.isFinite(input.exchange_rate) && input.exchange_rate > 0
+      ? Math.round(input.exchange_rate * 10000) / 10000
+      : 1;
   const bobCents = computeTransactionBobCents(amountCents, input.currency, safeRate);
   const amountNum = Number(centsToDecimalString(amountCents));
   const amountBobNum = Number(centsToDecimalString(bobCents));
+  const transferAmountNum =
+    input.kind === 'transfer' && input.transfer_amount != null
+      ? Number(centsToDecimalString(parseDecimalToCents(input.transfer_amount)))
+      : null;
 
   const payload = {
     kind: input.kind,
@@ -133,6 +150,7 @@ export async function saveTransaction(input: {
     amount_bob: amountBobNum,
     account_id: input.account_id ?? null,
     transfer_account_id: input.kind === 'transfer' ? (input.transfer_account_id ?? null) : null,
+    transfer_amount: transferAmountNum,
     category_id: input.kind === 'transfer' ? null : (input.category_id ?? null),
     venture_id: input.venture_id ?? null,
     subscription_id: input.subscription_id ?? null,
@@ -231,6 +249,43 @@ export async function saveAccount(input: {
     .single();
   if (error || !data) return { ok: false, error: 'No se pudo crear la cuenta.' };
   return { ok: true, data };
+}
+
+export async function adjustAccountBalance(
+  account: {
+    id: string;
+    name: string;
+    kind: AccountKind;
+    currency: CurrencyCode;
+    opening_balance: number;
+    live_balance: number | null;
+  },
+  targetBalance: number,
+): Promise<Result<AccountRow>> {
+  let newOpening: number;
+  try {
+    const currentOpeningCents = parseDecimalToCents(Number(account.opening_balance));
+    const currentLiveCents = parseDecimalToCents(
+      Number(account.live_balance ?? account.opening_balance),
+    );
+    const targetCents = parseDecimalToCents(targetBalance);
+    newOpening = Number(
+      centsToDecimalString(
+        computeAdjustedOpeningBalanceCents(currentOpeningCents, currentLiveCents, targetCents),
+      ),
+    );
+  } catch {
+    return { ok: false, error: 'Ingresa un saldo válido (máximo 2 decimales).' };
+  }
+
+  return saveAccount({
+    id: account.id,
+    name: account.name,
+    kind: account.kind,
+    currency: account.currency,
+    track_balance: true,
+    opening_balance: newOpening,
+  });
 }
 
 export async function archiveAccount(id: string): Promise<Result<true>> {

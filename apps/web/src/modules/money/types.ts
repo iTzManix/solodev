@@ -26,6 +26,8 @@ export type AccountWithBalance = {
   track_balance: boolean;
   opening_balance: number;
   live_balance: number | null;
+  tx_count?: number;
+  month_delta?: number | null;
 };
 
 export type BudgetProgressItem = {
