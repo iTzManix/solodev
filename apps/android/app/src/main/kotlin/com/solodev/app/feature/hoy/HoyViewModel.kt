@@ -3,6 +3,10 @@ package com.solodev.app.feature.hoy
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.solodev.app.core.cache.LocalOverviewCache
+import com.solodev.app.core.cache.OfflineMutation
+import com.solodev.app.core.cache.OfflineMutationKind
+import com.solodev.app.core.cache.OfflineMutationQueue
+import com.solodev.app.core.cache.OfflineQueueLogic
 import com.solodev.app.core.network.ApiResult
 import com.solodev.app.core.time.LaPazTime
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +28,7 @@ data class HoyUiState(
 class HoyViewModel(
   private val repository: TodayRepository,
   private val cache: LocalOverviewCache? = null,
+  private val offlineQueue: OfflineMutationQueue? = null,
   private val onOverviewChanged: (() -> Unit)? = null,
 ) : ViewModel() {
 
@@ -55,6 +60,7 @@ class HoyViewModel(
           error = null,
         )
       }
+      val syncedCount = offlineQueue?.flush(repository) ?: 0
       val today = LaPazTime.todayLocalDate()
       when (val res = repository.fetchTodayOverview(today)) {
         is ApiResult.Success -> {
@@ -66,6 +72,7 @@ class HoyViewModel(
               refreshing = false,
               overview = res.data,
               error = null,
+              toastMessage = if (syncedCount > 0) "$syncedCount cambio(s) offline sincronizado(s)" else it.toastMessage,
               sessionExpired = false,
             )
           }
@@ -129,12 +136,28 @@ class HoyViewModel(
       }
 
       if (res is ApiResult.Error) {
-        _uiState.update {
-          it.copy(
-            overview = current,
-            toastMessage = res.message,
-            sessionExpired = res.unauthorized,
+        if (!res.unauthorized && (res.code == null || res.code >= 500) && offlineQueue != null) {
+          offlineQueue.enqueue(
+            OfflineMutation(
+              dedupeKey = OfflineQueueLogic.habitDedupeKey(habit.id, localDate),
+              kind = if (nextStatus == null) OfflineMutationKind.HABIT_DELETE else OfflineMutationKind.HABIT_UPSERT,
+              localDate = localDate,
+              habitId = habit.id,
+              status = nextStatus,
+              value = if (nextStatus == "done") habit.targetValue else null,
+            ),
           )
+          _uiState.update {
+            it.copy(toastMessage = "Guardado offline · se sincronizará al volver internet")
+          }
+        } else {
+          _uiState.update {
+            it.copy(
+              overview = current,
+              toastMessage = res.message,
+              sessionExpired = res.unauthorized,
+            )
+          }
         }
       } else {
         // Revalidate score in background

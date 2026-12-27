@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web (Bun + Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun test
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun run build
+
+  go-jobs:
+    name: Go Jobs (services/jobs)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/jobs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache-dependency-path: services/jobs/go.sum
+      - run: go test -v ./...
+      - run: go vet ./...
+
+  android-unit-tests:
+    name: Android Unit Tests (Kotlin)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run unit tests
+        run: chmod +x gradlew && ./gradlew :app:testDebugUnitTest --no-daemon
+
+  sql-migrations:
+    name: SQL Migrations & RLS Check (Postgres 17)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: solodev_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: ci_password
+      PGDATABASE: solodev_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Bootstrap Amplify-compatible roles and auth stub
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+          END $$;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE TABLE IF NOT EXISTS auth."user" (
+            id text PRIMARY KEY,
+            email text UNIQUE,
+            name text
+          );
+          CREATE OR REPLACE FUNCTION auth.uid() RETURNS text
+          LANGUAGE sql STABLE AS $$
+            SELECT current_setting('request.jwt.claim.sub', true);
+          $$;
+          GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
+          SQL
+      - name: Apply migrations in order
+        run: |
+          for file in $(ls apps/web/migrations/*.sql | sort); do
+            echo "Applying $file"
+            psql -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - name: Verify RLS enabled and zero anon grants
+        run: |
+          BAD_RLS=$(psql -Atc "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;")
+          echo "Tables without RLS: $BAD_RLS"
+          test "$BAD_RLS" -eq 0
+          ANON_GRANTS=$(psql -Atc "SELECT count(*) FROM information_schema.role_table_grants WHERE grantee = 'anon' AND table_schema = 'public';")
+          echo "Anon table grants: $ANON_GRANTS"
+          test "$ANON_GRANTS" -eq 0

@@ -28,11 +28,29 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <receiver
             android:name=".core.notifications.ReminderAlarmReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".core.notifications.NotificationActionReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".core.tiles.SoloDevQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_solodev"
+            android:label="@string/tile_quick_capture"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".core.notifications.BootRescheduleReceiver"

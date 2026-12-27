@@ -37,6 +37,10 @@ Parameters:
     Type: String
     MinLength: 20
     Description: ARN of the Amplify Gen 3 branch allowed for amplifygen3:Connect
+  AlertEmail:
+    Type: String
+    Default: edwinch560@gmail.com
+    Description: Email address for CloudWatch Lambda error alerts
 
 Resources:
   PushSubscriptionsTable:
@@ -321,6 +325,56 @@ Resources:
         RoleArn: !GetAtt SchedulerInvokeRole.Arn
         Input: '{"dry_run":false}'
 
+  JobAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub solodev-job-alerts-${EnvironmentName}
+
+  JobAlertsEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref JobAlertsTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  DailyDigestErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub solodev-daily-digest-errors-${EnvironmentName}
+      AlarmDescription: Fires when daily-digest Lambda reports any execution error.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DailyDigestFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref JobAlertsTopic
+
+  WeeklyBackupErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub solodev-weekly-backup-errors-${EnvironmentName}
+      AlarmDescription: Fires when weekly-backup Lambda fails to upload the S3 snapshot.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref WeeklyBackupFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref JobAlertsTopic
+
   DailyCheckinDigestSchedule:
     Type: AWS::Scheduler::Schedule
     Properties:
@@ -471,3 +525,6 @@ Outputs:
   WeeklyBackupFunctionName:
     Description: Lambda function name for weekly S3 backups
     Value: !Ref WeeklyBackupFunction
+  JobAlertsTopicArn:
+    Description: SNS topic ARN receiving Lambda error alerts
+    Value: !Ref JobAlertsTopic

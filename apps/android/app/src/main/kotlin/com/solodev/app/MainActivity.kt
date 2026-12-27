@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.solodev.app.core.cache.LocalOverviewCache
+import com.solodev.app.core.cache.OfflineMutationQueue
 import com.solodev.app.core.design.SoloDevAppTheme
 import com.solodev.app.core.network.AmplifyBackendClient
 import com.solodev.app.core.network.SecureSessionStore
@@ -87,6 +88,7 @@ class MainActivity : FragmentActivity() {
 
     val sessionStore = SecureSessionStore(applicationContext)
     val localCache = LocalOverviewCache(applicationContext)
+    val offlineQueue = OfflineMutationQueue(applicationContext)
     val backendClient = AmplifyBackendClient(sessionStore)
     val reminderScheduler = LocalReminderScheduler(applicationContext)
     val todayRepository = TodayRepository(backendClient)
@@ -215,6 +217,7 @@ class MainActivity : FragmentActivity() {
                 return HoyViewModel(
                   repository = todayRepository,
                   cache = localCache,
+                  offlineQueue = offlineQueue,
                   onOverviewChanged = {
                     val latest = localCache.readTodayOverview()?.overview
                     if (latest != null) {
@@ -313,6 +316,9 @@ class MainActivity : FragmentActivity() {
                 reminderScheduler.syncProactiveDayAlerts(latest, updated)
               } else if (!updated.enabled) {
                 reminderScheduler.cancelAllProactiveAlerts()
+              }
+              scope.launch {
+                todayRepository.updateNotificationPrefs(updated)
               }
             },
             onPreviewNotification = { section: NotificationSection ->

@@ -10,7 +10,8 @@
   [Parameter(Mandatory = $true)]
   [string]$AmplifyBackendUrl,
   [Parameter(Mandatory = $true)]
-  [string]$AmplifyBranchArn
+  [string]$AmplifyBranchArn,
+  [string]$AlertEmail = 'edwinch560@gmail.com'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,7 +104,8 @@ try {
       "ParameterKey=VapidSubject,UsePreviousValue=true",
       "ParameterKey=Timezone,UsePreviousValue=true",
       "ParameterKey=AmplifyBackendUrl,ParameterValue=$AmplifyBackendUrl",
-      "ParameterKey=AmplifyBranchArn,ParameterValue=$AmplifyBranchArn"
+      "ParameterKey=AmplifyBranchArn,ParameterValue=$AmplifyBranchArn",
+      "ParameterKey=AlertEmail,ParameterValue=$AlertEmail"
     )
     aws cloudformation update-stack `
       --stack-name $StackName `
@@ -130,7 +132,8 @@ try {
         "VapidSubject=$VapidSubject" `
         'Timezone=America/La_Paz' `
         "AmplifyBackendUrl=$AmplifyBackendUrl" `
-        "AmplifyBranchArn=$AmplifyBranchArn"
+        "AmplifyBranchArn=$AmplifyBranchArn" `
+        "AlertEmail=$AlertEmail"
     if ($LASTEXITCODE -ne 0) { throw 'Falló cloudformation deploy' }
   }
 

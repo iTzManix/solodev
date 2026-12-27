@@ -198,6 +198,9 @@ fun MainShell(
       "resumen" -> {
         subScreen = SubScreen.INSIGHTS
       }
+      "quick_capture" -> {
+        aiQuickCaptureOpen = true
+      }
     }
   }
 
@@ -334,6 +337,7 @@ fun MainShell(
           BottomTab.HOY -> HoyScreen(
             viewModel = hoyViewModel,
             openCheckinTrigger = checkinTrigger,
+            onOpenInsights = { subScreen = SubScreen.INSIGHTS },
             onSessionExpired = onSignOut,
           )
           BottomTab.PLANNER -> PlannerScreen(

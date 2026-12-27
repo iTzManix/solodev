@@ -15,7 +15,13 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity as widgetActionStartActivity
 import androidx.glance.appwidget.cornerRadius
+import android.content.Intent
+import com.solodev.app.core.cache.OfflineMutation
+import com.solodev.app.core.cache.OfflineMutationKind
+import com.solodev.app.core.cache.OfflineMutationQueue
+import com.solodev.app.core.notifications.ReminderAlarmReceiver
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
@@ -111,6 +117,38 @@ class RefreshTodayWidgetAction : ActionCallback {
         when (val res = repo.fetchTodayOverview(LaPazTime.todayLocalDate())) {
           is ApiResult.Success -> LocalOverviewCache(context).saveTodayOverview(res.data)
           is ApiResult.Error -> Unit
+        }
+      }
+    }
+    SoloDevTodayWidget().updateAll(context)
+  }
+}
+
+class LogWaterWidgetAction : ActionCallback {
+  override suspend fun onAction(
+    context: Context,
+    glanceId: GlanceId,
+    parameters: ActionParameters,
+  ) {
+    withContext(Dispatchers.IO) {
+      val sessionStore = SecureSessionStore(context)
+      if (!sessionStore.hasSession()) return@withContext
+      val today = LaPazTime.todayLocalDate()
+      val repo = TodayRepository(AmplifyBackendClient(sessionStore))
+      val res = repo.addWaterLog(today, 250)
+      if (res is ApiResult.Error && (res.code == null || res.code >= 500)) {
+        OfflineMutationQueue(context).enqueue(
+          OfflineMutation(
+            dedupeKey = "water|${System.currentTimeMillis()}",
+            kind = OfflineMutationKind.WATER_ADD,
+            localDate = today,
+            waterMl = 250,
+          ),
+        )
+      } else if (res is ApiResult.Success) {
+        val refreshed = repo.fetchTodayOverview(today)
+        if (refreshed is ApiResult.Success) {
+          LocalOverviewCache(context).saveTodayOverview(refreshed.data)
         }
       }
     }
@@ -412,6 +450,44 @@ private fun TodayWidgetContent(
             modifier = GlanceModifier.defaultWeight(),
           )
         }
+      }
+    }
+
+    Spacer(modifier = GlanceModifier.height(6.dp))
+    val context = androidx.glance.LocalContext.current
+    val voiceIntent = Intent(context, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+      putExtra(ReminderAlarmReceiver.EXTRA_TARGET_ROUTE, "quick_capture")
+    }
+    Row(modifier = GlanceModifier.fillMaxWidth()) {
+      Box(
+        modifier = GlanceModifier
+          .defaultWeight()
+          .background(WidgetSurface)
+          .cornerRadius(7.dp)
+          .clickable(actionRunCallback<LogWaterWidgetAction>())
+          .padding(vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "+250 ml agua",
+          style = TextStyle(color = ColorProvider(WidgetBlue), fontSize = 10.sp, fontWeight = FontWeight.Medium),
+        )
+      }
+      Spacer(modifier = GlanceModifier.width(6.dp))
+      Box(
+        modifier = GlanceModifier
+          .defaultWeight()
+          .background(WidgetSurface)
+          .cornerRadius(7.dp)
+          .clickable(widgetActionStartActivity(voiceIntent))
+          .padding(vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Voz IA",
+          style = TextStyle(color = ColorProvider(WidgetGreen), fontSize = 10.sp, fontWeight = FontWeight.Medium),
+        )
       }
     }
   }

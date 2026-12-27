@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -46,7 +47,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -89,9 +93,11 @@ import java.util.Locale
 fun HoyScreen(
   viewModel: HoyViewModel,
   openCheckinTrigger: Int,
+  onOpenInsights: () -> Unit = {},
   onSessionExpired: () -> Unit,
 ) {
   val colors = SoloDevTheme.colors
+  val haptic = LocalHapticFeedback.current
   val state by viewModel.uiState.collectAsState()
   var checkinSheetOpen by remember { mutableStateOf(false) }
   var nowTick by remember { mutableStateOf(LaPazTime.currentMinutes()) }
@@ -196,10 +202,18 @@ fun HoyScreen(
   val buildHabits = remember(overview.habits) { overview.habits.filter { it.polarity != "avoid" } }
   val avoidHabits = remember(overview.habits) { overview.habits.filter { it.polarity == "avoid" } }
 
-  LazyColumn(
+  PullToRefreshBox(
+    isRefreshing = state.refreshing,
+    onRefresh = {
+      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      viewModel.load(initial = false)
+    },
     modifier = Modifier
       .fillMaxSize()
       .background(colors.bgCanvas),
+  ) {
+  LazyColumn(
+    modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
@@ -211,19 +225,28 @@ fun HoyScreen(
         tone = CategoryTone.ROUTINE,
         eyebrow = "${LaPazTime.formatLongDate(overview.localDate)} · $nowClock$cycleDaySuffix",
         trailing = {
-          IconButton(onClick = { viewModel.load(initial = false) }) {
-            if (state.refreshing) {
-              CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = colors.textSecondary,
-              )
-            } else {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onOpenInsights) {
               Icon(
-                imageVector = Icons.Outlined.Refresh,
-                contentDescription = "Actualizar",
-                tint = colors.textSecondary,
+                imageVector = Icons.Outlined.BarChart,
+                contentDescription = "Resumen semanal",
+                tint = colors.deepWork.icon,
               )
+            }
+            IconButton(onClick = { viewModel.load(initial = false) }) {
+              if (state.refreshing) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(18.dp),
+                  strokeWidth = 2.dp,
+                  color = colors.textSecondary,
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Outlined.Refresh,
+                  contentDescription = "Actualizar",
+                  tint = colors.textSecondary,
+                )
+              }
             }
           }
         },
@@ -413,7 +436,10 @@ fun HoyScreen(
                 statusBadge = null,
                 streak = streak,
                 accentColor = colors.statusSuccess,
-                onClick = { viewModel.toggleHabit(habit) },
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  viewModel.toggleHabit(habit)
+                },
               )
             }
           }
@@ -476,7 +502,10 @@ fun HoyScreen(
                 statusBadge = badgeLabel,
                 streak = streak,
                 accentColor = badgeColor,
-                onClick = { viewModel.toggleHabit(habit) },
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  viewModel.toggleHabit(habit)
+                },
               )
             }
           }
@@ -572,6 +601,7 @@ fun HoyScreen(
     item(key = "bottom-spacer") {
       Spacer(modifier = Modifier.height(16.dp))
     }
+  }
   }
 
   // Check-in 20:45 Bottom Sheet

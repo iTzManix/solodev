@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Plus, Target, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CheckCircle2, Plus, Target, Trash2 } from 'lucide-react';
 import { addDays, diffDays } from '@/shared/lib/date';
+import { computeNextCycleSuggestion } from '@/modules/planner/lib/cycle-transition';
 import {
+  closeCycleAndStartNext,
   createCycle,
   createCycleGoal,
   deleteCycleGoal,
@@ -40,6 +42,11 @@ export function CycleView({
   const [newGoalPrio, setNewGoalPrio] = useState(1);
   const [addingGoal, setAddingGoal] = useState(false);
 
+  const [transitionOpen, setTransitionOpen] = useState(false);
+  const [transitionName, setTransitionName] = useState('');
+  const [selectedCloneIds, setSelectedCloneIds] = useState<string[]>([]);
+  const [closingCycle, setClosingCycle] = useState(false);
+
   const reload = useCallback(async () => {
     const res = await fetchCyclesWithGoals();
     if (res.data) {
@@ -65,9 +72,58 @@ export function CycleView({
   }, []);
 
   const activeCycle = cycles.find((c) => c.status === 'active') ?? cycles[0] ?? null;
-  const activeGoals = activeCycle
-    ? goals.filter((g) => g.cycle_id === activeCycle.id).sort((a, b) => a.priority - b.priority)
-    : [];
+  const activeGoals = useMemo(
+    () =>
+      activeCycle
+        ? goals.filter((g) => g.cycle_id === activeCycle.id).sort((a, b) => a.priority - b.priority)
+        : [],
+    [activeCycle, goals],
+  );
+  const nextSuggestion = useMemo(
+    () =>
+      activeCycle
+        ? computeNextCycleSuggestion(activeCycle, activeGoals, cycles.length, todayLocalDate)
+        : null,
+    [activeCycle, activeGoals, cycles.length, todayLocalDate],
+  );
+
+  const openTransitionPanel = () => {
+    if (!nextSuggestion) return;
+    setTransitionName(nextSuggestion.name);
+    setSelectedCloneIds(
+      nextSuggestion.cloneableGoals
+        .filter((g) => g.previousProgress < 100)
+        .map((g) => g.id),
+    );
+    setTransitionOpen((v) => !v);
+  };
+
+  const handleCloseAndAdvance = async () => {
+    if (!activeCycle || !nextSuggestion) return;
+    setClosingCycle(true);
+    const chosenGoals = nextSuggestion.cloneableGoals
+      .filter((g) => selectedCloneIds.includes(g.id))
+      .map((g) => ({
+        title: g.title,
+        category_id: g.category_id,
+        priority: g.priority,
+      }));
+    const res = await closeCycleAndStartNext({
+      currentCycleId: activeCycle.id,
+      nextName: transitionName.trim() || nextSuggestion.name,
+      nextStartsOn: nextSuggestion.startsOn,
+      nextEndsOn: nextSuggestion.endsOn,
+      goalsToClone: chosenGoals,
+    });
+    setClosingCycle(false);
+    if (res.error || !res.data) {
+      toast(res.error ?? 'No se pudo cerrar el ciclo.', 'danger');
+      return;
+    }
+    setTransitionOpen(false);
+    toast(`Ciclo cerrado · ${res.data.clonedCount} meta(s) clonada(s)`, 'success');
+    await reload();
+  };
 
   const handleCreateCycle = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -188,9 +244,20 @@ export function CycleView({
           title={activeCycle.name}
           description={`${activeCycle.starts_on} → ${activeCycle.ends_on}`}
           action={
-            <span className="font-mono text-[13px] tabular-nums text-text-primary">
-              Día {currentDay}/{totalDays}
-            </span>
+            <div className="flex items-center gap-2.5">
+              <span className="font-mono text-[13px] tabular-nums text-text-primary">
+                Día {currentDay}/{totalDays}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={openTransitionPanel}
+                icon={<CheckCircle2 className="size-3.5" strokeWidth={1.75} />}
+              >
+                Cerrar ciclo
+              </Button>
+            </div>
           }
         />
         <div className="h-2 w-full rounded-full bg-surface-2 overflow-hidden">
@@ -199,6 +266,64 @@ export function CycleView({
             style={{ width: `${cyclePct}%`, backgroundColor: 'var(--cat-deep_work-icon)' }}
           />
         </div>
+        {transitionOpen && nextSuggestion ? (
+          <div className="mt-4 pt-4 border-t border-border-subtle flex flex-col gap-3">
+            <div className="text-[13px] text-text-secondary">
+              Resumen final: <strong className="text-text-primary">{nextSuggestion.avgProgressPct}%</strong> promedio ·{' '}
+              <strong className="text-text-primary">{nextSuggestion.completedGoalsCount}/{activeGoals.length}</strong> metas al 100%.
+            </div>
+            <Field id="next-cycle-name" label="Nombre del siguiente ciclo (60 días)">
+              <Input
+                id="next-cycle-name"
+                value={transitionName}
+                onChange={(e) => setTransitionName(e.target.value)}
+                maxLength={120}
+              />
+            </Field>
+            {nextSuggestion.cloneableGoals.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[12px] font-medium text-text-secondary">
+                  Metas a arrastrar (reiniciando progreso a 0%)
+                </span>
+                {nextSuggestion.cloneableGoals.map((g) => {
+                  const checked = selectedCloneIds.includes(g.id);
+                  return (
+                    <label
+                      key={g.id}
+                      className="flex items-center gap-2 rounded-sm border border-border-subtle bg-subtle px-3 py-2 text-[13px] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedCloneIds((prev) =>
+                            checked ? prev.filter((id) => id !== g.id) : [...prev, g.id],
+                          )
+                        }
+                      />
+                      <span className="flex-1 truncate text-text-primary">{g.title}</span>
+                      <span className="font-mono text-[11px] text-text-muted">{g.previousProgress}%</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setTransitionOpen(false)}>
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                loading={closingCycle}
+                onClick={() => void handleCloseAndAdvance()}
+              >
+                Cerrar e iniciar nuevo ciclo
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Card>
 
       <Card>

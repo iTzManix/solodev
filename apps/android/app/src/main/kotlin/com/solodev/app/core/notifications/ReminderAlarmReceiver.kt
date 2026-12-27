@@ -76,6 +76,21 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
+      val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+        action = NotificationActionReceiver.ACTION_SNOOZE_10M
+        putExtra(NotificationActionReceiver.EXTRA_NOTIF_ID, id)
+        putExtra(EXTRA_TITLE, title)
+        putExtra(EXTRA_BODY, safeBody)
+        putExtra(EXTRA_SECTION_SLUG, section.slug)
+        putExtra(EXTRA_TARGET_ROUTE, effectiveRoute)
+      }
+      val snoozePending = PendingIntent.getBroadcast(
+        context,
+        id + 3100,
+        snoozeIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
       val builder = NotificationCompat.Builder(context, section.channelId)
         .setSmallIcon(R.drawable.ic_stat_solodev)
         .setColor(section.accentColorInt)
@@ -86,6 +101,21 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
         .setContentIntent(openPending)
+        .addAction(0, "Posponer 10 min", snoozePending)
+
+      if (section == NotificationSection.NUTRITION || section == NotificationSection.ROUTINE || section == NotificationSection.FITNESS) {
+        val waterIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+          action = NotificationActionReceiver.ACTION_ADD_WATER_250
+          putExtra(NotificationActionReceiver.EXTRA_NOTIF_ID, id)
+        }
+        val waterPending = PendingIntent.getBroadcast(
+          context,
+          id + 4200,
+          waterIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        builder.addAction(0, "+250 ml agua", waterPending)
+      }
 
       val badgeBitmap = NotificationBranding.renderSectionBadgeBitmap(context, section)
       if (badgeBitmap != null) {

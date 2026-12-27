@@ -990,3 +990,58 @@ export async function commitScheduleImport(params: {
     error: null,
   };
 }
+
+export async function closeCycleAndStartNext(params: {
+  currentCycleId: string;
+  nextName: string;
+  nextStartsOn: string;
+  nextEndsOn: string;
+  goalsToClone: Array<{
+    title: string;
+    category_id: string | null;
+    priority: number;
+  }>;
+}): Promise<ApiResult<{ newCycleId: string; clonedCount: number }>> {
+  const client = getBackendClient();
+
+  const closeRes = await client
+    .from('cycles')
+    .update({ status: 'completed' })
+    .eq('id', params.currentCycleId);
+
+  if (closeRes.error) {
+    logger.error('planner.cycle.close_failed', { code: closeRes.error.code });
+    return { data: null, error: 'No se pudo cerrar el ciclo actual.' };
+  }
+
+  const nextRes = await createCycle({
+    name: params.nextName,
+    starts_on: params.nextStartsOn,
+    ends_on: params.nextEndsOn,
+    status: 'active',
+  });
+
+  if (nextRes.error || !nextRes.data) {
+    return { data: null, error: nextRes.error ?? 'No se pudo crear el nuevo ciclo.' };
+  }
+
+  let clonedCount = 0;
+  if (params.goalsToClone.length > 0) {
+    const rows = params.goalsToClone.map((g) => ({
+      cycle_id: nextRes.data!.id,
+      title: g.title,
+      category_id: g.category_id,
+      priority: g.priority,
+      progress_pct: 0,
+      notes: '',
+    }));
+    const goalsRes = await client.from('cycle_goals').insert(rows);
+    if (goalsRes.error) {
+      logger.error('planner.cycle.clone_goals_failed', { code: goalsRes.error.code });
+      return { data: null, error: 'Ciclo creado, pero no se pudieron clonar las metas.' };
+    }
+    clonedCount = rows.length;
+  }
+
+  return { data: { newCycleId: nextRes.data.id, clonedCount }, error: null };
+}

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   BarChart3,
@@ -28,10 +28,12 @@ import {
   Wallet,
 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
+import { isEditableTarget, resolveGoShortcut } from '@/shared/lib/shortcuts';
 import { IconButton, Button } from '@/shared/ui/Button';
 import { Sheet } from '@/shared/ui/Sheet';
 import { ThemeToggle } from '@/shared/ui/ThemeToggle';
 import { UserSessionProvider } from '@/shared/ui/UserSessionContext';
+import { GlobalSearchPanel } from '@/modules/core/components/GlobalSearchPanel';
 import { ActiveTimersWatcher } from '@/modules/mind/components/ActiveTimersWatcher';
 import { ActiveScheduleWatcher } from '@/modules/notifications/components/ActiveScheduleWatcher';
 import { QuickCapturePanel } from '@/modules/ai';
@@ -69,21 +71,49 @@ export function AppShell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [bodySheetOpen, setBodySheetOpen] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const pendingGoRef = useRef<number | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setQuickOpen((prev) => !prev);
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey || isEditableTarget(event.target)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const now = Date.now();
+
+      if (pendingGoRef.current !== null && now - pendingGoRef.current < 1200) {
+        const dest = resolveGoShortcut(key);
+        pendingGoRef.current = null;
+        if (dest) {
+          event.preventDefault();
+          router.push(dest);
+        }
+        return;
+      }
+
+      if (key === 'g') {
+        pendingGoRef.current = now;
+        return;
+      }
+
+      if (key === 'n') {
+        event.preventDefault();
+        setQuickOpen(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [router]);
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const activeNav = NAV_ITEMS.find((item) => isActive(item.href));
@@ -320,9 +350,10 @@ export function AppShell({
       <Sheet
         open={quickOpen}
         onClose={() => setQuickOpen(false)}
-        title="Registro rápido"
-        description="Dicta, escribe o elige un acceso directo en menos de 10 segundos"
+        title="Buscar y registrar"
+        description="Busca en todo solodev, dicta/escribe con IA o usa atajos (N, G+H/R/P/D)"
       >
+        <GlobalSearchPanel onSelect={() => setQuickOpen(false)} />
         <QuickCapturePanel onSaved={() => setQuickOpen(false)} />
 
         <div className="flex flex-col gap-5">

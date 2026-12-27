@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_capture"
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_routine"
+        android:shortcutShortLabel="@string/shortcut_quick_capture_short"
+        android:shortcutLongLabel="@string/shortcut_quick_capture_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solodev.app"
+            android:targetClass="com.solodev.app.MainActivity">
+            <extra android:name="extra_target_route" android:value="quick_capture" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="quick_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_money"
+        android:shortcutShortLabel="@string/shortcut_money_short"
+        android:shortcutLongLabel="@string/shortcut_money_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solodev.app"
+            android:targetClass="com.solodev.app.MainActivity">
+            <extra android:name="extra_target_route" android:value="money" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="nightly_checkin"
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_sleep"
+        android:shortcutShortLabel="@string/shortcut_checkin_short"
+        android:shortcutLongLabel="@string/shortcut_checkin_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solodev.app"
+            android:targetClass="com.solodev.app.MainActivity">
+            <extra android:name="extra_target_route" android:value="checkin" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="weekly_insights"
+        android:enabled="true"
+        android:icon="@drawable/ic_notif_deep_work"
+        android:shortcutShortLabel="@string/shortcut_insights_short"
+        android:shortcutLongLabel="@string/shortcut_insights_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.solodev.app"
+            android:targetClass="com.solodev.app.MainActivity">
+            <extra android:name="extra_target_route" android:value="resumen" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -4,6 +4,9 @@ import com.solodev.app.core.network.AmplifyBackendClient
 import com.solodev.app.core.network.ApiResult
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.time.Instant
 
@@ -124,6 +127,61 @@ class TodayRepository(
         path = "daily_checkins?on_conflict=owner_id,local_date",
         body = payload,
         prefer = "resolution=merge-duplicates,return=minimal",
+      )
+    ) {
+      is ApiResult.Error -> res
+      is ApiResult.Success -> ApiResult.Success(Unit)
+    }
+  }
+
+  suspend fun addWaterLog(localDate: String, amountMl: Int = 250): ApiResult<Unit> {
+    val payload = buildJsonObject {
+      put("local_date", localDate)
+      put("amount_ml", amountMl.coerceIn(50, 5000))
+      put("logged_at", Instant.now().toString())
+    }
+    return when (
+      val res = client.restPost(
+        path = "water_logs",
+        body = payload,
+        prefer = "return=minimal",
+      )
+    ) {
+      is ApiResult.Error -> res
+      is ApiResult.Success -> ApiResult.Success(Unit)
+    }
+  }
+
+  suspend fun updateNotificationPrefs(
+    prefs: ProactiveNotificationPrefs,
+  ): ApiResult<Unit> {
+    val ownerId = when (val who = client.restGet("profiles?select=owner_id&limit=1")) {
+      is ApiResult.Error -> return who
+      is ApiResult.Success -> {
+        runCatching {
+          client.json.parseToJsonElement(who.data)
+            .jsonArray.firstOrNull()
+            ?.jsonObject?.get("owner_id")
+            ?.jsonPrimitive?.content
+        }.getOrNull()
+      }
+    }
+    if (ownerId.isNullOrBlank()) {
+      return ApiResult.Error("No se encontró el perfil activo para sincronizar preferencias.")
+    }
+
+    val prefsElement = client.json.encodeToJsonElement(
+      ProactiveNotificationPrefs.serializer(),
+      prefs,
+    )
+    val payload = buildJsonObject {
+      put("notification_prefs", prefsElement)
+    }
+    return when (
+      val res = client.restPatch(
+        path = "profiles?owner_id=eq.$ownerId",
+        body = payload,
+        prefer = "return=minimal",
       )
     ) {
       is ApiResult.Error -> res

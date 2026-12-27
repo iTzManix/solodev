@@ -22,11 +22,13 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,6 +54,7 @@ import com.solodev.app.core.design.SoloPageHeader
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InsightsScreen(
   viewModel: InsightsViewModel,
@@ -70,10 +73,16 @@ fun InsightsScreen(
     if (state.sessionExpired) onSessionExpired()
   }
 
+  PullToRefreshBox(
+    isRefreshing = state.loading && state.overview != null,
+    onRefresh = { viewModel.load() },
+    modifier = Modifier
+      .fillMaxSize()
+      .background(colors.bgCanvas),
+  ) {
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .background(colors.bgCanvas)
       .verticalScroll(rememberScrollState())
       .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -371,7 +380,7 @@ fun InsightsScreen(
         }
       }
     } else {
-      // Cross-module deterministic correlation cards
+      // Cross-module deterministic correlation cards + native Compose Canvas charts
       val correlations = remember(overview) { computeCorrelations(overview) }
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         correlations.forEach { card ->
@@ -409,10 +418,12 @@ fun InsightsScreen(
             )
           }
         }
+        CrossTrendMiniCharts(overview = overview)
       }
     }
 
     Spacer(modifier = Modifier.height(16.dp))
+  }
   }
 }
 

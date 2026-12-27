@@ -429,3 +429,8 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `reminder-dispatcher` | EventBridge Scheduler por recordatorio (`America/La_Paz`) | **No** (solo DynamoDB + Web Push) |
 | `daily-digest` | `cron(45 20 * * ? *)` (`daily_checkin`) y `cron(0 19 ? * SUN *)` (`weekly_review`) en `America/La_Paz` | Sí, 1 lectura única vía SigV4 `amplifygen3` (`digest_run_snapshot`) + borrador opcional en `journal_entries` |
 | `weekly-backup` | `cron(0 3 ? * SUN *)` en `America/La_Paz` (F7.3) | Sí, 1 lectura única vía SigV4 `amplifygen3` (`backup_export_all_users`) → `.json.gz` en S3 privado cifrado (`AES256`, `BlockPublicAccess`, retención 90 días) |
+
+CLI de restauración y observabilidad (`services/jobs`):
+- **`cmd/restore-backup`**: CLI local (`go run ./cmd/restore-backup --file <archivo.json|.json.gz> --dry-run=true`) que valida backups `solodev-export-v1` y `solodev-backup-v1` en orden topológico estricto de FKs (21 tablas).
+- **Alarmas CloudWatch + SNS (`template.yaml`)**: `solodev-daily-digest-errors-<env>` y `solodev-weekly-backup-errors-<env>` notifican al tópico SNS `JobAlertsTopic` (`AlertEmail`). Desplegadas en `preview` y `production` (`us-east-2`).
+- **CI (`.github/workflows/ci.yml`)**: jobs `web`, `go-jobs`, `android-unit-tests` y `sql-migrations` (PostgreSQL 17 real para migraciones SQL).

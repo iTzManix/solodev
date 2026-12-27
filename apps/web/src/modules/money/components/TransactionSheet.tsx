@@ -431,6 +431,32 @@ export function TransactionSheet({
           })}
         </div>
 
+        {/* One-tap common BOB expense presets */}
+        {!initialTx && kind === 'expense' ? (
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { label: 'Pasaje Bs 2.50', amount: '2.5', desc: 'Pasaje' },
+              { label: 'Agua/Snack Bs 10', amount: '10', desc: 'Agua / snack' },
+              { label: 'Café Bs 15', amount: '15', desc: 'Café' },
+              { label: 'Almuerzo Bs 25', amount: '25', desc: 'Almuerzo' },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setAmount(preset.amount);
+                  setCurrency('BOB');
+                  setDescription(preset.desc);
+                  setError(null);
+                }}
+                className="rounded-xs border border-border-default bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-text-secondary hover:text-text-primary hover:border-border-strong cursor-pointer transition-colors"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {/* Wallets selector block */}
         {isTransfer ? (
           <div className="flex flex-col gap-2.5">
