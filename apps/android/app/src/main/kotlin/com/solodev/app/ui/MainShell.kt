@@ -1,6 +1,9 @@
 package com.solodev.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +29,9 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.DarkMode
@@ -84,6 +89,8 @@ import com.solodev.app.feature.fitness.FitnessViewModel
 import com.solodev.app.feature.hoy.HoyScreen
 import com.solodev.app.feature.hoy.HoyViewModel
 import com.solodev.app.feature.hoy.ProactiveNotificationPrefs
+import com.solodev.app.feature.insights.InsightsScreen
+import com.solodev.app.feature.insights.InsightsViewModel
 import com.solodev.app.feature.mind.MindScreen
 import com.solodev.app.feature.mind.MindViewModel
 import com.solodev.app.feature.money.MoneyLaunchAction
@@ -108,6 +115,7 @@ private enum class SubScreen {
   SHOPPING,
   MONEY,
   MIND,
+  INSIGHTS,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -133,6 +141,7 @@ fun MainShell(
   fitnessViewModel: FitnessViewModel,
   nutritionViewModel: NutritionViewModel,
   mindViewModel: MindViewModel,
+  insightsViewModel: InsightsViewModel,
 ) {
   val colors = SoloDevTheme.colors
   var currentTab by remember { mutableStateOf(BottomTab.HOY) }
@@ -185,6 +194,9 @@ fun MainShell(
       }
       "shopping" -> {
         subScreen = SubScreen.SHOPPING
+      }
+      "resumen" -> {
+        subScreen = SubScreen.INSIGHTS
       }
     }
   }
@@ -313,6 +325,11 @@ fun MainShell(
           onBack = { subScreen = SubScreen.NONE },
           onSessionExpired = onSignOut,
         )
+        SubScreen.INSIGHTS -> InsightsScreen(
+          viewModel = insightsViewModel,
+          onBack = { subScreen = SubScreen.NONE },
+          onSessionExpired = onSignOut,
+        )
         SubScreen.NONE -> when (currentTab) {
           BottomTab.HOY -> HoyScreen(
             viewModel = hoyViewModel,
@@ -344,6 +361,8 @@ fun MainShell(
             onOpenShopping = { subScreen = SubScreen.SHOPPING },
             onOpenMoney = { subScreen = SubScreen.MONEY },
             onOpenMind = { subScreen = SubScreen.MIND },
+            onOpenInsights = { subScreen = SubScreen.INSIGHTS },
+            insightsViewModel = insightsViewModel,
             onOpenNutrition = {
               subScreen = SubScreen.NONE
               currentTab = BottomTab.CUERPO
@@ -659,10 +678,31 @@ private fun MoreAndSettingsScreen(
   onOpenShopping: () -> Unit,
   onOpenMoney: () -> Unit,
   onOpenMind: () -> Unit,
+  onOpenInsights: () -> Unit,
+  insightsViewModel: InsightsViewModel,
   onOpenNutrition: () -> Unit,
   onSignOut: () -> Unit,
 ) {
   val colors = SoloDevTheme.colors
+  val context = LocalContext.current
+  var pendingExportJson by remember { mutableStateOf<String?>(null) }
+  var exportStatus by remember { mutableStateOf<String?>(null) }
+  val createDocLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/json"),
+  ) { uri ->
+    val content = pendingExportJson
+    pendingExportJson = null
+    if (uri != null && content != null) {
+      try {
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+          out.write(content.toByteArray(Charsets.UTF_8))
+        }
+        exportStatus = "Backup JSON guardado correctamente"
+      } catch (e: Exception) {
+        exportStatus = "No se pudo guardar el archivo: ${e.localizedMessage}"
+      }
+    }
+  }
   Column(
     modifier = Modifier
       .fillMaxSize()
@@ -686,6 +726,13 @@ private fun MoreAndSettingsScreen(
       )
       Spacer(modifier = Modifier.height(10.dp))
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModuleBadgeRow(
+          label = "Resumen y Revisión semanal",
+          icon = Icons.Outlined.BarChart,
+          tone = CategoryTone.DEEP_WORK,
+          onClick = onOpenInsights,
+          badge = "Nuevo",
+        )
         ModuleBadgeRow(
           label = "Dinero (Billeteras BOB/USD, Regla 48 h)",
           icon = Icons.Outlined.AccountBalanceWallet,
@@ -918,6 +965,28 @@ private fun MoreAndSettingsScreen(
             checkedThumbColor = colors.actionPrimaryFg,
             checkedTrackColor = colors.routine.icon,
           ),
+        )
+      }
+      Spacer(modifier = Modifier.height(8.dp))
+      QuickActionRow(
+        label = "Exportar backup completo (JSON)",
+        icon = Icons.Outlined.Download,
+        tone = CategoryTone.DEEP_WORK,
+        onClick = {
+          exportStatus = "Preparando backup…"
+          insightsViewModel.exportBackupJson { jsonContent ->
+            pendingExportJson = jsonContent
+            val today = com.solodev.app.core.time.LaPazTime.todayLocalDate()
+            createDocLauncher.launch("solodev-backup-$today.json")
+          }
+        },
+      )
+      exportStatus?.let { statusMsg ->
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = statusMsg,
+          style = MaterialTheme.typography.labelSmall,
+          color = colors.textSecondary,
         )
       }
       Spacer(modifier = Modifier.height(8.dp))

@@ -2069,6 +2069,10 @@ export type Database = {
         };
         Returns: unknown;
       };
+      export_user_data: {
+        Args: Record<string, never>;
+        Returns: unknown;
+      };
     };
   };
 };

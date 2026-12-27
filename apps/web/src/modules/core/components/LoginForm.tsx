@@ -1,10 +1,14 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lock } from 'lucide-react';
+import { KeyRound, Lock } from 'lucide-react';
 import { loginSchema } from '@/modules/core/schemas';
-import { signInWithEmail } from '@/modules/core/services/auth-service';
+import {
+  isBrowserWebAuthnSupported,
+  signInWithEmail,
+  signInWithPasskey,
+} from '@/modules/core/services/auth-service';
 import { sanitizeRedirectPath } from '@/shared/lib/security';
 import { Button } from '@/shared/ui/Button';
 import { Field, Input } from '@/shared/ui/Input';
@@ -22,6 +26,31 @@ export function LoginForm({
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [passkeySupported, setPasskeySupported] = useState(false);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      setPasskeySupported(isBrowserWebAuthnSupported());
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, []);
+
+  const handlePasskeySignIn = async () => {
+    setSubmitError(null);
+    setPasskeyLoading(true);
+    const result = await signInWithPasskey();
+    setPasskeyLoading(false);
+
+    if (!result.ok) {
+      setSubmitError(result.errorMessage ?? 'No se pudo iniciar sesión con passkey.');
+      return;
+    }
+
+    const destination = sanitizeRedirectPath(nextPath, '/hoy');
+    router.replace(destination);
+    router.refresh();
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -136,13 +165,29 @@ export function LoginForm({
             type="submit"
             variant="primary"
             loading={submitting}
-            disabled={!backendConfigured}
+            disabled={!backendConfigured || passkeyLoading}
             icon={<Lock className="size-3.5" strokeWidth={1.75} />}
             className="w-full mt-1"
           >
             Iniciar sesión
           </Button>
         </form>
+
+        {passkeySupported && backendConfigured ? (
+          <div className="mt-4 pt-4 border-t border-border-subtle flex flex-col gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              loading={passkeyLoading}
+              disabled={submitting}
+              onClick={() => void handlePasskeySignIn()}
+              icon={<KeyRound className="size-3.5" strokeWidth={1.75} />}
+              className="w-full"
+            >
+              Iniciar sesión con Passkey
+            </Button>
+          </div>
+        ) : null}
       </section>
 
       <p className="mt-4 text-[12px] text-text-muted text-center">

@@ -19,6 +19,8 @@ type Config struct {
 	VAPIDPrivateKey   string
 	VAPIDSubject      string
 	AmplifyBackendURL string
+	BackupBucket      string
+	EnvironmentName   string
 	AWSRegion         string
 	Timezone          string
 }
@@ -104,10 +106,30 @@ func LoadDigest() (Config, error) {
 	return cfg, nil
 }
 
+// LoadBackup reads and validates configuration required by cmd/weekly-backup.
+func LoadBackup() (Config, error) {
+	cfg := loadBase()
+	missing := []string{}
+	if cfg.AmplifyBackendURL == "" {
+		missing = append(missing, "AMPLIFY_BACKEND_URL")
+	}
+	if cfg.BackupBucket == "" {
+		missing = append(missing, "BACKUP_BUCKET")
+	}
+	if len(missing) > 0 {
+		return Config{}, fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))
+	}
+	return cfg, nil
+}
+
 func loadBase() Config {
 	tz := strings.TrimSpace(os.Getenv("TIMEZONE"))
 	if tz == "" {
 		tz = DefaultTimezone
+	}
+	envName := strings.TrimSpace(os.Getenv("ENVIRONMENT_NAME"))
+	if envName == "" {
+		envName = "preview"
 	}
 	region := strings.TrimSpace(os.Getenv("AWS_REGION"))
 	if region == "" {
@@ -123,6 +145,8 @@ func loadBase() Config {
 		VAPIDPrivateKey:   strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
 		VAPIDSubject:      strings.TrimSpace(os.Getenv("VAPID_SUBJECT")),
 		AmplifyBackendURL: strings.TrimSpace(os.Getenv("AMPLIFY_BACKEND_URL")),
+		BackupBucket:      strings.TrimSpace(os.Getenv("BACKUP_BUCKET")),
+		EnvironmentName:   envName,
 		AWSRegion:         region,
 		Timezone:          tz,
 	}

@@ -37,7 +37,8 @@ try {
   $ApiDir = Join-Path $BinDir 'jobs-api'
   $DispDir = Join-Path $BinDir 'reminder-dispatcher'
   $DigestDir = Join-Path $BinDir 'daily-digest'
-  New-Item -ItemType Directory -Force -Path $ApiDir, $DispDir, $DigestDir | Out-Null
+  $BackupDir = Join-Path $BinDir 'weekly-backup'
+  New-Item -ItemType Directory -Force -Path $ApiDir, $DispDir, $DigestDir, $BackupDir | Out-Null
 
   go build -tags lambda.norpc -ldflags='-s -w' -o (Join-Path $ApiDir 'bootstrap') ./cmd/jobs-api
   if ($LASTEXITCODE -ne 0) { throw 'Falló build de jobs-api' }
@@ -48,11 +49,15 @@ try {
   go build -tags lambda.norpc -ldflags='-s -w' -o (Join-Path $DigestDir 'bootstrap') ./cmd/daily-digest
   if ($LASTEXITCODE -ne 0) { throw 'Falló build de daily-digest' }
 
+  go build -tags lambda.norpc -ldflags='-s -w' -o (Join-Path $BackupDir 'bootstrap') ./cmd/weekly-backup
+  if ($LASTEXITCODE -ne 0) { throw 'Falló build de weekly-backup' }
+
   Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
 
   Compress-Archive -Path (Join-Path $ApiDir 'bootstrap') -DestinationPath (Join-Path $BinDir 'jobs-api.zip') -Force
   Compress-Archive -Path (Join-Path $DispDir 'bootstrap') -DestinationPath (Join-Path $BinDir 'reminder-dispatcher.zip') -Force
   Compress-Archive -Path (Join-Path $DigestDir 'bootstrap') -DestinationPath (Join-Path $BinDir 'daily-digest.zip') -Force
+  Compress-Archive -Path (Join-Path $BackupDir 'bootstrap') -DestinationPath (Join-Path $BinDir 'weekly-backup.zip') -Force
 
   Write-Host '2/4 Verificando bucket de artefactos...' -ForegroundColor Cyan
   $AccountId = (aws sts get-caller-identity --query Account --output text).Trim()
@@ -139,10 +144,22 @@ try {
     --region $Region `
     --query "Stacks[0].Outputs[?OutputKey=='DailyDigestFunctionName'].OutputValue" `
     --output text).Trim()
+  $BackupBucket = (aws cloudformation describe-stacks `
+    --stack-name $StackName `
+    --region $Region `
+    --query "Stacks[0].Outputs[?OutputKey=='WeeklyBackupBucketName'].OutputValue" `
+    --output text).Trim()
+  $BackupFn = (aws cloudformation describe-stacks `
+    --stack-name $StackName `
+    --region $Region `
+    --query "Stacks[0].Outputs[?OutputKey=='WeeklyBackupFunctionName'].OutputValue" `
+    --output text).Trim()
 
   Write-Host "`nDespliegue completado." -ForegroundColor Green
   Write-Host "JOBS_API_URL=$ApiUrl"
   Write-Host "DAILY_DIGEST_FUNCTION=$DigestFn"
+  Write-Host "WEEKLY_BACKUP_BUCKET=$BackupBucket"
+  Write-Host "WEEKLY_BACKUP_FUNCTION=$BackupFn"
 } finally {
   Pop-Location
 }

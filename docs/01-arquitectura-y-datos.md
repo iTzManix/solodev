@@ -136,11 +136,12 @@ C:\dev\solodev\
         │   ├── reminder-dispatcher/ # Invocada por EventBridge Scheduler → Web Push
         │   ├── gen-vapid/           # Utilidad local para generar llaves VAPID + secreto
         │   ├── daily-digest/        # Check-in 20:45 + revisión semanal domingo (F7.2, SigV4 amplifygen3)
-        │   └── weekly-backup/       # (F7.3)
+        │   └── weekly-backup/       # Backup semanal comprimido .json.gz en S3 (F7.3, SigV4 amplifygen3)
         └── internal/
             ├── modules/
             │   ├── reminders/       # model.go, repository.go, scheduler.go, service.go, http_handler.go, service_test.go
-            │   └── digest/          # model.go, service.go, service_test.go (F7.2)
+            │   ├── digest/          # model.go, service.go, service_test.go (F7.2)
+            │   └── backup/          # model.go, service.go, service_test.go (F7.3)
             └── platform/            # config, webpush, amplifydata (SigV4 amplifygen3)
 ```
 
@@ -389,6 +390,8 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `apps/web/migrations/20261224220000_proactive_notifications.sql` | F7.1 | Columna `profiles.notification_prefs` (jsonb) con check de objeto para avisos proactivos `15/5/0 min` (`Sueño`: `15 min`) por sección |
 | `apps/web/migrations/20261227130000_weekly_review_and_cross_insights.sql` | F7.2 | RPCs `cross_module_overview(date, integer)` (`authenticated`) y `digest_run_snapshot(text, date)` (exclusiva de `service_role`, revocada de `public`/`anon`/`authenticated`) |
 | `apps/web/scripts/check-rls-insights.mjs` | F7.2 | Verificación de aislamiento A vs. B vs. `anon` en `cross_module_overview` y bloqueo `authenticated`/`anon` en `digest_run_snapshot` |
+| `apps/web/migrations/20261227143000_export_and_backup_rpcs.sql` | F7.3 | RPCs `export_user_data()` (`authenticated`) y `backup_export_all_users()` (exclusiva de `service_role`, revocada de `public`/`anon`/`authenticated`) |
+| `apps/web/scripts/check-rls-export.mjs` | F7.3 | Verificación de aislamiento A vs. B vs. `anon` en `export_user_data` y bloqueo `authenticated`/`anon` en `backup_export_all_users` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 | `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
@@ -402,6 +405,7 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | Ruta | Métodos | Módulo | Estado | Función |
 | --- | --- | --- | --- | --- |
 | `/api/session` | GET | core | ✅ F0 | Verifica y devuelve la sesión activa del usuario autenticado (`401` si no hay sesión) |
+| `/api/core/export` | GET | core | ✅ F7.3 | Exporta datos del usuario autenticado (`?format=json\|csv-transactions\|csv-workouts\|csv-habits`, BOM UTF-8 y protección contra formula injection en CSV) |
 | `/api/planner/import-schedule` | POST | planner | ✅ F1 | Importa `.xlsx` (`docs/plantillas/horario_60_dias.xlsx` con colores y columna `J`) o `.csv` (máx. 2 MB, validación de sesión y `Origin`, vista previa JSON sin escritura directa) |
 | `/api/planner/reminders` | POST/PATCH/DELETE | planner | ✅ F2 | CRUD en Postgres + delegación al endpoint interno del servicio Go (EventBridge Scheduler) |
 | `/api/push/subscribe` | POST/DELETE | notifications | ✅ F2 | Registra/elimina suscripción Web Push (Postgres + delegación al servicio Go para DynamoDB) |
@@ -424,4 +428,4 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `jobs-api` | Endpoint interno autenticado (Lambda Function URL / HTTP API) llamado desde Next.js | **No** (gestiona EventBridge Scheduler y DynamoDB) |
 | `reminder-dispatcher` | EventBridge Scheduler por recordatorio (`America/La_Paz`) | **No** (solo DynamoDB + Web Push) |
 | `daily-digest` | `cron(45 20 * * ? *)` (`daily_checkin`) y `cron(0 19 ? * SUN *)` (`weekly_review`) en `America/La_Paz` | Sí, 1 lectura única vía SigV4 `amplifygen3` (`digest_run_snapshot`) + borrador opcional en `journal_entries` |
-| `weekly-backup` | Domingo 03:00 La Paz (F7.3) | Sí, 1 vez por semana → S3 |
+| `weekly-backup` | `cron(0 3 ? * SUN *)` en `America/La_Paz` (F7.3) | Sí, 1 lectura única vía SigV4 `amplifygen3` (`backup_export_all_users`) → `.json.gz` en S3 privado cifrado (`AES256`, `BlockPublicAccess`, retención 90 días) |

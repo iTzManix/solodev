@@ -90,7 +90,25 @@ func (c *Client) CreateWeeklyJournalDraft(ctx context.Context, draft digest.Jour
 	return nil
 }
 
+// FetchBackupExport calls POST /rest/rpc/backup_export_all_users once as service_role.
+func (c *Client) FetchBackupExport(ctx context.Context) ([]byte, error) {
+	body, status, err := c.doSignedPostWithLimit(ctx, "/rest/rpc/backup_export_all_users", map[string]any{}, map[string]string{
+		"Accept": "application/json",
+	}, 32<<20)
+	if err != nil {
+		return nil, err
+	}
+	if status < 200 || status >= 300 {
+		return nil, fmt.Errorf("backup_export_all_users returned HTTP %d: %s", status, truncateBytes(body, 300))
+	}
+	return body, nil
+}
+
 func (c *Client) doSignedPost(ctx context.Context, path string, payload any, extraHeaders map[string]string) ([]byte, int, error) {
+	return c.doSignedPostWithLimit(ctx, path, payload, extraHeaders, 4<<20)
+}
+
+func (c *Client) doSignedPostWithLimit(ctx context.Context, path string, payload any, extraHeaders map[string]string, maxRespBytes int64) ([]byte, int, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return nil, 0, fmt.Errorf("marshal request payload: %w", err)
@@ -138,7 +156,7 @@ func (c *Client) doSignedPost(ctx context.Context, path string, payload any, ext
 			return nil, 0, fmt.Errorf("execute signed post %s: %w", path, doErr)
 		}
 
-		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxRespBytes))
 		_ = resp.Body.Close()
 		if readErr != nil {
 			return nil, resp.StatusCode, fmt.Errorf("read response body: %w", readErr)

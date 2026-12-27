@@ -34,6 +34,8 @@ import { useUserSession } from '@/shared/ui/UserSessionContext';
 import { invalidateViewCache } from '@/shared/lib/view-cache';
 import { AiCapabilitiesCard } from '@/modules/ai';
 import { PushDevicesCard } from '@/modules/notifications/components/PushDevicesCard';
+import { PasskeysCard } from '@/modules/core/components/PasskeysCard';
+import { DataExportCard } from '@/modules/core/components/DataExportCard';
 
 const TIMEZONE_OPTIONS = [
   { value: 'America/La_Paz', label: 'America/La_Paz (UTC−4)' },
@@ -519,6 +521,10 @@ function ProfileSettingsForm({
       </form>
 
       <AiCapabilitiesCard aiEnabledProp={aiEnabled} />
+
+      <PasskeysCard />
+
+      <DataExportCard />
 
       <PushDevicesCard />
 

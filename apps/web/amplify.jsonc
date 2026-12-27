@@ -13,6 +13,11 @@
         "disableSignUp": true,
         "minPasswordLength": 12
       },
+      "plugins": {
+        "passkey": {
+          "enabled": true
+        }
+      },
       "trustedOrigins": [
         "http://localhost:3000"
       ]
@@ -27,6 +32,11 @@
             "enabled": true,
             "disableSignUp": true,
             "minPasswordLength": 12
+          },
+          "plugins": {
+            "passkey": {
+              "enabled": true
+            }
           }
         }
       }

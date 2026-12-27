@@ -1,5 +1,9 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: solodev F2 serverless jobs service (Go Lambda + EventBridge Scheduler + DynamoDB + Web Push)
+Description: solodev serverless jobs service (Go Lambda + EventBridge Scheduler + DynamoDB + Web Push + Weekly S3 Backup)
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 
 Parameters:
   EnvironmentName:
@@ -175,6 +179,108 @@ Resources:
           TIMEZONE: !Ref Timezone
           AMPLIFY_BACKEND_URL: !Ref AmplifyBackendUrl
 
+  WeeklyBackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub solodev-backups-${AWS::AccountId}-${EnvironmentName}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldBackups
+            Status: Enabled
+            ExpirationInDays: 90
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 30
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Stores weekly gzipped JSON backups of user data because Amplify Basic has no PITR.
+        must: Remain private, encrypted with AES256, versioned, and retained on stack deletion.
+
+  WeeklyBackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WeeklyBackupBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt WeeklyBackupBucket.Arn
+              - !Sub ${WeeklyBackupBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  WeeklyBackupLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/solodev-weekly-backup-${EnvironmentName}
+      RetentionInDays: 14
+
+  WeeklyBackupExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WeeklyBackupPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub ${WeeklyBackupLogGroup.Arn}:*
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub ${WeeklyBackupBucket.Arn}/*
+              - Effect: Allow
+                Action:
+                  - amplifygen3:Connect
+                Resource: !Ref AmplifyBranchArn
+
+  WeeklyBackupFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: WeeklyBackupLogGroup
+    Properties:
+      FunctionName: !Sub solodev-weekly-backup-${EnvironmentName}
+      Runtime: provided.al2023
+      Architectures:
+        - arm64
+      Handler: bootstrap
+      MemorySize: 256
+      Timeout: 60
+      Role: !GetAtt WeeklyBackupExecutionRole.Arn
+      Code: bin/weekly-backup.zip
+      Environment:
+        Variables:
+          BACKUP_BUCKET: !Ref WeeklyBackupBucket
+          ENVIRONMENT_NAME: !Ref EnvironmentName
+          TIMEZONE: !Ref Timezone
+          AMPLIFY_BACKEND_URL: !Ref AmplifyBackendUrl
+
   SchedulerInvokeRole:
     Type: AWS::IAM::Role
     Properties:
@@ -198,6 +304,22 @@ Resources:
                 Resource:
                   - !GetAtt ReminderDispatcherFunction.Arn
                   - !GetAtt DailyDigestFunction.Arn
+                  - !GetAtt WeeklyBackupFunction.Arn
+
+  WeeklyBackupSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub solodev-weekly-backup-${EnvironmentName}
+      GroupName: !Ref ReminderScheduleGroup
+      ScheduleExpression: cron(0 3 ? * SUN *)
+      ScheduleExpressionTimezone: !Ref Timezone
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      State: ENABLED
+      Target:
+        Arn: !GetAtt WeeklyBackupFunction.Arn
+        RoleArn: !GetAtt SchedulerInvokeRole.Arn
+        Input: '{"dry_run":false}'
 
   DailyCheckinDigestSchedule:
     Type: AWS::Scheduler::Schedule
@@ -343,3 +465,9 @@ Outputs:
   DailyDigestFunctionName:
     Description: Lambda function name for daily check-in and weekly review digests
     Value: !Ref DailyDigestFunction
+  WeeklyBackupBucketName:
+    Description: Private encrypted S3 bucket storing weekly gzipped JSON backups
+    Value: !Ref WeeklyBackupBucket
+  WeeklyBackupFunctionName:
+    Description: Lambda function name for weekly S3 backups
+    Value: !Ref WeeklyBackupFunction

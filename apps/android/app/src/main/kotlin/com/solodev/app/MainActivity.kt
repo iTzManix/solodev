@@ -40,6 +40,8 @@ import com.solodev.app.feature.fitness.FitnessViewModel
 import com.solodev.app.feature.hoy.HoyViewModel
 import com.solodev.app.feature.hoy.ProactiveNotificationPrefs
 import com.solodev.app.feature.hoy.TodayRepository
+import com.solodev.app.feature.insights.InsightsRepository
+import com.solodev.app.feature.insights.InsightsViewModel
 import com.solodev.app.feature.mind.MindRepository
 import com.solodev.app.feature.mind.MindViewModel
 import com.solodev.app.feature.money.MoneyRepository
@@ -94,6 +96,7 @@ class MainActivity : FragmentActivity() {
     val fitnessRepository = FitnessRepository(backendClient)
     val nutritionRepository = NutritionRepository(backendClient)
     val mindRepository = MindRepository(backendClient)
+    val insightsRepository = InsightsRepository(backendClient)
     val quickCaptureRepository = QuickCaptureRepository(
       client = backendClient,
       moneyRepository = moneyRepository,
@@ -278,6 +281,15 @@ class MainActivity : FragmentActivity() {
               }
             },
           )
+          val insightsViewModel: InsightsViewModel = viewModel(
+            key = "insights-$sessionKey",
+            factory = object : ViewModelProvider.Factory {
+              @Suppress("UNCHECKED_CAST")
+              override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return InsightsViewModel(insightsRepository) as T
+              }
+            },
+          )
 
           MainShell(
             userEmail = userEmail,
@@ -321,6 +333,7 @@ class MainActivity : FragmentActivity() {
             fitnessViewModel = fitnessViewModel,
             nutritionViewModel = nutritionViewModel,
             mindViewModel = mindViewModel,
+            insightsViewModel = insightsViewModel,
           )
         }
       }
