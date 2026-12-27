@@ -2062,6 +2062,13 @@ export type Database = {
         };
         Returns: unknown;
       };
+      cross_module_overview: {
+        Args: {
+          p_reference_date: string;
+          p_days?: number;
+        };
+        Returns: unknown;
+      };
     };
   };
 };

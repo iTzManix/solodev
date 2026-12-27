@@ -42,6 +42,16 @@ export type DailySuggestionContext = {
   meditationMinutesToday?: number;
   cleanMealsToday?: number;
   cleanMealsTarget?: number;
+  weeklyAvgScore?: number | null;
+  weeklyPrevAvgScore?: number | null;
+  weeklyAvgSleepHours?: number | null;
+  weeklyWorkoutSessions?: number;
+  weeklyWorkoutVolumeKg?: number;
+  weeklyCleanMeals?: number;
+  weeklyReadingMinutes?: number;
+  weeklyMeditationMinutes?: number;
+  strongHabits?: string[];
+  weakHabits?: string[];
 };
 
 export type NutritionSuggestionContext = {
@@ -127,7 +137,19 @@ ${JSON.stringify(safeContext)}`;
 
     return `Genera una revisión semanal breve y 3 ajustes prácticos para mejorar consistencia la próxima semana.
 Datos agregados (sin finanzas ni diario):
-${JSON.stringify(safeContext)}`;
+${JSON.stringify({
+      ...safeContext,
+      punteo_prom_7d: c.weeklyAvgScore,
+      punteo_prom_sem_ant: c.weeklyPrevAvgScore,
+      sueno_prom_7d_h: c.weeklyAvgSleepHours,
+      entrenos_7d: c.weeklyWorkoutSessions,
+      volumen_7d_kg: c.weeklyWorkoutVolumeKg,
+      comidas_limpias_7d: c.weeklyCleanMeals,
+      lectura_7d_min: c.weeklyReadingMinutes,
+      meditacion_7d_min: c.weeklyMeditationMinutes,
+      habitos_fuertes: c.strongHabits ? clampList(c.strongHabits, 4, 80) : undefined,
+      habitos_a_reforzar: c.weakHabits ? clampList(c.weakHabits, 4, 80) : undefined,
+    })}`;
   }
 
   const n = context as NutritionSuggestionContext;

@@ -105,4 +105,32 @@ describe('modules/ai/server/suggestions', () => {
     });
     expect(parsed.success).toBe(true);
   });
+
+  test('weekly_review prompt includes aggregated 7d metrics and excludes finance/journal', () => {
+    const prompt = buildSuggestionsPrompt('weekly_review', {
+      localDate: '2026-12-27',
+      currentScore: 80,
+      habitsDone: 5,
+      habitsTotal: 7,
+      pendingTasks: [],
+      activeGoals: ['Startup MVP (60%)'],
+      todayBlocks: [],
+      weeklyAvgScore: 78.5,
+      weeklyPrevAvgScore: 72,
+      weeklyAvgSleepHours: 7.2,
+      weeklyWorkoutSessions: 5,
+      weeklyWorkoutVolumeKg: 18500,
+      weeklyCleanMeals: 17,
+      weeklyReadingMinutes: 140,
+      weeklyMeditationMinutes: 45,
+      strongHabits: ['Agua 3 L (100%)'],
+      weakHabits: ['Lectura (43%)'],
+    });
+    expect(prompt).toContain('"punteo_prom_7d":78.5');
+    expect(prompt).toContain('"entrenos_7d":5');
+    expect(prompt).toContain('Agua 3 L (100%)');
+    expect(prompt).not.toContain('expense_bob');
+    expect(prompt).not.toContain('cooldown_saved_bob');
+    expect(prompt).not.toContain('wins_note');
+  });
 });

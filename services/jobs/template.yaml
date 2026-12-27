@@ -25,6 +25,14 @@ Parameters:
   Timezone:
     Type: String
     Default: America/La_Paz
+  AmplifyBackendUrl:
+    Type: String
+    MinLength: 8
+    Description: Base URL of the Amplify Gen 3 backend (e.g. https://...backend.amplify.app)
+  AmplifyBranchArn:
+    Type: String
+    MinLength: 20
+    Description: ARN of the Amplify Gen 3 branch allowed for amplifygen3:Connect
 
 Resources:
   PushSubscriptionsTable:
@@ -60,6 +68,12 @@ Resources:
     Type: AWS::Logs::LogGroup
     Properties:
       LogGroupName: !Sub /aws/lambda/solodev-jobs-api-${EnvironmentName}
+      RetentionInDays: 14
+
+  DailyDigestLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/solodev-daily-digest-${EnvironmentName}
       RetentionInDays: 14
 
   DispatcherExecutionRole:
@@ -109,6 +123,58 @@ Resources:
           VAPID_SUBJECT: !Ref VapidSubject
           TIMEZONE: !Ref Timezone
 
+  DailyDigestExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: DailyDigestPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub ${DailyDigestLogGroup.Arn}:*
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt PushSubscriptionsTable.Arn
+              - Effect: Allow
+                Action:
+                  - amplifygen3:Connect
+                Resource: !Ref AmplifyBranchArn
+
+  DailyDigestFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: DailyDigestLogGroup
+    Properties:
+      FunctionName: !Sub solodev-daily-digest-${EnvironmentName}
+      Runtime: provided.al2023
+      Architectures:
+        - arm64
+      Handler: bootstrap
+      MemorySize: 256
+      Timeout: 30
+      Role: !GetAtt DailyDigestExecutionRole.Arn
+      Code: bin/daily-digest.zip
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref PushSubscriptionsTable
+          VAPID_PUBLIC_KEY: !Ref VapidPublicKey
+          VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
+          VAPID_SUBJECT: !Ref VapidSubject
+          TIMEZONE: !Ref Timezone
+          AMPLIFY_BACKEND_URL: !Ref AmplifyBackendUrl
+
   SchedulerInvokeRole:
     Type: AWS::IAM::Role
     Properties:
@@ -123,13 +189,45 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
       Policies:
-        - PolicyName: InvokeDispatcherOnly
+        - PolicyName: InvokeDispatcherAndDigest
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action: lambda:InvokeFunction
-                Resource: !GetAtt ReminderDispatcherFunction.Arn
+                Resource:
+                  - !GetAtt ReminderDispatcherFunction.Arn
+                  - !GetAtt DailyDigestFunction.Arn
+
+  DailyCheckinDigestSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub solodev-daily-checkin-digest-${EnvironmentName}
+      GroupName: !Ref ReminderScheduleGroup
+      ScheduleExpression: cron(45 20 * * ? *)
+      ScheduleExpressionTimezone: !Ref Timezone
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      State: ENABLED
+      Target:
+        Arn: !GetAtt DailyDigestFunction.Arn
+        RoleArn: !GetAtt SchedulerInvokeRole.Arn
+        Input: '{"kind":"daily_checkin"}'
+
+  WeeklyReviewDigestSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub solodev-weekly-review-digest-${EnvironmentName}
+      GroupName: !Ref ReminderScheduleGroup
+      ScheduleExpression: cron(0 19 ? * SUN *)
+      ScheduleExpressionTimezone: !Ref Timezone
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      State: ENABLED
+      Target:
+        Arn: !GetAtt DailyDigestFunction.Arn
+        RoleArn: !GetAtt SchedulerInvokeRole.Arn
+        Input: '{"kind":"weekly_review","create_journal_draft":true}'
 
   JobsApiExecutionRole:
     Type: AWS::IAM::Role
@@ -242,3 +340,6 @@ Outputs:
   ScheduleGroupName:
     Description: EventBridge Scheduler group name
     Value: !Ref ReminderScheduleGroup
+  DailyDigestFunctionName:
+    Description: Lambda function name for daily check-in and weekly review digests
+    Value: !Ref DailyDigestFunction

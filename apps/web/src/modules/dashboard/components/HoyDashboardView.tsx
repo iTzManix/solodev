@@ -442,14 +442,19 @@ export function HoyDashboardView({
         eyebrow={`${formatLongLocalDate(data.local_date, locale)} · ${currentTime}${cycleDay && cycleTotal ? ` · Día ${cycleDay}/${cycleTotal}` : ''}`}
         title={`${greeting}, ${displayName}`}
         actions={
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setCheckinOpen(true)}
-            icon={<Sparkles className="size-3.5" strokeWidth={1.75} />}
-          >
-            {data.checkin ? `Check-in (${data.checkin.score}/100)` : `Check-in ${checkinTime}`}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Link href="/resumen" className={LINK_BTN_GHOST}>
+              Revisión semanal →
+            </Link>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setCheckinOpen(true)}
+              icon={<Sparkles className="size-3.5" strokeWidth={1.75} />}
+            >
+              {data.checkin ? `Check-in (${data.checkin.score}/100)` : `Check-in ${checkinTime}`}
+            </Button>
+          </div>
         }
       />
 

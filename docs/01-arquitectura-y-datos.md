@@ -98,6 +98,7 @@ C:\dev\solodev\
 │           │   ├── (app)/
 │           │   │   ├── layout.tsx   # Shell (sidebar PC / bottom nav Android / botón +)
 │           │   │   ├── hoy/
+│           │   │   ├── resumen/     # Revisión semanal automática y dashboard cruzado (F7.2)
 │           │   │   ├── planner/     # Calendario DnD, Kanban, Hábitos, Ciclos, Compras
 │           │   │   ├── ejercicio/
 │           │   │   ├── nutricion/
@@ -108,6 +109,7 @@ C:\dev\solodev\
 │           ├── modules/             # Un directorio por dominio (ver 2.1)
 │           │   ├── core/
 │           │   ├── dashboard/
+│           │   ├── insights/        # Revisión semanal y correlaciones cruzadas (F7.2)
 │           │   ├── planner/
 │           │   ├── fitness/
 │           │   ├── nutrition/
@@ -133,12 +135,13 @@ C:\dev\solodev\
         │   ├── jobs-api/            # HTTP API v2 interna (X-Jobs-Secret)
         │   ├── reminder-dispatcher/ # Invocada por EventBridge Scheduler → Web Push
         │   ├── gen-vapid/           # Utilidad local para generar llaves VAPID + secreto
-        │   ├── daily-digest/        # (F7)
-        │   └── weekly-backup/       # (F7)
+        │   ├── daily-digest/        # Check-in 20:45 + revisión semanal domingo (F7.2, SigV4 amplifygen3)
+        │   └── weekly-backup/       # (F7.3)
         └── internal/
             ├── modules/
-            │   └── reminders/       # model.go, repository.go, scheduler.go, service.go, http_handler.go, service_test.go
-            └── platform/            # config, webpush
+            │   ├── reminders/       # model.go, repository.go, scheduler.go, service.go, http_handler.go, service_test.go
+            │   └── digest/          # model.go, service.go, service_test.go (F7.2)
+            └── platform/            # config, webpush, amplifydata (SigV4 amplifygen3)
 ```
 
 ### 2.1 Anatomía fija de un módulo (`apps/web/src/modules/<nombre>`)
@@ -383,6 +386,9 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `apps/web/migrations/20261223140000_init_mind.sql` | F5 | 5 tablas (`books`, `reading_sessions`, `book_notes`, `journal_entries`, `meditation_sessions`) + columnas `reading_habit_id`/`meditation_habit_id` en `profiles` + 3 RPCs (`log_reading_session`, `log_meditation_session`, `mind_overview`) + `today_overview` extendido con `mind_today` |
 | `apps/web/migrations/20261223180000_init_nutrition.sql` | F6 | 9 tablas (`diet_plans`, `foods`, `food_servings`, `recipes`, `recipe_ingredients`, `meal_plan_entries`, `meal_logs`, `food_swaps`, `water_logs`) + vista `recipe_macros` (`security_invoker = true`) + FK `shopping_items.recipe_id` + 2 RPCs (`ensure_nutrition_bootstrap`, `nutrition_overview`) + `daily_score_breakdown` (`lifestyle`) + `today_overview` extendido con `nutrition_today` |
 | `apps/web/migrations/20261224163000_wallets_multicurrency.sql` | Dinero+ | Columna `transactions.transfer_amount` (monto destino congelado), `accounts.track_balance = true` por defecto y activado en billeteras existentes, RPCs `ensure_money_bootstrap()` y `money_overview(date)` actualizados con `tx_count`, `month_delta` y saldos aislados por billetera |
+| `apps/web/migrations/20261224220000_proactive_notifications.sql` | F7.1 | Columna `profiles.notification_prefs` (jsonb) con check de objeto para avisos proactivos `15/5/0 min` (`Sueño`: `15 min`) por sección |
+| `apps/web/migrations/20261227130000_weekly_review_and_cross_insights.sql` | F7.2 | RPCs `cross_module_overview(date, integer)` (`authenticated`) y `digest_run_snapshot(text, date)` (exclusiva de `service_role`, revocada de `public`/`anon`/`authenticated`) |
+| `apps/web/scripts/check-rls-insights.mjs` | F7.2 | Verificación de aislamiento A vs. B vs. `anon` en `cross_module_overview` y bloqueo `authenticated`/`anon` en `digest_run_snapshot` |
 | `apps/web/scripts/check-rls-core.mjs` | F0 | Verificación de aislamiento usuario A vs. B vs. `anon` en `profiles` y `life_categories` |
 | `apps/web/scripts/check-rls-planner.mjs` | F1 | Verificación de aislamiento usuario A vs. B vs. `anon` en tablas de F1 y `today_overview` |
 | `apps/web/scripts/check-rls-f2.mjs` | F2 | Verificación de aislamiento usuario A vs. B vs. `anon` en `push_devices`, `reminders`, `shopping_lists` y `shopping_items` |
@@ -417,5 +423,5 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | --- | --- | --- |
 | `jobs-api` | Endpoint interno autenticado (Lambda Function URL / HTTP API) llamado desde Next.js | **No** (gestiona EventBridge Scheduler y DynamoDB) |
 | `reminder-dispatcher` | EventBridge Scheduler por recordatorio (`America/La_Paz`) | **No** (solo DynamoDB + Web Push) |
-| `daily-digest` | `cron(45 20 * * ? *)` La Paz (20:45 check-in) | Sí, 1 vez al día |
-| `weekly-backup` | Domingo 03:00 La Paz (F7) | Sí, 1 vez por semana → S3 |
+| `daily-digest` | `cron(45 20 * * ? *)` (`daily_checkin`) y `cron(0 19 ? * SUN *)` (`weekly_review`) en `America/La_Paz` | Sí, 1 lectura única vía SigV4 `amplifygen3` (`digest_run_snapshot`) + borrador opcional en `journal_entries` |
+| `weekly-backup` | Domingo 03:00 La Paz (F7.3) | Sí, 1 vez por semana → S3 |

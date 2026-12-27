@@ -16,6 +16,7 @@ import {
 } from '@/modules/ai/server/suggestions';
 import type { TodayOverviewPayload } from '@/modules/planner/types';
 import type { NutritionOverviewPayload } from '@/modules/nutrition/types';
+import type { CrossModuleOverviewPayload } from '@/modules/insights/types';
 
 function isSameOrigin(originHeader: string | null, hostHeader: string | null): boolean {
   if (!originHeader || !hostHeader) return true;
@@ -144,6 +145,35 @@ export async function POST(request: Request) {
         .map((l) => l.habit_id),
     );
 
+    let weeklyMetrics: Partial<DailySuggestionContext> = {};
+    if (mode === 'weekly_review' && dbClient) {
+      const crossRes = await dbClient.rpc('cross_module_overview', {
+        p_reference_date: localDate,
+        p_days: 14,
+      });
+      if (crossRes.data) {
+        const rev = (crossRes.data as CrossModuleOverviewPayload).weekly_review;
+        const scheduledHabits = (rev.habits_performance ?? []).filter((h) => h.expected_7d > 0);
+        weeklyMetrics = {
+          weeklyAvgScore: rev.avg_score,
+          weeklyPrevAvgScore: rev.prev_avg_score,
+          weeklyAvgSleepHours: rev.avg_sleep_hours,
+          weeklyWorkoutSessions: rev.workout_sessions,
+          weeklyWorkoutVolumeKg: Math.round(rev.workout_volume_kg),
+          weeklyCleanMeals: rev.clean_meals_total,
+          weeklyReadingMinutes: rev.reading_minutes,
+          weeklyMeditationMinutes: rev.meditation_minutes,
+          strongHabits: scheduledHabits
+            .slice(0, 3)
+            .map((h) => `${h.name} (${h.rate_7d}%)`),
+          weakHabits: [...scheduledHabits]
+            .sort((a, b) => a.rate_7d - b.rate_7d)
+            .slice(0, 3)
+            .map((h) => `${h.name} (${h.rate_7d}%)`),
+        };
+      }
+    }
+
     context = {
       localDate,
       currentScore: overview?.score.total ?? 0,
@@ -169,6 +199,7 @@ export async function POST(request: Request) {
       meditationMinutesToday: overview?.mind_today?.meditation_minutes,
       cleanMealsToday: overview?.nutrition_today?.clean_meals_count,
       cleanMealsTarget: overview?.nutrition_today?.clean_meals_target,
+      ...weeklyMetrics,
     };
   } else {
     let nutr: NutritionOverviewPayload | null = null;

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
+  BarChart3,
   Bell,
   BookOpen,
   BookText,
@@ -45,6 +46,7 @@ type NavItem = {
 
 const NAV_ITEMS: NavItem[] = [
   { href: '/hoy', label: 'Hoy', icon: Sun, colorVar: '--cat-routine-icon' },
+  { href: '/resumen', label: 'Resumen', icon: BarChart3, colorVar: '--cat-deep_work-icon' },
   { href: '/planner', label: 'Planner', icon: CalendarDays, colorVar: '--cat-deep_work-icon' },
   { href: '/ejercicio', label: 'Ejercicio', icon: Dumbbell, colorVar: '--cat-fitness-icon' },
   { href: '/nutricion', label: 'Nutrición', icon: Utensils, colorVar: '--cat-nutrition-icon' },
@@ -53,6 +55,9 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/compras', label: 'Compras', icon: ShoppingBag, colorVar: '--cat-leisure-icon' },
   { href: '/ajustes', label: 'Ajustes', icon: Settings, colorVar: '--cat-zinc-icon' },
 ];
+
+const BODY_HREFS = ['/ejercicio', '/nutricion'];
+const MORE_HREFS = ['/resumen', '/mente', '/dinero', '/compras', '/ajustes'];
 
 export function AppShell({
   userEmail,
@@ -300,10 +305,7 @@ export function AppShell({
             onClick={() => setMoreSheetOpen(true)}
             className={cn(
               'flex flex-col items-center justify-center gap-0.5 min-h-[44px] rounded-sm text-[11px] font-medium cursor-pointer',
-              isActive('/mente') ||
-                isActive('/dinero') ||
-                isActive('/compras') ||
-                isActive('/ajustes')
+              MORE_HREFS.some((href) => isActive(href))
                 ? 'text-text-primary'
                 : 'text-text-muted',
             )}
@@ -526,8 +528,7 @@ export function AppShell({
       {/* Sheet Cuerpo (Android) */}
       <Sheet open={bodySheetOpen} onClose={() => setBodySheetOpen(false)} title="Cuerpo">
         <div className="flex flex-col gap-2">
-          {[NAV_ITEMS[2], NAV_ITEMS[3]].map((item) => {
-            if (!item) return null;
+          {NAV_ITEMS.filter((item) => BODY_HREFS.includes(item.href)).map((item) => {
             const Icon = item.icon;
             return (
               <Link
@@ -556,30 +557,31 @@ export function AppShell({
       {/* Sheet Más (Android) */}
       <Sheet open={moreSheetOpen} onClose={() => setMoreSheetOpen(false)} title="Más">
         <div className="flex flex-col gap-2">
-          {[NAV_ITEMS[4], NAV_ITEMS[5], NAV_ITEMS[6], NAV_ITEMS[7]].map((item) => {
-            if (!item) return null;
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMoreSheetOpen(false)}
-                className="flex items-center justify-between rounded-sm border border-border-default bg-surface-2 px-3.5 py-3 text-[14px]"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon
-                    className="size-4"
-                    strokeWidth={1.75}
-                    style={{ color: `var(${item.colorVar})` }}
-                  />
-                  <span>{item.label}</span>
-                </span>
-                {item.phase ? (
-                  <span className="text-[12px] font-mono text-text-muted">{item.phase}</span>
-                ) : null}
-              </Link>
-            );
-          })}
+          {MORE_HREFS.map((href) => NAV_ITEMS.find((item) => item.href === href))
+            .filter((item): item is NavItem => Boolean(item))
+            .map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMoreSheetOpen(false)}
+                  className="flex items-center justify-between rounded-sm border border-border-default bg-surface-2 px-3.5 py-3 text-[14px]"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className="size-4"
+                      strokeWidth={1.75}
+                      style={{ color: `var(${item.colorVar})` }}
+                    />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.phase ? (
+                    <span className="text-[12px] font-mono text-text-muted">{item.phase}</span>
+                  ) : null}
+                </Link>
+              );
+            })}
         </div>
       </Sheet>
       </div>
