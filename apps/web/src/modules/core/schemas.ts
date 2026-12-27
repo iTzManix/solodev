@@ -21,6 +21,24 @@ export const scoreWeightsSchema = z
     message: 'Los pesos del punteo diario deben sumar exactamente 100.',
   });
 
+export const notificationPrefsSchema = z.object({
+  enabled: z.boolean(),
+  offsets_min: z.array(z.number().int().min(0).max(120)).max(6),
+  sleep_offsets_min: z.array(z.number().int().min(0).max(120)).max(4),
+  checkin_offsets_min: z.array(z.number().int().min(0).max(120)).max(4),
+  habit_offsets_min: z.array(z.number().int().min(0).max(120)).max(4),
+  sections: z.object({
+    deep_work: z.boolean(),
+    fitness: z.boolean(),
+    nutrition: z.boolean(),
+    study: z.boolean(),
+    routine: z.boolean(),
+    money: z.boolean(),
+    leisure: z.boolean(),
+    sleep: z.boolean(),
+  }),
+});
+
 export const profileUpdateSchema = z
   .object({
     display_name: z.string().trim().max(120, 'Máximo 120 caracteres'),
@@ -50,6 +68,7 @@ export const profileUpdateSchema = z
     checkin_time: z.string().regex(HHMM_REGEX, 'Usa formato HH:MM'),
     theme: z.enum(['dark', 'light', 'system']),
     score_weights: scoreWeightsSchema,
+    notification_prefs: notificationPrefsSchema.optional(),
     ai_enabled: z.boolean(),
   })
   .refine((data) => isValidDayWindow(data.day_start_time, data.day_end_time), {

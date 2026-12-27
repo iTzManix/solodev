@@ -18,6 +18,25 @@ export type ScoreWeights = {
   lifestyle: number;
 };
 
+export type NotificationSectionSlug =
+  | 'deep_work'
+  | 'fitness'
+  | 'nutrition'
+  | 'study'
+  | 'routine'
+  | 'money'
+  | 'leisure'
+  | 'sleep';
+
+export type NotificationPrefs = {
+  enabled: boolean;
+  offsets_min: number[];
+  sleep_offsets_min: number[];
+  checkin_offsets_min: number[];
+  habit_offsets_min: number[];
+  sections: Record<NotificationSectionSlug, boolean>;
+};
+
 export type ProfileRow = {
   owner_id: string;
   display_name: string;
@@ -31,6 +50,7 @@ export type ProfileRow = {
   theme: ThemePreference;
   checkin_time: string;
   score_weights: ScoreWeights;
+  notification_prefs?: NotificationPrefs;
   ai_enabled: boolean;
   reading_habit_id: string | null;
   meditation_habit_id: string | null;
@@ -52,6 +72,7 @@ export type ProfileUpdate = Partial<
     | 'theme'
     | 'checkin_time'
     | 'score_weights'
+    | 'notification_prefs'
     | 'ai_enabled'
     | 'reading_habit_id'
     | 'meditation_habit_id'

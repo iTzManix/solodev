@@ -32,6 +32,7 @@ import { Sheet } from '@/shared/ui/Sheet';
 import { ThemeToggle } from '@/shared/ui/ThemeToggle';
 import { UserSessionProvider } from '@/shared/ui/UserSessionContext';
 import { ActiveTimersWatcher } from '@/modules/mind/components/ActiveTimersWatcher';
+import { ActiveScheduleWatcher } from '@/modules/notifications/components/ActiveScheduleWatcher';
 import { QuickCapturePanel } from '@/modules/ai';
 
 type NavItem = {
@@ -160,6 +161,7 @@ export function AppShell({
         </nav>
 
         <div className="border-t border-border-subtle p-2 flex flex-col gap-2">
+          <ActiveScheduleWatcher collapsed={collapsed} />
           <ActiveTimersWatcher collapsed={collapsed} />
           <Button
             variant="primary"
@@ -213,6 +215,7 @@ export function AppShell({
             </span>
           </div>
           <div className="flex items-center gap-1.5">
+            <ActiveScheduleWatcher compact />
             <ActiveTimersWatcher compact />
             <ThemeToggle />
           </div>

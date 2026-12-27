@@ -17,6 +17,10 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.solodev.app.MainActivity
+import com.solodev.app.R
+import com.solodev.app.core.notifications.NotificationBranding
+import com.solodev.app.core.notifications.NotificationSection
+import com.solodev.app.core.notifications.ReminderAlarmReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -232,7 +236,10 @@ class MindTimerService : Service() {
     val openIntent = PendingIntent.getActivity(
       this,
       0,
-      Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+      Intent(this, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra(ReminderAlarmReceiver.EXTRA_TARGET_ROUTE, "mind")
+      },
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
@@ -262,8 +269,11 @@ class MindTimerService : Service() {
     }
     val statusSuffix = if (snap.running) "" else " (pausa)"
 
-    return NotificationCompat.Builder(this, CHANNEL_ONGOING)
-      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+    val mindSection = NotificationSection.MIND
+    val builder = NotificationCompat.Builder(this, CHANNEL_ONGOING)
+      .setSmallIcon(R.drawable.ic_stat_solodev)
+      .setColor(mindSection.accentColorInt)
+      .setSubText(mindSection.label)
       .setContentTitle(title)
       .setContentText("$clock$statusSuffix")
       .setOngoing(true)
@@ -272,7 +282,8 @@ class MindTimerService : Service() {
       .addAction(0, toggleLabel, togglePi)
       .addAction(0, "Finalizar", stopPi)
       .setPriority(NotificationCompat.PRIORITY_LOW)
-      .build()
+    NotificationBranding.renderSectionBadgeBitmap(this, mindSection)?.let { builder.setLargeIcon(it) }
+    return builder.build()
   }
 
   private fun vibrateAndNotifyCompleted(snap: MindTimerSnapshot) {
@@ -297,19 +308,25 @@ class MindTimerService : Service() {
     val openIntent = PendingIntent.getActivity(
       this,
       10,
-      Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+      Intent(this, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra(ReminderAlarmReceiver.EXTRA_TARGET_ROUTE, "mind")
+      },
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val notification = NotificationCompat.Builder(this, CHANNEL_ALERTS)
-      .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+    val mindSection = NotificationSection.MIND
+    val builder = NotificationCompat.Builder(this, CHANNEL_ALERTS)
+      .setSmallIcon(R.drawable.ic_stat_solodev)
+      .setColor(mindSection.accentColorInt)
+      .setSubText(mindSection.label)
       .setContentTitle("Meditación completada")
       .setContentText("${snap.targetSeconds / 60} min · ${snap.technique}. Toca para guardar.")
       .setAutoCancel(true)
       .setContentIntent(openIntent)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
-      .build()
-    nm.notify(ALERT_NOTIFICATION_ID, notification)
+    NotificationBranding.renderSectionBadgeBitmap(this, mindSection)?.let { builder.setLargeIcon(it) }
+    nm.notify(ALERT_NOTIFICATION_ID, builder.build())
   }
 
   override fun onDestroy() {

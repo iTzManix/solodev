@@ -2,6 +2,7 @@ package com.solodev.app.feature.hoy
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.solodev.app.core.cache.LocalOverviewCache
 import com.solodev.app.core.network.ApiResult
 import com.solodev.app.core.time.LaPazTime
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,13 +23,27 @@ data class HoyUiState(
 
 class HoyViewModel(
   private val repository: TodayRepository,
+  private val cache: LocalOverviewCache? = null,
+  private val onOverviewChanged: (() -> Unit)? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(HoyUiState())
   val uiState: StateFlow<HoyUiState> = _uiState.asStateFlow()
 
   init {
-    load(initial = true)
+    val cached = cache?.readTodayOverview(LaPazTime.todayLocalDate())
+    if (cached != null) {
+      _uiState.update {
+        it.copy(
+          loading = false,
+          refreshing = true,
+          overview = cached.overview,
+        )
+      }
+      load(initial = false)
+    } else {
+      load(initial = true)
+    }
   }
 
   fun load(initial: Boolean = false) {
@@ -43,6 +58,8 @@ class HoyViewModel(
       val today = LaPazTime.todayLocalDate()
       when (val res = repository.fetchTodayOverview(today)) {
         is ApiResult.Success -> {
+          cache?.saveTodayOverview(res.data)
+          onOverviewChanged?.invoke()
           _uiState.update {
             it.copy(
               loading = false,
@@ -94,7 +111,10 @@ class HoyViewModel(
         base
       }
     }
-    _uiState.update { it.copy(overview = current.copy(habitLogsToday = updatedLogs)) }
+    val updatedOverview = current.copy(habitLogsToday = updatedLogs)
+    _uiState.update { it.copy(overview = updatedOverview) }
+    cache?.saveTodayOverview(updatedOverview)
+    onOverviewChanged?.invoke()
 
     viewModelScope.launch {
       val res = if (nextStatus == null) {

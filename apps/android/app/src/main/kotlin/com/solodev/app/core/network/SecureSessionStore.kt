@@ -34,6 +34,18 @@ class SecureSessionStore(context: Context) {
 
   fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
 
+  fun saveBiometricEnabled(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_BIOMETRIC_ENABLED, enabled).apply()
+  }
+
+  fun isBiometricEnabled(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_ENABLED, false)
+
+  fun saveNotificationPrefsJson(json: String) {
+    prefs.edit().putString(KEY_NOTIFICATION_PREFS, json).apply()
+  }
+
+  fun getNotificationPrefsJson(): String? = prefs.getString(KEY_NOTIFICATION_PREFS, null)
+
   fun clearSession() {
     prefs.edit()
       .remove(KEY_COOKIE)
@@ -98,5 +110,7 @@ class SecureSessionStore(context: Context) {
     private const val KEY_COOKIE = "enc_session_cookie"
     private const val KEY_EMAIL = "enc_user_email"
     private const val KEY_DARK_THEME = "pref_dark_theme"
+    private const val KEY_BIOMETRIC_ENABLED = "pref_biometric_enabled"
+    private const val KEY_NOTIFICATION_PREFS = "pref_notification_prefs_json"
   }
 }

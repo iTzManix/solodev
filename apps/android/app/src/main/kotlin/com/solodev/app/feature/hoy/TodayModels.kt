@@ -22,11 +22,37 @@ data class TodayOverviewPayload(
 )
 
 @Serializable
+data class ProactiveNotificationPrefs(
+  val enabled: Boolean = true,
+  @SerialName("offsets_min") val offsetsMin: List<Int> = listOf(15, 5, 0),
+  @SerialName("sleep_offsets_min") val sleepOffsetsMin: List<Int> = listOf(15),
+  @SerialName("checkin_offsets_min") val checkinOffsetsMin: List<Int> = listOf(15, 0),
+  @SerialName("habit_offsets_min") val habitOffsetsMin: List<Int> = listOf(5, 0),
+  val sections: Map<String, Boolean> = defaultSections(),
+) {
+  fun isSectionEnabled(slug: String): Boolean = sections[slug] ?: true
+
+  companion object {
+    fun defaultSections(): Map<String, Boolean> = mapOf(
+      "deep_work" to true,
+      "fitness" to true,
+      "nutrition" to true,
+      "study" to true,
+      "routine" to true,
+      "money" to true,
+      "leisure" to true,
+      "sleep" to true,
+    )
+  }
+}
+
+@Serializable
 data class ProfileSummary(
   @SerialName("display_name") val displayName: String = "",
   val timezone: String = "America/La_Paz",
   val currency: String = "BOB",
   @SerialName("checkin_time") val checkinTime: String = "20:45:00",
+  @SerialName("notification_prefs") val notificationPrefs: ProactiveNotificationPrefs? = null,
 )
 
 @Serializable
@@ -67,6 +93,7 @@ data class HabitItem(
   @SerialName("target_value") val targetValue: Double = 1.0,
   val unit: String = "",
   @SerialName("points_weight") val pointsWeight: Int = 3,
+  @SerialName("remind_at") val remindAt: String? = null,
 )
 
 @Serializable
@@ -109,6 +136,7 @@ data class DailyCheckinItem(
   @SerialName("sleep_hours") val sleepHours: Double? = null,
   @SerialName("wins_note") val winsNote: String? = null,
   @SerialName("improve_note") val improveNote: String? = null,
+  @SerialName("checked_in_at") val checkedInAt: String? = null,
 )
 
 @Serializable

@@ -2,6 +2,8 @@ export type {
   CategoryColorToken,
   CurrencyCode,
   LifeCategoryRow,
+  NotificationPrefs,
+  NotificationSectionSlug,
   ProfileRow,
   ProfileUpdate,
   ScoreWeights,

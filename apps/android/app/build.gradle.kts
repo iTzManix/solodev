@@ -31,10 +31,30 @@ android {
     buildConfigField("String", "SOLODEV_WEB_URL", "\"${localProp("SOLODEV_WEB_URL", "https://solodev.amplify.app")}\"")
   }
 
+  val releaseStoreFile = localProp("RELEASE_STORE_FILE").takeIf { it.isNotBlank() }?.let { path ->
+    val f = file(path)
+    if (f.exists()) f else rootProject.file(path).takeIf { it.exists() }
+  }
+
+  signingConfigs {
+    if (releaseStoreFile != null) {
+      create("release") {
+        storeFile = releaseStoreFile
+        storePassword = localProp("RELEASE_STORE_PASSWORD")
+        keyAlias = localProp("RELEASE_KEY_ALIAS")
+        keyPassword = localProp("RELEASE_KEY_PASSWORD")
+      }
+    }
+  }
+
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      if (releaseStoreFile != null) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
   compileOptions {
@@ -89,6 +109,11 @@ dependencies {
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
   implementation(libs.mlkit.barcode.scanning)
+
+  // Biometric & Jetpack Glance (Fase A5)
+  implementation(libs.androidx.biometric)
+  implementation(libs.androidx.glance.appwidget)
+  implementation(libs.androidx.glance.material3)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Instrumented tests

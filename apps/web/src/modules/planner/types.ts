@@ -64,6 +64,7 @@ export type HabitWithMeta = {
   unit: string;
   weekdays: number[];
   points_weight: number;
+  remind_at?: string | null;
   start_date: string;
   position: number;
 };

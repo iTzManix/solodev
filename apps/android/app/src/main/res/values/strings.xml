@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">solodev</string>
+    <string name="widget_today_label">solodev · Hoy</string>
+    <string name="widget_today_description">Punteo del día, bloque actual y hábitos clave de solodev.</string>
 </resources>

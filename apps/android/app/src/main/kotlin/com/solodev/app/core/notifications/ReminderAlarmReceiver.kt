@@ -1,8 +1,6 @@
 package com.solodev.app.core.notifications
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -19,8 +17,17 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val title = intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: "Recordatorio · solodev"
     val body = intent.getStringExtra(EXTRA_BODY).orEmpty()
+    val sectionSlug = intent.getStringExtra(EXTRA_SECTION_SLUG)
+    val targetRoute = intent.getStringExtra(EXTRA_TARGET_ROUTE)
     val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, title.hashCode())
-    showNotification(context, notifId, title, body)
+    showNotification(
+      context = context,
+      id = notifId,
+      title = title,
+      body = body,
+      sectionSlug = sectionSlug,
+      targetRoute = targetRoute,
+    )
   }
 
   companion object {
@@ -28,19 +35,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_BODY = "extra_body"
     const val EXTRA_NOTIF_ID = "extra_notif_id"
+    const val EXTRA_SECTION_SLUG = "extra_section_slug"
+    const val EXTRA_TARGET_ROUTE = "extra_target_route"
 
     fun ensureChannel(context: Context) {
-      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-      if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-      val channel = NotificationChannel(
-        CHANNEL_ID,
-        "Recordatorios solodev",
-        NotificationManager.IMPORTANCE_HIGH,
-      ).apply {
-        description = "Avisos puntuales de horario, hábitos y recordatorios en America/La_Paz"
-        enableVibration(true)
-      }
-      manager.createNotificationChannel(channel)
+      NotificationBranding.ensureSectionChannels(context)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -51,12 +50,24 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
       ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun showNotification(context: Context, id: Int, title: String, body: String): Boolean {
-      ensureChannel(context)
+    fun showNotification(
+      context: Context,
+      id: Int,
+      title: String,
+      body: String,
+      sectionSlug: String? = null,
+      targetRoute: String? = null,
+    ): Boolean {
+      NotificationBranding.ensureSectionChannels(context)
       if (!hasNotificationPermission(context)) return false
 
+      val section = NotificationBranding.resolveSection(sectionSlug, "$title $body")
+      val effectiveRoute = targetRoute?.takeIf { it.isNotBlank() } ?: section.targetRoute
+      val safeBody = body.ifBlank { "Toca para abrir ${section.label}" }
+
       val openIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        putExtra(EXTRA_TARGET_ROUTE, effectiveRoute)
       }
       val openPending = PendingIntent.getActivity(
         context,
@@ -65,18 +76,24 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
-      val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(R.mipmap.ic_launcher)
+      val builder = NotificationCompat.Builder(context, section.channelId)
+        .setSmallIcon(R.drawable.ic_stat_solodev)
+        .setColor(section.accentColorInt)
+        .setSubText(section.label)
         .setContentTitle(title)
-        .setContentText(body.ifBlank { "Toca para abrir solodev" })
-        .setStyle(NotificationCompat.BigTextStyle().bigText(body.ifBlank { "Toca para abrir solodev" }))
+        .setContentText(safeBody)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
         .setContentIntent(openPending)
-        .build()
+
+      val badgeBitmap = NotificationBranding.renderSectionBadgeBitmap(context, section)
+      if (badgeBitmap != null) {
+        builder.setLargeIcon(badgeBitmap)
+      }
 
       return try {
-        NotificationManagerCompat.from(context).notify(id, notification)
+        NotificationManagerCompat.from(context).notify(id, builder.build())
         true
       } catch (_: SecurityException) {
         false

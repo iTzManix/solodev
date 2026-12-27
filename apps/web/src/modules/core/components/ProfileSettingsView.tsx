@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { LogOut, Save, Settings } from 'lucide-react';
+import { LogOut, Save, Settings, BellRing } from 'lucide-react';
 import { normalizeTimeHHMM } from '@/shared/lib/date';
 import { profileUpdateSchema } from '@/modules/core/schemas';
 import { signOutUser } from '@/modules/core/services/auth-service';
@@ -10,11 +10,18 @@ import { useCoreData } from '@/modules/core/hooks/use-core-data';
 import type {
   CurrencyCode,
   LifeCategoryRow,
+  NotificationPrefs,
+  NotificationSectionSlug,
   ProfileRow,
   ProfileUpdate,
   ScoreWeights,
   ThemePreference,
 } from '@/modules/core/types';
+import {
+  NOTIFICATION_SECTIONS,
+  NOTIFICATION_SECTION_ORDER,
+  normalizeNotificationPrefs,
+} from '@/modules/notifications/lib/day-countdown';
 import { Button } from '@/shared/ui/Button';
 import { Card, CardHeader } from '@/shared/ui/Card';
 import { CategoryBadge } from '@/shared/ui/CategoryIcon';
@@ -67,6 +74,9 @@ function ProfileSettingsForm({
   const [theme, setTheme] = useState<ThemePreference>(profile.theme);
   const [aiEnabled, setAiEnabled] = useState(profile.ai_enabled);
   const [weights, setWeights] = useState<ScoreWeights>(profile.score_weights);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs>(() =>
+    normalizeNotificationPrefs(profile.notification_prefs),
+  );
 
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -91,6 +101,7 @@ function ProfileSettingsForm({
       checkin_time: checkinTime,
       theme,
       score_weights: weights,
+      notification_prefs: notifPrefs,
       ai_enabled: aiEnabled,
     });
 
@@ -319,6 +330,170 @@ function ProfileSettingsForm({
               onChange={setAiEnabled}
               label={aiEnabled ? 'Activada' : 'Apagada'}
             />
+          </div>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Avisos del día (Toast en Web)"
+            description="Muestra avisos in-app con cuenta regresiva antes de cada bloque (ej. Deep Work en 15 min, 5 min, ahora). En Android usan notificaciones nativas por sección."
+            action={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={<BellRing className="size-3.5" strokeWidth={1.75} />}
+                onClick={() =>
+                  toast('18:30–20:00 · Prepárate para entrenar', 'neutral', {
+                    title: 'Ejercicio en 15 min',
+                    badgeLabel: 'Ejercicio',
+                    colorVar: '--cat-fitness-icon',
+                    href: '/ejercicio',
+                    hrefLabel: 'Ir a Ejercicio',
+                  })
+                }
+              >
+                Probar toast
+              </Button>
+            }
+          />
+
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-[13px] font-medium text-text-primary">Cuenta regresiva activa</p>
+                <p className="text-[12px] text-text-secondary">
+                  Activa avisos de bloques, hábitos con hora y check-in nocturno.
+                </p>
+              </div>
+              <Switch
+                checked={notifPrefs.enabled}
+                onChange={(checked) => setNotifPrefs((prev) => ({ ...prev, enabled: checked }))}
+                label={notifPrefs.enabled ? 'Activa' : 'Pausada'}
+              />
+            </div>
+
+            {notifPrefs.enabled ? (
+              <>
+                <div className="flex flex-col gap-2">
+                  <span className="text-[12px] font-medium text-text-secondary">
+                    Intervalos para bloques activos (min antes)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[30, 15, 10, 5, 0].map((min) => {
+                      const active = notifPrefs.offsets_min.includes(min);
+                      return (
+                        <button
+                          key={min}
+                          type="button"
+                          onClick={() =>
+                            setNotifPrefs((prev) => {
+                              const exists = prev.offsets_min.includes(min);
+                              const next = exists
+                                ? prev.offsets_min.filter((v) => v !== min)
+                                : [...prev.offsets_min, min].sort((a, b) => b - a);
+                              return { ...prev, offsets_min: next };
+                            })
+                          }
+                          className={
+                            active
+                              ? 'rounded-sm border border-accent-focus bg-surface-3 px-2.5 py-1 text-[12px] font-mono text-text-primary cursor-pointer'
+                              : 'rounded-sm border border-border-default bg-surface-1 px-2.5 py-1 text-[12px] font-mono text-text-muted hover:text-text-primary cursor-pointer'
+                          }
+                        >
+                          {min === 0 ? 'Ahora' : `${min} min`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <span className="text-[12px] font-medium text-text-secondary">
+                    Sueño (prepara tu descanso)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: '15 min antes', values: [15] },
+                      { label: '30 min antes', values: [30] },
+                      { label: 'Desactivado', values: [] as number[] },
+                    ].map((opt) => {
+                      const active =
+                        opt.values.length === notifPrefs.sleep_offsets_min.length &&
+                        opt.values.every((v, i) => notifPrefs.sleep_offsets_min[i] === v);
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() =>
+                            setNotifPrefs((prev) => ({
+                              ...prev,
+                              sleep_offsets_min: [...opt.values],
+                            }))
+                          }
+                          className={
+                            active
+                              ? 'rounded-sm border border-accent-focus bg-surface-3 px-2.5 py-1 text-[12px] text-text-primary cursor-pointer'
+                              : 'rounded-sm border border-border-default bg-surface-1 px-2.5 py-1 text-[12px] text-text-muted hover:text-text-primary cursor-pointer'
+                          }
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <span className="text-[12px] font-medium text-text-secondary">
+                    Secciones habilitadas
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {NOTIFICATION_SECTION_ORDER.map((slug: NotificationSectionSlug) => {
+                      const meta = NOTIFICATION_SECTIONS[slug];
+                      const active = notifPrefs.sections[slug];
+                      return (
+                        <button
+                          key={slug}
+                          type="button"
+                          onClick={() =>
+                            setNotifPrefs((prev) => ({
+                              ...prev,
+                              sections: {
+                                ...prev.sections,
+                                [slug]: !prev.sections[slug],
+                              },
+                            }))
+                          }
+                          style={
+                            active
+                              ? {
+                                  borderColor: `color-mix(in oklab, var(${meta.colorVar}) 55%, transparent)`,
+                                  backgroundColor: `color-mix(in oklab, var(${meta.colorVar}) 14%, var(--surface-1))`,
+                                }
+                              : undefined
+                          }
+                          className={
+                            active
+                              ? 'inline-flex items-center gap-1.5 rounded-sm border px-2.5 py-1 text-[12px] font-medium text-text-primary cursor-pointer'
+                              : 'inline-flex items-center gap-1.5 rounded-sm border border-border-default bg-surface-1 px-2.5 py-1 text-[12px] text-text-muted hover:text-text-primary cursor-pointer'
+                          }
+                        >
+                          <span
+                            className="size-2 rounded-full"
+                            style={{
+                              backgroundColor: active ? `var(${meta.colorVar})` : 'var(--border-strong)',
+                            }}
+                            aria-hidden="true"
+                          />
+                          <span>{meta.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            ) : null}
           </div>
         </Card>
 
