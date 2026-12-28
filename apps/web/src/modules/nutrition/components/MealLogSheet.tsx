@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Camera, Search, Trash2 } from 'lucide-react';
+import { Camera, Mic, Search, Trash2 } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import {
   MEAL_SLOT_LABELS,
@@ -32,6 +32,7 @@ export function MealLogSheet({
   recipes,
   onClose,
   onOpenPhoto,
+  onOpenVoice,
   onOpenFoodSearch,
   onDelete,
   onSaved,
@@ -44,6 +45,7 @@ export function MealLogSheet({
   recipes: RecipeWithMacros[];
   onClose: () => void;
   onOpenPhoto: () => void;
+  onOpenVoice?: () => void;
   onOpenFoodSearch: () => void;
   onDelete?: (id: string) => Promise<void>;
   onSaved: () => void;
@@ -70,6 +72,7 @@ export function MealLogSheet({
           recipes={recipes}
           onClose={onClose}
           onOpenPhoto={onOpenPhoto}
+          onOpenVoice={onOpenVoice}
           onOpenFoodSearch={onOpenFoodSearch}
           onDelete={onDelete}
           onSaved={onSaved}
@@ -87,6 +90,7 @@ function MealLogForm({
   recipes,
   onClose,
   onOpenPhoto,
+  onOpenVoice,
   onOpenFoodSearch,
   onDelete,
   onSaved,
@@ -98,6 +102,7 @@ function MealLogForm({
   recipes: RecipeWithMacros[];
   onClose: () => void;
   onOpenPhoto: () => void;
+  onOpenVoice?: () => void;
   onOpenFoodSearch: () => void;
   onDelete?: (id: string) => Promise<void>;
   onSaved: () => void;
@@ -323,18 +328,34 @@ function MealLogForm({
             </button>
           </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              onClose();
-              onOpenPhoto();
-            }}
-            icon={<Camera className="size-3.5" />}
-          >
-            Foto IA
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {onOpenVoice ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  onClose();
+                  onOpenVoice();
+                }}
+                icon={<Mic className="size-3.5" />}
+              >
+                Dictar / IA
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                onClose();
+                onOpenPhoto();
+              }}
+              icon={<Camera className="size-3.5" />}
+            >
+              Foto IA
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -567,7 +588,16 @@ function MealLogForm({
                 <li key={idx} className="flex items-center justify-between gap-2 py-1">
                   <span className="text-text-primary truncate">
                     {String(item.name ?? 'Ingrediente')}
-                    {item.est_grams ? ` (${String(item.est_grams)} g)` : ''}
+                    {item.portion_label
+                      ? ` · ${String(item.portion_label)}`
+                      : item.est_grams
+                        ? ` (${String(item.est_grams)} g)`
+                        : ''}
+                    {item.source_label ? (
+                      <span className="ml-1.5 text-[10px] font-mono text-text-muted">
+                        [{String(item.source_label)}]
+                      </span>
+                    ) : null}
                   </span>
                   <span className="font-mono tabular-nums text-text-muted shrink-0">
                     {item.kcal ? `${String(item.kcal)} kcal` : ''}

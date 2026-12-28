@@ -1,5 +1,6 @@
 package com.solodev.app.feature.ai
 
+import com.solodev.app.feature.nutrition.MealPhotoItem
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -35,6 +36,8 @@ sealed interface QuickCaptureDraft {
     val fatG: Double? = null,
     val isCleanMeal: Boolean = true,
     val ruleOneThirdOk: Boolean = false,
+    val items: List<MealPhotoItem> = emptyList(),
+    val sourcesUsed: List<String> = emptyList(),
     val notes: String = "",
   ) : QuickCaptureDraft {
     override val kindLabel: String = "Comida"
@@ -123,18 +126,28 @@ fun parseQuickCaptureResponse(
       merchant = draftObj.str("merchant"),
       notes = draftObj.str("notes"),
     )
-    "meal" -> QuickCaptureDraft.Meal(
-      slot = draftObj.str("slot").ifBlank { "lunch" },
-      label = draftObj.str("label"),
-      localDate = draftObj.str("local_date").ifBlank { fallbackLocalDate },
-      kcal = draftObj.dblOrNull("kcal"),
-      proteinG = draftObj.dblOrNull("protein_g"),
-      carbsG = draftObj.dblOrNull("carbs_g"),
-      fatG = draftObj.dblOrNull("fat_g"),
-      isCleanMeal = draftObj.boolOrDefault("is_clean_meal", true),
-      ruleOneThirdOk = draftObj.boolOrDefault("rule_one_third_ok", false),
-      notes = draftObj.str("notes"),
-    )
+    "meal" -> {
+      val itemsArr = draftObj["items"] as? JsonArray
+      val parsedItems = itemsArr?.mapNotNull { el ->
+        runCatching { json.decodeFromJsonElement(MealPhotoItem.serializer(), el) }.getOrNull()
+      }.orEmpty()
+      val sourcesArr = draftObj["sources_used"] as? JsonArray
+      val parsedSources = sourcesArr?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }.orEmpty()
+      QuickCaptureDraft.Meal(
+        slot = draftObj.str("slot").ifBlank { "lunch" },
+        label = draftObj.str("label"),
+        localDate = draftObj.str("local_date").ifBlank { fallbackLocalDate },
+        kcal = draftObj.dblOrNull("kcal"),
+        proteinG = draftObj.dblOrNull("protein_g"),
+        carbsG = draftObj.dblOrNull("carbs_g"),
+        fatG = draftObj.dblOrNull("fat_g"),
+        isCleanMeal = draftObj.boolOrDefault("is_clean_meal", true),
+        ruleOneThirdOk = draftObj.boolOrDefault("rule_one_third_ok", false),
+        items = parsedItems,
+        sourcesUsed = parsedSources,
+        notes = draftObj.str("notes"),
+      )
+    }
     "task" -> QuickCaptureDraft.Task(
       title = draftObj.str("title"),
       plannedDate = draftObj.strOrNull("planned_date"),

@@ -32,9 +32,18 @@ type GeminiPart =
 
 export function extractJsonFromModelText(rawText: string): unknown {
   const trimmed = rawText.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(trimmed);
   const candidate = fenced && fenced[1] ? fenced[1].trim() : trimmed;
-  return JSON.parse(candidate) as unknown;
+  try {
+    return JSON.parse(candidate) as unknown;
+  } catch {
+    const firstBrace = candidate.indexOf('{');
+    const lastBrace = candidate.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as unknown;
+    }
+    throw new SyntaxError('No valid JSON object found in model output');
+  }
 }
 
 export class GeminiProvider implements AiProvider {

@@ -282,14 +282,43 @@ export class OpenFoodFactsProvider implements FoodProvider {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async search(query: string, limit = 10): Promise<NormalizedFoodCandidate[]> {
+  async search(
+    query: string,
+    limit = 10,
+    options?: { countryCode?: string | null },
+  ): Promise<NormalizedFoodCandidate[]> {
+    const primaryCountry: string | null =
+      options && 'countryCode' in options ? (options.countryCode ?? null) : 'bo';
+    const primary = await this.fetchSearch(query, limit, primaryCountry);
+    if (primaryCountry && primary.length < 3) {
+      const globalResults = await this.fetchSearch(query, limit, null).catch(() => []);
+      const seen = new Set(primary.map((item) => item.external_id ?? item.name.toLowerCase()));
+      for (const item of globalResults) {
+        const key = item.external_id ?? item.name.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          primary.push(item);
+          if (primary.length >= limit) break;
+        }
+      }
+    }
+    return primary;
+  }
+
+  private async fetchSearch(
+    query: string,
+    limit: number,
+    countryCode: string | null,
+  ): Promise<NormalizedFoodCandidate[]> {
     const url = new URL(OFF_SEARCH_URL);
     url.searchParams.set('search_terms', query);
     url.searchParams.set('search_simple', '1');
     url.searchParams.set('action', 'process');
     url.searchParams.set('json', '1');
     url.searchParams.set('lc', 'es');
-    url.searchParams.set('cc', 'bo');
+    if (countryCode) {
+      url.searchParams.set('cc', countryCode);
+    }
     url.searchParams.set('page_size', String(Math.max(1, Math.min(20, limit))));
     url.searchParams.set(
       'fields',
@@ -375,4 +404,13 @@ export class CompositeFoodProvider {
   async lookupBarcode(barcode: string): Promise<NormalizedFoodCandidate | null> {
     return this.off.getByBarcode(barcode);
   }
+}
+
+export async function searchOpenFoodFactsGlobal(
+  query: string,
+  limit = 6,
+  fetchImpl?: typeof fetch,
+): Promise<NormalizedFoodCandidate[]> {
+  const off = new OpenFoodFactsProvider({ fetchImpl });
+  return off.search(query, limit, { countryCode: null });
 }

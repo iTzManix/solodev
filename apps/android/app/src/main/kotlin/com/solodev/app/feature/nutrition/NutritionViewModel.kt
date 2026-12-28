@@ -28,10 +28,12 @@ data class NutritionUiState(
   val searchPerformed: Boolean = false,
   val searchResults: List<NormalizedFoodCandidate> = emptyList(),
   val selectedCandidate: NormalizedFoodCandidate? = null,
-  // Transient Meal Photo AI
+  // Transient Meal Photo / Voice / Text AI
   val analyzingPhoto: Boolean = false,
+  val analyzingAiMessage: String? = null,
   val photoDraft: MealPhotoDraft? = null,
   val photoDraftSlot: String = "lunch",
+  val photoDraftEntryMode: String = "photo_vision",
 )
 
 class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
@@ -97,7 +99,7 @@ class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
   fun logQuickTemplate(tpl: QuickMealTemplate) {
     saveMeal(
       slot = tpl.slot,
-      entryMode = "quick",
+      entryMode = "quick_clean",
       label = tpl.label,
       kcal = tpl.kcal,
       proteinG = tpl.proteinG,
@@ -120,6 +122,7 @@ class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
     ruleOneThirdOk: Boolean,
     foodId: String? = null,
     grams: Double? = null,
+    aiItems: List<MealPhotoItem> = emptyList(),
     notes: String = "",
   ) {
     if (label.isBlank()) {
@@ -141,6 +144,7 @@ class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
         ruleOneThirdOk = ruleOneThirdOk,
         foodId = foodId,
         grams = grams,
+        aiItems = aiItems,
         notes = notes,
       )
       when (res) {
@@ -307,7 +311,7 @@ class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
       val res = repo.saveMealLog(
         localDate = LaPazTime.todayLocalDate(),
         slot = slot,
-        entryMode = if (candidate.barcode != null) "barcode" else "search",
+        entryMode = "detailed",
         label = candidate.nameEs.ifBlank { candidate.name },
         kcal = scaled.kcal,
         proteinG = scaled.proteinG,
@@ -336,13 +340,27 @@ class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
 
   fun analyzeMealPhotoUri(context: Context, uri: Uri, slot: String) {
     viewModelScope.launch {
-      _ui.update { it.copy(analyzingPhoto = true, error = null, photoDraftSlot = slot) }
+      _ui.update {
+        it.copy(
+          analyzingPhoto = true,
+          analyzingAiMessage = "Analizando foto del plato y buscando macros...",
+          error = null,
+          photoDraftSlot = slot,
+          photoDraftEntryMode = "photo_vision",
+        )
+      }
       val bytes = try {
         withContext(Dispatchers.Default) {
           FitnessTilePipeline.encodePhotoUriToJpeg(context.applicationContext, uri)
         }
       } catch (e: Exception) {
-        _ui.update { it.copy(analyzingPhoto = false, error = e.localizedMessage ?: "No se pudo leer la foto.") }
+        _ui.update {
+          it.copy(
+            analyzingPhoto = false,
+            analyzingAiMessage = null,
+            error = e.localizedMessage ?: "No se pudo leer la foto.",
+          )
+        }
         return@launch
       }
       sendMealPhotoBytes(bytes, slot)
@@ -351,24 +369,206 @@ class NutritionViewModel(private val repo: NutritionRepository) : ViewModel() {
 
   fun analyzeMealPhotoBitmap(bitmap: Bitmap, slot: String) {
     viewModelScope.launch {
-      _ui.update { it.copy(analyzingPhoto = true, error = null, photoDraftSlot = slot) }
+      _ui.update {
+        it.copy(
+          analyzingPhoto = true,
+          analyzingAiMessage = "Analizando foto del plato y buscando macros...",
+          error = null,
+          photoDraftSlot = slot,
+          photoDraftEntryMode = "photo_vision",
+        )
+      }
       val bytes = try {
         withContext(Dispatchers.Default) {
           FitnessTilePipeline.encodeBitmapToJpegInMemory(bitmap, recycleInput = true)
         }
       } catch (e: Exception) {
-        _ui.update { it.copy(analyzingPhoto = false, error = e.localizedMessage ?: "No se pudo procesar la foto.") }
+        _ui.update {
+          it.copy(
+            analyzingPhoto = false,
+            analyzingAiMessage = null,
+            error = e.localizedMessage ?: "No se pudo procesar la foto.",
+          )
+        }
         return@launch
       }
       sendMealPhotoBytes(bytes, slot)
     }
   }
 
+  fun analyzeMealAudio(wavBytes: ByteArray, slot: String?) {
+    viewModelScope.launch {
+      _ui.update {
+        it.copy(
+          analyzingPhoto = true,
+          analyzingAiMessage = "Transcribiendo audio y buscando macros (catálogo, USDA, OFF e Internet)...",
+          error = null,
+          photoDraftSlot = slot ?: "breakfast",
+          photoDraftEntryMode = "detailed",
+        )
+      }
+      val res = repo.parseMealAudio(wavBytes, slot)
+      wavBytes.fill(0)
+      when (res) {
+        is ApiResult.Success -> _ui.update {
+          it.copy(
+            analyzingPhoto = false,
+            analyzingAiMessage = null,
+            photoDraft = res.data,
+            photoDraftSlot = res.data.slot ?: slot ?: "lunch",
+          )
+        }
+        is ApiResult.Error -> _ui.update {
+          it.copy(
+            analyzingPhoto = false,
+            analyzingAiMessage = null,
+            error = res.message,
+          )
+        }
+      }
+    }
+  }
+
+  fun analyzeMealText(text: String, slot: String?) {
+    val clean = text.trim()
+    if (clean.length < 2) {
+      _ui.update { it.copy(error = "Describe al menos un alimento.") }
+      return
+    }
+    viewModelScope.launch {
+      _ui.update {
+        it.copy(
+          analyzingPhoto = true,
+          analyzingAiMessage = "Separando alimentos y buscando macros (catálogo, USDA, OFF e Internet)...",
+          error = null,
+          photoDraftSlot = slot ?: "lunch",
+          photoDraftEntryMode = "detailed",
+        )
+      }
+      when (val res = repo.parseMealText(clean, slot)) {
+        is ApiResult.Success -> _ui.update {
+          it.copy(
+            analyzingPhoto = false,
+            analyzingAiMessage = null,
+            photoDraft = res.data,
+            photoDraftSlot = res.data.slot ?: slot ?: "lunch",
+          )
+        }
+        is ApiResult.Error -> _ui.update {
+          it.copy(
+            analyzingPhoto = false,
+            analyzingAiMessage = null,
+            error = res.message,
+          )
+        }
+      }
+    }
+  }
+
+  fun saveMealDraft(
+    draft: MealPhotoDraft,
+    slot: String,
+    entryMode: String,
+    saveNewFoodsToCatalog: Boolean,
+  ) {
+    if (draft.mealLabel.isBlank()) {
+      _ui.update { it.copy(error = "Escribe un nombre para la comida.") }
+      return
+    }
+    if (draft.items.isEmpty()) {
+      _ui.update { it.copy(error = "Agrega al menos un alimento antes de guardar.") }
+      return
+    }
+    viewModelScope.launch {
+      _ui.update { it.copy(saving = true, error = null) }
+      var catalogSaved = 0
+      if (saveNewFoodsToCatalog) {
+        for (item in draft.items) {
+          if (item.source == "local_db" || !item.foodId.isNullOrBlank() || item.name.isBlank()) continue
+          val per100 = derivePer100g(item)
+          val unitGrams = item.gramsPerUnit?.takeIf { it > 0.0 } ?: item.estGrams
+          val candidate = NormalizedFoodCandidate(
+            externalSource = normalizeFoodExternalSource(item.source),
+            externalId = null,
+            name = item.name.trim(),
+            nameEs = item.name.trim(),
+            kcal100g = per100.kcal.coerceIn(0.0, 1200.0),
+            protein100g = per100.proteinG.coerceIn(0.0, 100.0),
+            carbs100g = per100.carbsG.coerceIn(0.0, 100.0),
+            fat100g = per100.fatG.coerceIn(0.0, 100.0),
+            isClean = item.isClean,
+            servings = if (unitGrams > 0.0) {
+              listOf(
+                NormalizedServing(
+                  label = "1 ${item.unit.ifBlank { "porción" }} (${unitGrams.toInt()} g)",
+                  grams = unitGrams,
+                  isDefault = true,
+                ),
+              )
+            } else emptyList(),
+          )
+          if (repo.saveFoodToCatalog(candidate) is ApiResult.Success) {
+            catalogSaved += 1
+          }
+        }
+      }
+
+      val totals = recalculateMealDraftTotals(draft.items)
+      val totalGrams = draft.items.sumOf { it.estGrams.coerceAtLeast(0.0) }.takeIf { it > 0.0 }
+      val res = repo.saveMealLog(
+        localDate = LaPazTime.todayLocalDate(),
+        slot = slot,
+        entryMode = normalizeMealEntryMode(entryMode),
+        label = draft.mealLabel,
+        kcal = totals.kcal,
+        proteinG = totals.proteinG,
+        carbsG = totals.carbsG,
+        fatG = totals.fatG,
+        isCleanMeal = draft.isCleanMeal,
+        ruleOneThirdOk = draft.ruleOneThirdOk,
+        grams = totalGrams,
+        aiItems = draft.items,
+        notes = draft.notes,
+      )
+      when (res) {
+        is ApiResult.Success -> {
+          val msg = if (catalogSaved > 0) {
+            "Comida guardada (+$catalogSaved alimento(s) en catálogo)."
+          } else {
+            "Comida guardada (${draft.items.size} alimento(s))."
+          }
+          _ui.update {
+            it.copy(
+              saving = false,
+              photoDraft = null,
+              message = msg,
+            )
+          }
+          load(bootstrap = false)
+        }
+        is ApiResult.Error -> _ui.update { it.copy(saving = false, error = res.message) }
+      }
+    }
+  }
+
   private suspend fun sendMealPhotoBytes(bytes: ByteArray, slot: String) {
     // Bytes discarded immediately after HTTP request — zero persistence
     when (val res = repo.parseMealPhoto(bytes, slot)) {
-      is ApiResult.Success -> _ui.update { it.copy(analyzingPhoto = false, photoDraft = res.data) }
-      is ApiResult.Error -> _ui.update { it.copy(analyzingPhoto = false, error = res.message) }
+      is ApiResult.Success -> _ui.update {
+        it.copy(
+          analyzingPhoto = false,
+          analyzingAiMessage = null,
+          photoDraft = res.data,
+          photoDraftSlot = res.data.slot ?: slot,
+        )
+      }
+      is ApiResult.Error -> _ui.update {
+        it.copy(
+          analyzingPhoto = false,
+          analyzingAiMessage = null,
+          error = res.message,
+        )
+      }
     }
   }
 

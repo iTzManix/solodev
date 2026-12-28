@@ -48,22 +48,55 @@ class NutritionRepository(private val client: AmplifyBackendClient) {
     ruleOneThirdOk: Boolean,
     foodId: String? = null,
     grams: Double? = null,
+    aiItems: List<MealPhotoItem> = emptyList(),
     notes: String = "",
   ): ApiResult<Unit> {
+    val safeMode = normalizeMealEntryMode(entryMode)
+    val aiItemsJson = JsonArray(
+      aiItems.map { item ->
+        buildJsonObject {
+          put("name", item.name.trim())
+          put("est_grams", item.estGrams)
+          put("kcal", item.kcal)
+          put("protein_g", item.proteinG)
+          put("carbs_g", item.carbsG)
+          put("fat_g", item.fatG)
+          put("quantity", item.quantity)
+          put("unit", item.unit)
+          put("portion_label", item.portionLabel)
+          put("source", item.source)
+          put("source_label", item.sourceLabel.ifBlank { mealSourceBadge(item.source) })
+          if (!item.sourceUrl.isNullOrBlank()) put("source_url", item.sourceUrl)
+          if (item.gramsPerUnit != null) put("grams_per_unit", item.gramsPerUnit)
+          item.per100g?.let { p100 ->
+            put(
+              "per_100g",
+              buildJsonObject {
+                put("kcal", p100.kcal)
+                put("protein_g", p100.proteinG)
+                put("carbs_g", p100.carbsG)
+                put("fat_g", p100.fatG)
+              },
+            )
+          }
+        }
+      },
+    )
     val body = buildJsonObject {
       put("local_date", localDate)
       put("eaten_at", Instant.now().toString())
       put("slot", slot)
-      put("entry_mode", entryMode)
+      put("entry_mode", safeMode)
       put("label", label.trim())
       if (!foodId.isNullOrBlank()) put("food_id", foodId) else put("food_id", JsonNull)
-      if (grams != null) put("grams", grams) else put("grams", JsonNull)
+      if (grams != null && grams > 0.0) put("grams", grams) else put("grams", JsonNull)
       put("kcal", kcal)
       put("protein_g", proteinG)
       put("carbs_g", carbsG)
       put("fat_g", fatG)
       put("is_clean_meal", isCleanMeal)
       put("rule_one_third_ok", ruleOneThirdOk)
+      put("ai_items", aiItemsJson)
       put("notes", notes.trim())
     }
     return when (val res = client.restPost("meal_logs", body)) {
@@ -178,20 +211,56 @@ class NutritionRepository(private val client: AmplifyBackendClient) {
     }
   }
 
+  suspend fun parseMealAudio(wavBytes: ByteArray, slot: String? = null): ApiResult<MealPhotoDraft> {
+    if (wavBytes.isEmpty()) {
+      return ApiResult.Error("No se capturó audio. Mantén la grabación al menos 1 segundo.")
+    }
+    if (wavBytes.size > MAX_AUDIO_BYTES) {
+      return ApiResult.Error("El audio supera el límite de 4 MB.")
+    }
+    val res = client.webApiPostMultipart("/api/nutrition/parse-meal") {
+      addFormDataPart("audio", "meal.wav", wavBytes.toRequestBody(WAV_MEDIA))
+      if (!slot.isNullOrBlank()) addFormDataPart("slot", slot)
+    }
+    return when (res) {
+      is ApiResult.Success -> decodeSafe {
+        val parsed = client.json.decodeFromString<ParseMealPhotoApiResponse>(res.data)
+        parsed.draft ?: error("No se pudo interpretar el audio de la comida.")
+      }
+      is ApiResult.Error -> res
+    }
+  }
+
+  suspend fun parseMealText(text: String, slot: String? = null): ApiResult<MealPhotoDraft> {
+    val payload = buildJsonObject {
+      put("text", text.trim())
+      if (!slot.isNullOrBlank()) put("slot", slot)
+    }
+    return when (val res = client.webApiPostJson("/api/nutrition/parse-meal", payload)) {
+      is ApiResult.Success -> decodeSafe {
+        val parsed = client.json.decodeFromString<ParseMealPhotoApiResponse>(res.data)
+        parsed.draft ?: error("No se pudo interpretar la comida.")
+      }
+      is ApiResult.Error -> res
+    }
+  }
+
   suspend fun saveFoodToCatalog(candidate: NormalizedFoodCandidate): ApiResult<String> {
     if (candidate.localId != null) return ApiResult.Success(candidate.localId)
+    val safeSource = normalizeFoodExternalSource(candidate.externalSource)
+    val safeExternalId = if (safeSource == "custom") null else candidate.externalId
     val body = buildJsonObject {
-      put("external_source", candidate.externalSource)
-      if (!candidate.externalId.isNullOrBlank()) put("external_id", candidate.externalId) else put("external_id", JsonNull)
+      put("external_source", safeSource)
+      if (!safeExternalId.isNullOrBlank()) put("external_id", safeExternalId) else put("external_id", JsonNull)
       if (!candidate.barcode.isNullOrBlank()) put("barcode", candidate.barcode) else put("barcode", JsonNull)
-      put("name", candidate.name)
-      put("name_es", candidate.nameEs.ifBlank { candidate.name })
-      put("brand", candidate.brand)
-      put("category", candidate.category)
-      put("kcal_100g", candidate.kcal100g)
-      put("protein_100g", candidate.protein100g)
-      put("carbs_100g", candidate.carbs100g)
-      put("fat_100g", candidate.fat100g)
+      put("name", candidate.name.take(200))
+      put("name_es", candidate.nameEs.ifBlank { candidate.name }.take(200))
+      put("brand", candidate.brand.take(140))
+      put("category", candidate.category.take(100))
+      put("kcal_100g", candidate.kcal100g.coerceIn(0.0, 1200.0))
+      put("protein_100g", candidate.protein100g.coerceIn(0.0, 100.0))
+      put("carbs_100g", candidate.carbs100g.coerceIn(0.0, 100.0))
+      put("fat_100g", candidate.fat100g.coerceIn(0.0, 100.0))
       if (candidate.fiber100g != null) put("fiber_100g", candidate.fiber100g)
       if (candidate.sugar100g != null) put("sugar_100g", candidate.sugar100g)
       if (candidate.sodiumMg100g != null) put("sodium_mg_100g", candidate.sodiumMg100g)
@@ -202,6 +271,22 @@ class NutritionRepository(private val client: AmplifyBackendClient) {
       is ApiResult.Success -> decodeSafe {
         val arr = client.json.parseToJsonElement(res.data).jsonArray
         arr.first().jsonObject["id"]?.jsonPrimitive?.content ?: error("ID vacío")
+      }.also { result ->
+        if (result is ApiResult.Success && candidate.servings.isNotEmpty()) {
+          val foodId = result.data
+          val serv = candidate.servings.firstOrNull { it.isDefault } ?: candidate.servings.first()
+          if (serv.grams > 0.0) {
+            client.restPost(
+              "food_servings",
+              buildJsonObject {
+                put("food_id", foodId)
+                put("label", serv.label.take(120))
+                put("grams", serv.grams)
+                put("is_default", true)
+              },
+            )
+          }
+        }
       }
       is ApiResult.Error -> res
     }
@@ -217,5 +302,7 @@ class NutritionRepository(private val client: AmplifyBackendClient) {
 
   companion object {
     private val JPEG_MEDIA = "image/jpeg".toMediaType()
+    private val WAV_MEDIA = "audio/wav".toMediaType()
+    private const val MAX_AUDIO_BYTES = 4 * 1024 * 1024
   }
 }

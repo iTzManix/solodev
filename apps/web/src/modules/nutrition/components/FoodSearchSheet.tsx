@@ -67,9 +67,10 @@ export function FoodSearchSheet({
   const handleSaveCandidate = async (cand: NormalizedFoodCandidate) => {
     const key = `${cand.external_source}:${cand.external_id ?? cand.name}`;
     setSavingExtId(key);
+    const isCommonCatalog = Boolean(cand.external_id?.startsWith('bol_'));
     const res = await saveFoodToCatalog({
-      external_source: cand.external_source,
-      external_id: cand.external_id,
+      external_source: isCommonCatalog ? 'custom' : cand.external_source,
+      external_id: isCommonCatalog ? null : cand.external_id,
       barcode: cand.barcode,
       name: cand.name,
       name_es: cand.name_es,
@@ -262,7 +263,10 @@ export function FoodSearchSheet({
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium text-text-primary truncate">{cand.name}</p>
                       <p className="text-[11px] font-mono tabular-nums text-text-muted">
-                        {cand.external_source.toUpperCase()} · {cand.kcal_100g} kcal · P{' '}
+                        {cand.external_id?.startsWith('bol_')
+                          ? 'Catálogo BO'
+                          : cand.external_source.toUpperCase()}{' '}
+                        · {cand.kcal_100g} kcal · P{' '}
                         {cand.protein_100g}g · C {cand.carbs_100g}g · F {cand.fat_100g}g
                       </p>
                     </div>

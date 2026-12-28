@@ -133,6 +133,8 @@ export type QuickCaptureTransactionDraft = {
   notes: string;
 };
 
+import type { MealItemSource, MealPhotoItem } from '@/modules/nutrition/types';
+
 export type QuickCaptureMealDraft = {
   kind: 'meal';
   slot: 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -144,6 +146,8 @@ export type QuickCaptureMealDraft = {
   fat_g: number | null;
   is_clean_meal: boolean;
   rule_one_third_ok: boolean;
+  items?: MealPhotoItem[];
+  sources_used?: MealItemSource[];
   notes: string;
 };
 

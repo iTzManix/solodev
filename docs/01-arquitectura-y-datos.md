@@ -414,7 +414,8 @@ Sin tablas propias. RPC `today_overview(p_local_date)` devuelve en **una sola co
 | `/api/fitness/parse-text` | POST | fitness | ✅ F3 | Parsea resumen en texto plano de forma determinista (series `1, 2, 3, F, W, D`, kg/lbs) |
 | `/api/nutrition/search` | GET | nutrition | ✅ F6 | Búsqueda unificada (Local → USDA + Open Food Facts) |
 | `/api/nutrition/barcode/[code]` | GET | nutrition | ✅ F6 | Consulta código de barras en catálogo local y Open Food Facts |
-| `/api/nutrition/parse-meal-photo` | POST | nutrition | ✅ F6 | Recibe foto de comida en memoria → Gemini Vision (`gemini-3.1-flash-lite`, perfil rápido 500 RPD) → JSON validado de ingredientes/macros/Regla 1/3 (descarta imagen) |
+| `/api/nutrition/parse-meal` | POST | nutrition | ✅ F7+ | Audio (`multipart/form-data`, ≤ 4 MB en RAM) o texto JSON → Gemini (`gemini-3.1-flash-lite`) separa todos los alimentos/porciones y enriquece en cascada (`local_db` → Catálogo BO → USDA/OFF → búsqueda gratuita en internet Wikipedia/DuckDuckGo → `ai_estimate`) |
+| `/api/nutrition/parse-meal-photo` | POST | nutrition | ✅ F6/F7+ | Recibe foto de comida en memoria → Gemini Vision (`gemini-3.1-flash-lite`, perfil rápido 500 RPD) → misma tubería multi-alimento y enriquecimiento en cascada (descarta imagen) |
 | `/api/ai/status` | GET | ai | ✅ QA | Estado en vivo de IA (activo/apagado/sin clave, proveedor, perfil rápido y de razonamiento, y cuota usada/restante de 60/h) |
 | `/api/ai/suggestions` | POST | ai | ✅ QA | Sugerencias bajo demanda (`daily_focus`, `weekly_review`, `nutrition_ideas`, `meal_swaps`) en perfil razonamiento (`gemini-helium` → `gemini-3.1-flash-lite`) con solo métricas agregadas |
 | `/api/ai/quick-capture` | POST | ai | ✅ QA | Capturador universal voz/texto (`[+] / Ctrl+K`): audio ≤ 4 MB o frase puntual en memoria → borrador tipado (`transaction`, `meal`, `task`, `schedule_block`, `journal_note`) validado con Zod |

@@ -1,4 +1,19 @@
-import type { MacroTotals, MealPhotoItem, MealSlot } from '@/modules/nutrition/types';
+import type {
+  MacroTotals,
+  MealItemPer100g,
+  MealItemSource,
+  MealPhotoItem,
+  MealSlot,
+} from '@/modules/nutrition/types';
+
+export const MEAL_ITEM_SOURCE_LABELS: Record<MealItemSource, string> = {
+  local_db: 'Tu catálogo',
+  common_catalog: 'Catálogo BO',
+  usda: 'USDA',
+  openfoodfacts: 'OFF',
+  web_search: 'Internet',
+  ai_estimate: 'Estimación IA',
+};
 
 export const MAX_MEAL_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB
 export const WATER_PRESETS_ML = [250, 500, 750] as const;
@@ -106,6 +121,52 @@ export function sumMealItemsMacros(items: Array<Pick<MealPhotoItem, 'kcal' | 'pr
     protein_g: roundOne(protein),
     carbs_g: roundOne(carbs),
     fat_g: roundOne(fat),
+  };
+}
+
+export function derivePer100g(item: MealPhotoItem): MealItemPer100g {
+  if (item.per_100g) {
+    return item.per_100g;
+  }
+  const grams = Number.isFinite(item.est_grams) && item.est_grams > 0 ? item.est_grams : 100;
+  const factor = 100 / grams;
+  return {
+    kcal: roundOne((Number.isFinite(item.kcal) ? item.kcal : 0) * factor),
+    protein_g: roundOne((Number.isFinite(item.protein_g) ? item.protein_g : 0) * factor),
+    carbs_g: roundOne((Number.isFinite(item.carbs_g) ? item.carbs_g : 0) * factor),
+    fat_g: roundOne((Number.isFinite(item.fat_g) ? item.fat_g : 0) * factor),
+  };
+}
+
+export function rescaleMealItemByGrams(item: MealPhotoItem, newGrams: number): MealPhotoItem {
+  const safeGrams = Number.isFinite(newGrams) && newGrams > 0 ? roundOne(newGrams) : 0;
+  const per100 = derivePer100g(item);
+  const factor = safeGrams / 100;
+  return {
+    ...item,
+    est_grams: safeGrams,
+    per_100g: per100,
+    kcal: roundOne(per100.kcal * factor),
+    protein_g: roundOne(per100.protein_g * factor),
+    carbs_g: roundOne(per100.carbs_g * factor),
+    fat_g: roundOne(per100.fat_g * factor),
+  };
+}
+
+export function rescaleMealItemByQuantity(item: MealPhotoItem, newQuantity: number): MealPhotoItem {
+  const safeQty = Number.isFinite(newQuantity) && newQuantity > 0 ? newQuantity : 0;
+  const prevQty = Number.isFinite(item.quantity) && (item.quantity ?? 0) > 0 ? (item.quantity as number) : 1;
+  const gramsPerUnit =
+    item.grams_per_unit && item.grams_per_unit > 0
+      ? item.grams_per_unit
+      : item.est_grams > 0
+        ? item.est_grams / prevQty
+        : 100;
+  const nextGrams = roundOne(gramsPerUnit * safeQty);
+  return {
+    ...rescaleMealItemByGrams(item, nextGrams),
+    quantity: safeQty,
+    grams_per_unit: roundOne(gramsPerUnit),
   };
 }
 

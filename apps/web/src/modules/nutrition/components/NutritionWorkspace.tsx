@@ -9,6 +9,7 @@ import {
   Check,
   Copy,
   Droplets,
+  Mic,
   Plus,
   Repeat,
   ScanBarcode,
@@ -91,6 +92,7 @@ export function NutritionWorkspace({
   const [editingMeal, setEditingMeal] = useState<MealLogRow | null>(null);
   const [mealSheetMode, setMealSheetMode] = useState<'quick' | 'detailed'>('quick');
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [aiMealMode, setAiMealMode] = useState<'voice' | 'text' | 'photo'>('photo');
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [foodSearchOpen, setFoodSearchOpen] = useState(false);
   const [planSheetOpen, setPlanSheetOpen] = useState(false);
@@ -110,6 +112,10 @@ export function NutritionWorkspace({
         setMealSheetMode(urlAction);
         setMealSheetOpen(true);
       } else if (urlAction === 'photo') {
+        setAiMealMode('photo');
+        setPhotoOpen(true);
+      } else if (urlAction === 'voice') {
+        setAiMealMode('voice');
         setPhotoOpen(true);
       } else if (urlAction === 'barcode') {
         setBarcodeOpen(true);
@@ -302,7 +308,22 @@ export function NutritionWorkspace({
               variant="accent"
               tone="nutrition"
               size="sm"
-              onClick={() => setPhotoOpen(true)}
+              onClick={() => {
+                setAiMealMode('voice');
+                setPhotoOpen(true);
+              }}
+              icon={<Mic className="size-3.5" />}
+            >
+              Dictar / IA
+            </Button>
+            <Button
+              variant="accent"
+              tone="nutrition"
+              size="sm"
+              onClick={() => {
+                setAiMealMode('photo');
+                setPhotoOpen(true);
+              }}
               icon={<Camera className="size-3.5" />}
             >
               Foto plato
@@ -652,7 +673,14 @@ export function NutritionWorkspace({
           setMealSheetOpen(false);
           setEditingMeal(null);
         }}
-        onOpenPhoto={() => setPhotoOpen(true)}
+        onOpenPhoto={() => {
+          setAiMealMode('photo');
+          setPhotoOpen(true);
+        }}
+        onOpenVoice={() => {
+          setAiMealMode('voice');
+          setPhotoOpen(true);
+        }}
         onOpenFoodSearch={() => setFoodSearchOpen(true)}
         onDelete={async (id) => {
           const res = await deleteMealLog(id);
@@ -671,6 +699,7 @@ export function NutritionWorkspace({
       <MealPhotoModal
         open={photoOpen}
         localDate={todayLocal}
+        initialMode={aiMealMode}
         onClose={() => setPhotoOpen(false)}
         onSaved={() => void load()}
         onFallbackManual={() => {

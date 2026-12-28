@@ -6,11 +6,15 @@ import { logger } from '@/shared/lib/logger';
 import { recordAiRequest } from '@/modules/ai/server/audit';
 import { createAiProvider } from '@/modules/ai/server/provider-factory';
 import { AI_HOURLY_LIMIT, checkAiRateLimit } from '@/modules/ai/server/rate-limit';
+import { readNutritionEnv } from '@/shared/config/env';
 import {
   parseQuickCaptureAudio,
   parseQuickCaptureText,
   quickCaptureTextRequestSchema,
 } from '@/modules/ai/server/quick-capture';
+import { sumMealItemsMacros } from '@/modules/nutrition/lib/calculations';
+import { enrichMealItems } from '@/modules/nutrition/server/enrich-meal-items';
+import { loadUserFoodsWithServings } from '@/modules/nutrition/server/user-foods-loader';
 
 function isSameOrigin(originHeader: string | null, hostHeader: string | null): boolean {
   if (!originHeader || !hostHeader) return true;
@@ -222,10 +226,38 @@ export async function POST(request: Request) {
     latencyMs: result.meta.latencyMs,
   });
 
+  let responseDraft: unknown = result.parsed.draft;
+  if (
+    result.parsed.draft.kind === 'meal' &&
+    Array.isArray(result.parsed.draft.items) &&
+    result.parsed.draft.items.length > 0
+  ) {
+    const userFoods = await loadUserFoodsWithServings(dbClient);
+    const nutritionEnv = readNutritionEnv();
+    const enriched = await enrichMealItems({
+      rawItems: result.parsed.draft.items,
+      provider,
+      userFoods,
+      usdaApiKey: nutritionEnv.usdaApiKey,
+      enableExternal: true,
+      enableWebLookup: true,
+    });
+    const totals = sumMealItemsMacros(enriched.items);
+    responseDraft = {
+      ...result.parsed.draft,
+      items: enriched.items,
+      sources_used: enriched.sourcesUsed,
+      kcal: totals.kcal,
+      protein_g: totals.protein_g,
+      carbs_g: totals.carbs_g,
+      fat_g: totals.fat_g,
+    };
+  }
+
   return NextResponse.json({
     transcript: result.parsed.transcript,
     confidence: result.parsed.confidence,
-    draft: result.parsed.draft,
+    draft: responseDraft,
     meta: {
       provider: result.meta.provider,
       model: result.meta.model,

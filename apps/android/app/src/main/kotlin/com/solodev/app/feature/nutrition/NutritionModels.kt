@@ -61,6 +61,7 @@ data class MealLogRow(
   @SerialName("fat_g") val fatG: Double = 0.0,
   @SerialName("is_clean_meal") val isCleanMeal: Boolean = true,
   @SerialName("rule_one_third_ok") val ruleOneThirdOk: Boolean = true,
+  @SerialName("ai_items") val aiItems: List<MealPhotoItem> = emptyList(),
   val notes: String = "",
 )
 
@@ -131,9 +132,7 @@ data class BarcodeApiResponse(
 )
 
 @Serializable
-data class MealPhotoItem(
-  val name: String = "",
-  @SerialName("est_grams") val estGrams: Double = 0.0,
+data class MealItemPer100g(
   val kcal: Double = 0.0,
   @SerialName("protein_g") val proteinG: Double = 0.0,
   @SerialName("carbs_g") val carbsG: Double = 0.0,
@@ -141,8 +140,30 @@ data class MealPhotoItem(
 )
 
 @Serializable
+data class MealPhotoItem(
+  val name: String = "",
+  @SerialName("est_grams") val estGrams: Double = 0.0,
+  val kcal: Double = 0.0,
+  @SerialName("protein_g") val proteinG: Double = 0.0,
+  @SerialName("carbs_g") val carbsG: Double = 0.0,
+  @SerialName("fat_g") val fatG: Double = 0.0,
+  val quantity: Double = 1.0,
+  val unit: String = "porción",
+  @SerialName("portion_label") val portionLabel: String = "",
+  @SerialName("per_100g") val per100g: MealItemPer100g? = null,
+  @SerialName("grams_per_unit") val gramsPerUnit: Double? = null,
+  val source: String = "ai_estimate",
+  @SerialName("source_label") val sourceLabel: String = "",
+  @SerialName("source_url") val sourceUrl: String? = null,
+  @SerialName("food_id") val foodId: String? = null,
+  @SerialName("is_clean") val isClean: Boolean = true,
+)
+
+@Serializable
 data class MealPhotoDraft(
   @SerialName("meal_label") val mealLabel: String = "",
+  val slot: String? = null,
+  val transcript: String = "",
   val items: List<MealPhotoItem> = emptyList(),
   @SerialName("total_kcal") val totalKcal: Double = 0.0,
   @SerialName("total_protein_g") val totalProteinG: Double = 0.0,
@@ -152,12 +173,103 @@ data class MealPhotoDraft(
   @SerialName("rule_one_third_ok") val ruleOneThirdOk: Boolean = true,
   val confidence: String = "medium",
   val notes: String = "",
+  @SerialName("sources_used") val sourcesUsed: List<String> = emptyList(),
 )
 
 @Serializable
 data class ParseMealPhotoApiResponse(
   val draft: MealPhotoDraft? = null,
 )
+
+private fun roundOne(value: Double): Double = round(value * 10.0) / 10.0
+
+fun derivePer100g(item: MealPhotoItem): MealItemPer100g {
+  item.per100g?.let { return it }
+  val safeGrams = if (item.estGrams > 0.0) item.estGrams else 100.0
+  val factor = 100.0 / safeGrams
+  return MealItemPer100g(
+    kcal = roundOne(item.kcal.coerceAtLeast(0.0) * factor),
+    proteinG = roundOne(item.proteinG.coerceAtLeast(0.0) * factor),
+    carbsG = roundOne(item.carbsG.coerceAtLeast(0.0) * factor),
+    fatG = roundOne(item.fatG.coerceAtLeast(0.0) * factor),
+  )
+}
+
+fun rescaleItemByGrams(item: MealPhotoItem, newGrams: Double): MealPhotoItem {
+  val safeGrams = roundOne(newGrams.coerceAtLeast(0.0))
+  val per100 = derivePer100g(item)
+  val factor = safeGrams / 100.0
+  return item.copy(
+    estGrams = safeGrams,
+    per100g = per100,
+    kcal = roundOne(per100.kcal * factor),
+    proteinG = roundOne(per100.proteinG * factor),
+    carbsG = roundOne(per100.carbsG * factor),
+    fatG = roundOne(per100.fatG * factor),
+  )
+}
+
+fun rescaleItemByQuantity(item: MealPhotoItem, newQuantity: Double): MealPhotoItem {
+  val safeQty = newQuantity.coerceAtLeast(0.0)
+  val prevQty = if (item.quantity > 0.0) item.quantity else 1.0
+  val gramsPerUnit = when {
+    item.gramsPerUnit != null && item.gramsPerUnit > 0.0 -> item.gramsPerUnit
+    item.estGrams > 0.0 -> item.estGrams / prevQty
+    else -> 100.0
+  }
+  val nextGrams = roundOne(gramsPerUnit * safeQty)
+  return rescaleItemByGrams(item, nextGrams).copy(
+    quantity = safeQty,
+    gramsPerUnit = roundOne(gramsPerUnit),
+  )
+}
+
+fun recalculateMealDraftTotals(items: List<MealPhotoItem>): NutritionMacroTotals {
+  var kcal = 0.0
+  var protein = 0.0
+  var carbs = 0.0
+  var fat = 0.0
+  for (item in items) {
+    kcal += item.kcal.coerceAtLeast(0.0)
+    protein += item.proteinG.coerceAtLeast(0.0)
+    carbs += item.carbsG.coerceAtLeast(0.0)
+    fat += item.fatG.coerceAtLeast(0.0)
+  }
+  return NutritionMacroTotals(
+    kcal = roundOne(kcal),
+    proteinG = roundOne(protein),
+    carbsG = roundOne(carbs),
+    fatG = roundOne(fat),
+  )
+}
+
+/**
+ * Matches Postgres CHECK constraint: meal_logs.entry_mode in ('quick_clean','detailed','photo_vision').
+ */
+fun normalizeMealEntryMode(raw: String): String = when (raw) {
+  "quick_clean", "detailed", "photo_vision" -> raw
+  "photo_ai" -> "photo_vision"
+  "barcode", "search", "ai_estimate" -> "detailed"
+  else -> "quick_clean"
+}
+
+/**
+ * Matches Postgres CHECK constraint: foods.external_source in ('usda','openfoodfacts','fatsecret','custom').
+ */
+fun normalizeFoodExternalSource(raw: String): String = when (raw) {
+  "usda", "openfoodfacts", "fatsecret", "custom" -> raw
+  else -> "custom"
+}
+
+fun mealSourceBadge(source: String): String = when (source) {
+  "local_db" -> "Tu catálogo"
+  "common_catalog" -> "Catálogo BO"
+  "usda" -> "USDA"
+  "openfoodfacts" -> "OFF"
+  "web_search" -> "Internet"
+  "ai_estimate" -> "Est. IA"
+  else -> "Est. IA"
+}
 
 data class NutritionMacroTotals(
   val kcal: Double,

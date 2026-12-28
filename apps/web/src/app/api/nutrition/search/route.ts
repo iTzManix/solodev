@@ -7,6 +7,7 @@ import {
   getServerSessionContext,
 } from '@/shared/lib/server-auth';
 import { foodSearchQuerySchema } from '@/modules/nutrition/schemas';
+import { normalizeFoodQuery, searchCommonFoods } from '@/modules/nutrition/lib/common-foods';
 import { CompositeFoodProvider } from '@/modules/nutrition/server/food-provider';
 import type { NormalizedFoodCandidate, NutriScore } from '@/modules/nutrition/types';
 
@@ -86,6 +87,14 @@ export async function GET(request: Request) {
     }
   }
 
+  const commonResults =
+    source === 'all' || source === 'local'
+      ? searchCommonFoods(q, 10).filter((item) => {
+          const key = normalizeFoodQuery(item.name_es || item.name);
+          return !localResults.some((loc) => normalizeFoodQuery(loc.name_es || loc.name) === key);
+        })
+      : [];
+
   const env = readNutritionEnv();
   let usda: NormalizedFoodCandidate[] = [];
   let off: NormalizedFoodCandidate[] = [];
@@ -100,9 +109,10 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json({
-    results: [...localResults, ...off, ...usda],
+    results: [...localResults, ...commonResults, ...off, ...usda],
     meta: {
       localCount: localResults.length,
+      commonCount: commonResults.length,
       offCount: off.length,
       usdaCount: usda.length,
       usdaUsingDemoKey: env.usingDemoKey,

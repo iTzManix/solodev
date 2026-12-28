@@ -1,8 +1,11 @@
 package com.solodev.app.feature.nutrition
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,10 +40,12 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalDrink
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
@@ -55,13 +60,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CircleShape
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +91,7 @@ import com.solodev.app.core.design.SoloCard
 import com.solodev.app.core.design.SoloDevTheme
 import com.solodev.app.core.design.SoloPrimaryButton
 import com.solodev.app.core.design.SoloTextField
+import com.solodev.app.feature.ai.InMemoryWavRecorder
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +112,7 @@ fun NutritionScreen(
   var manualMealSheetOpen by remember { mutableStateOf(false) }
   var manualMealInitialLabel by remember { mutableStateOf("") }
   var photoSourceSheetOpen by remember { mutableStateOf(false) }
+  var voiceTextSheetOpen by remember { mutableStateOf(false) }
   var selectedPhotoSlot by remember { mutableStateOf("lunch") }
   var searchQuery by remember { mutableStateOf("") }
 
@@ -180,7 +193,7 @@ fun NutritionScreen(
     Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       if (ui.analyzingPhoto) {
         SoloBanner(
-          message = "Analizando foto del plato en memoria (sin guardarla)...",
+          message = ui.analyzingAiMessage ?: "Analizando comida en memoria (sin guardar audio ni foto)...",
           color = colors.nutrition.icon,
           background = colors.nutrition.background,
         )
@@ -196,6 +209,7 @@ fun NutritionScreen(
     } else if (activeTab == 0) {
       NutritionTodayTab(
         ui = ui,
+        onOpenVoiceText = { voiceTextSheetOpen = true },
         onOpenPhoto = { photoSourceSheetOpen = true },
         onOpenBarcode = { barcodeDialogOpen = true },
         onOpenManual = { manualMealSheetOpen = true },
@@ -293,24 +307,34 @@ fun NutritionScreen(
     }
   }
 
+  if (voiceTextSheetOpen) {
+    MealVoiceTextInputSheet(
+      analyzing = ui.analyzingPhoto,
+      onDismiss = { voiceTextSheetOpen = false },
+      onAnalyzeAudio = { wavBytes, slot ->
+        voiceTextSheetOpen = false
+        viewModel.analyzeMealAudio(wavBytes, slot)
+      },
+      onAnalyzeText = { text, slot ->
+        voiceTextSheetOpen = false
+        viewModel.analyzeMealText(text, slot)
+      },
+    )
+  }
+
   ui.photoDraft?.let { draft ->
-    MealPhotoDraftSheet(
+    MealAiDraftSheet(
       draft = draft,
       initialSlot = ui.photoDraftSlot,
+      entryMode = ui.photoDraftEntryMode,
       saving = ui.saving,
       onDismiss = viewModel::dismissPhotoDraft,
-      onSave = { slot, label, kcal, p, c, f, clean, oneThird ->
-        viewModel.saveMeal(
+      onSave = { updatedDraft, slot, entryMode, saveNewFoods ->
+        viewModel.saveMealDraft(
+          draft = updatedDraft,
           slot = slot,
-          entryMode = "photo_ai",
-          label = label,
-          kcal = kcal,
-          proteinG = p,
-          carbsG = c,
-          fatG = f,
-          isCleanMeal = clean,
-          ruleOneThirdOk = oneThird,
-          notes = draft.notes,
+          entryMode = entryMode,
+          saveNewFoodsToCatalog = saveNewFoods,
         )
       },
     )
@@ -340,7 +364,7 @@ fun NutritionScreen(
         manualMealInitialLabel = ""
         viewModel.saveMeal(
           slot = slot,
-          entryMode = "quick",
+          entryMode = "quick_clean",
           label = label,
           kcal = kcal,
           proteinG = p,
@@ -357,6 +381,7 @@ fun NutritionScreen(
 @Composable
 private fun NutritionTodayTab(
   ui: NutritionUiState,
+  onOpenVoiceText: () -> Unit,
   onOpenPhoto: () -> Unit,
   onOpenBarcode: () -> Unit,
   onOpenManual: () -> Unit,
@@ -477,6 +502,15 @@ private fun NutritionTodayTab(
       SoloCard(contentPadding = PaddingValues(14.dp)) {
         Text("Registrar comida", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
         Spacer(modifier = Modifier.height(10.dp))
+        SoloAccentButton(
+          text = "Voz / Texto IA (desayuno o plato completo)",
+          tone = CategoryTone.NUTRITION,
+          icon = Icons.Outlined.Mic,
+          onClick = onOpenVoiceText,
+          enabled = !ui.analyzingPhoto,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           SoloAccentButton(
             text = "Foto IA",
@@ -577,7 +611,8 @@ private fun NutritionTodayTab(
               }
               Text(
                 "${NutritionLabels.slotLabel(meal.slot)} · ${meal.kcal.roundToInt()} kcal · P${meal.proteinG.roundToInt()} C${meal.carbsG.roundToInt()} G${meal.fatG.roundToInt()}" +
-                  if (meal.ruleOneThirdOk) " · 1/3 ✓" else "",
+                  (if (meal.ruleOneThirdOk) " · 1/3 ✓" else "") +
+                  (if (meal.aiItems.isNotEmpty()) " · ${meal.aiItems.size} alimentos" else ""),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
                 color = colors.textSecondary,
@@ -896,24 +931,229 @@ private fun CandidateLogSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MealPhotoDraftSheet(
-  draft: MealPhotoDraft,
-  initialSlot: String,
-  saving: Boolean,
+private fun MealVoiceTextInputSheet(
+  analyzing: Boolean,
   onDismiss: () -> Unit,
-  onSave: (slot: String, label: String, kcal: Double, p: Double, c: Double, f: Double, clean: Boolean, oneThird: Boolean) -> Unit,
+  onAnalyzeAudio: (wavBytes: ByteArray, slot: String?) -> Unit,
+  onAnalyzeText: (text: String, slot: String?) -> Unit,
 ) {
   val colors = SoloDevTheme.colors
-  var slot by remember(draft) { mutableStateOf(initialSlot) }
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val recorder = remember { InMemoryWavRecorder() }
+
+  var selectedSlot by remember { mutableStateOf<String?>(null) }
+  var textInput by remember { mutableStateOf("") }
+  var isRecording by remember { mutableStateOf(false) }
+  var recordingSeconds by remember { mutableIntStateOf(0) }
+  var localError by remember { mutableStateOf<String?>(null) }
+
+  DisposableEffect(Unit) {
+    onDispose { recorder.cancel() }
+  }
+
+  LaunchedEffect(isRecording) {
+    if (!isRecording) {
+      recordingSeconds = 0
+      return@LaunchedEffect
+    }
+    while (isRecording && recordingSeconds < 60) {
+      delay(1000)
+      recordingSeconds += 1
+    }
+  }
+
+  fun startRec() {
+    localError = null
+    recorder.start(
+      onAutoStopped = { wavBytes ->
+        scope.launch {
+          isRecording = false
+          if (wavBytes.isNotEmpty()) {
+            onAnalyzeAudio(wavBytes, selectedSlot)
+          } else {
+            localError = "No se detectó audio. Intenta de nuevo."
+          }
+        }
+      },
+    ).onSuccess {
+      isRecording = true
+      recordingSeconds = 0
+    }.onFailure { err ->
+      localError = err.localizedMessage ?: "No se pudo iniciar el micrófono."
+    }
+  }
+
+  val permissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) { granted ->
+    if (granted) startRec() else localError = "Permiso de micrófono denegado. Puedes escribir tu comida abajo."
+  }
+
+  fun toggleRec() {
+    if (isRecording) {
+      isRecording = false
+      val bytes = recorder.stopAndGetWav()
+      if (bytes.isEmpty()) {
+        localError = "No se detectó audio. Mantén la grabación al menos 1 segundo."
+      } else {
+        onAnalyzeAudio(bytes, selectedSlot)
+      }
+    } else {
+      val hasPerm = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO,
+      ) == PackageManager.PERMISSION_GRANTED
+      if (hasPerm) startRec() else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+  }
+
+  ModalBottomSheet(
+    onDismissRequest = {
+      recorder.cancel()
+      onDismiss()
+    },
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = colors.surface1,
+    contentColor = colors.textPrimary,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .imePadding()
+        .navigationBarsPadding()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp)
+        .padding(bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text("Dictar o describir comida (IA)", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
+      Text(
+        "Audio procesado en memoria (no se guarda). Separa todos los alimentos, porciones y busca macros en tu catálogo, Catálogo BO, USDA, OFF e Internet.",
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.textSecondary,
+      )
+
+      localError?.let { SoloBanner(it, colors.statusDanger, colors.statusDangerBg) }
+
+      // Optional slot selector (Auto or explicit)
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        val options = listOf(null to "Auto") + NutritionLabels.slots
+        options.forEach { (key, label) ->
+          val selected = selectedSlot == key
+          Surface(
+            onClick = { selectedSlot = key },
+            shape = RadiusSm,
+            color = if (selected) colors.nutrition.background else colors.controlBg,
+            border = BorderStroke(1.dp, if (selected) colors.nutrition.border else colors.borderSubtle),
+          ) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = colors.textPrimary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+          }
+        }
+      }
+
+      // Mic recording card
+      Surface(
+        shape = RadiusMd,
+        color = if (isRecording) colors.statusDangerBg else colors.controlBg,
+        border = BorderStroke(1.dp, if (isRecording) colors.statusDanger else colors.borderSubtle),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Box(
+              modifier = Modifier
+                .size(10.dp)
+                .clip(CircleShape)
+                .background(if (isRecording) colors.statusDanger else colors.textMuted),
+            )
+            Column {
+              Text(
+                text = if (isRecording) "Grabando en memoria..." else "Dictar comida completa",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isRecording) colors.statusDanger else colors.textPrimary,
+              )
+              Text(
+                text = if (isRecording) {
+                  String.format(Locale.US, "%02d:%02d / 01:00", recordingSeconds / 60, recordingSeconds % 60)
+                } else {
+                  "Ej. 2 marraquetas con queso y café"
+                },
+                fontFamily = if (isRecording) FontFamily.Monospace else FontFamily.Default,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textSecondary,
+              )
+            }
+          }
+          SoloAccentButton(
+            text = if (isRecording) "Detener" else "Grabar",
+            tone = if (isRecording) CategoryTone.FITNESS else CategoryTone.NUTRITION,
+            icon = if (isRecording) Icons.Outlined.Stop else Icons.Outlined.Mic,
+            enabled = !analyzing,
+            onClick = { toggleRec() },
+          )
+        }
+      }
+
+      // Text fallback
+      SoloTextField(
+        value = textInput,
+        onValueChange = { textInput = it },
+        label = "O escribe toda tu comida",
+        placeholder = "Ej. 2 panes marraqueta con queso criollo, 2 huevos revueltos y una taza de café con leche",
+        singleLine = false,
+        minLines = 3,
+        enabled = !isRecording && !analyzing,
+      )
+      SoloPrimaryButton(
+        text = "Analizar comida",
+        loading = analyzing,
+        enabled = !isRecording && textInput.trim().length >= 2,
+        onClick = { onAnalyzeText(textInput.trim(), selectedSlot) },
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealAiDraftSheet(
+  draft: MealPhotoDraft,
+  initialSlot: String,
+  entryMode: String,
+  saving: Boolean,
+  onDismiss: () -> Unit,
+  onSave: (draft: MealPhotoDraft, slot: String, entryMode: String, saveNewFoods: Boolean) -> Unit,
+) {
+  val colors = SoloDevTheme.colors
+  var slot by remember(draft) { mutableStateOf(draft.slot ?: initialSlot) }
   var label by remember(draft) { mutableStateOf(draft.mealLabel) }
-  var kcalStr by remember(draft) { mutableStateOf(draft.totalKcal.roundToInt().toString()) }
-  var pStr by remember(draft) { mutableStateOf(draft.totalProteinG.roundToInt().toString()) }
-  var cStr by remember(draft) { mutableStateOf(draft.totalCarbsG.roundToInt().toString()) }
-  var fStr by remember(draft) { mutableStateOf(draft.totalFatG.roundToInt().toString()) }
+  var items by remember(draft) { mutableStateOf(draft.items) }
   var isClean by remember(draft) { mutableStateOf(draft.isCleanMeal) }
   var oneThird by remember(draft) { mutableStateOf(draft.ruleOneThirdOk) }
+  var saveNewFoods by remember(draft) { mutableStateOf(false) }
 
-  ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface1, contentColor = colors.textPrimary) {
+  val totals = recalculateMealDraftTotals(items)
+  val totalGrams = items.sumOf { it.estGrams.coerceAtLeast(0.0) }.roundToInt()
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = colors.surface1,
+    contentColor = colors.textPrimary,
+  ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
@@ -924,25 +1164,53 @@ private fun MealPhotoDraftSheet(
         .padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Text("Borrador desde foto IA", style = MaterialTheme.typography.headlineMedium, color = colors.textPrimary)
-      SoloTextField(value = label, onValueChange = { label = it }, label = "Nombre de la comida")
-      if (draft.items.isNotEmpty()) {
-        SoloCard(contentPadding = PaddingValues(10.dp)) {
-          draft.items.forEach { item ->
+      Text(
+        text = if (entryMode == "photo_vision") "Preliminar desde foto IA" else "Preliminar de comida IA",
+        style = MaterialTheme.typography.headlineMedium,
+        color = colors.textPrimary,
+      )
+
+      if (draft.transcript.isNotBlank()) {
+        Surface(
+          shape = RadiusSm,
+          color = colors.controlBg,
+          border = BorderStroke(1.dp, colors.borderSubtle),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Interpretado de:", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+            Text("\"${draft.transcript}\"", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+          }
+        }
+      }
+
+      // Live Totals & sources
+      Surface(
+        shape = RadiusSm,
+        color = colors.nutrition.background,
+        border = BorderStroke(1.dp, colors.nutrition.border),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            "${totals.kcal.roundToInt()} kcal · P ${totals.proteinG.roundToInt()}g · C ${totals.carbsG.roundToInt()}g · G ${totals.fatG.roundToInt()}g · $totalGrams g",
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 12.sp,
+            color = colors.textPrimary,
+          )
+          if (draft.sourcesUsed.isNotEmpty()) {
             Text(
-              "• ${item.name} (~${item.estGrams.roundToInt()}g) — ${item.kcal.roundToInt()} kcal",
-              style = MaterialTheme.typography.bodySmall,
+              "Fuentes: " + draft.sourcesUsed.joinToString(" · ") { mealSourceBadge(it) },
+              style = MaterialTheme.typography.labelSmall,
               color = colors.textSecondary,
             )
           }
         }
       }
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        SoloTextField(kcalStr, { kcalStr = it }, "kcal", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-        SoloTextField(pStr, { pStr = it }, "Prot", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-        SoloTextField(cStr, { cStr = it }, "Carb", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-        SoloTextField(fStr, { fStr = it }, "Grasa", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-      }
+
+      SoloTextField(value = label, onValueChange = { label = it }, label = "Nombre de la comida")
+
       Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         NutritionLabels.slots.forEach { (key, text) ->
           val selected = slot == key
@@ -956,6 +1224,147 @@ private fun MealPhotoDraftSheet(
           }
         }
       }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Alimentos (${items.size})", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+        Surface(
+          onClick = {
+            items = items + MealPhotoItem(
+              name = "Nuevo alimento",
+              estGrams = 100.0,
+              quantity = 1.0,
+              unit = "porción",
+              per100g = MealItemPer100g(),
+              gramsPerUnit = 100.0,
+              source = "ai_estimate",
+              sourceLabel = "Manual",
+              isClean = isClean,
+            )
+          },
+          shape = RadiusSm,
+          color = colors.controlBg,
+          border = BorderStroke(1.dp, colors.borderSubtle),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.nutrition.icon, modifier = Modifier.size(14.dp))
+            Text("Agregar alimento", style = MaterialTheme.typography.labelSmall, color = colors.textPrimary)
+          }
+        }
+      }
+
+      items.forEachIndexed { idx, item ->
+        SoloCard(contentPadding = PaddingValues(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SoloTextField(
+              value = item.name,
+              onValueChange = { newName ->
+                items = items.mapIndexed { i, it -> if (i == idx) it.copy(name = newName) else it }
+              },
+              label = "Alimento",
+              modifier = Modifier.weight(1f),
+            )
+            IconButton(
+              onClick = { items = items.filterIndexed { i, _ -> i != idx } },
+              modifier = Modifier.size(34.dp),
+            ) {
+              Icon(Icons.Outlined.DeleteOutline, contentDescription = "Quitar", tint = colors.statusDanger, modifier = Modifier.size(18.dp))
+            }
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = item.sourceLabel.ifBlank { mealSourceBadge(item.source) },
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.nutrition.icon,
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SoloTextField(
+              value = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString(),
+              onValueChange = { raw ->
+                val q = raw.replace(",", ".").toDoubleOrNull() ?: return@SoloTextField
+                items = items.mapIndexed { i, it -> if (i == idx) rescaleItemByQuantity(it, q) else it }
+              },
+              label = "Cant.",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f),
+            )
+            SoloTextField(
+              value = item.unit,
+              onValueChange = { raw ->
+                items = items.mapIndexed { i, it -> if (i == idx) it.copy(unit = raw) else it }
+              },
+              label = "Unidad",
+              modifier = Modifier.weight(1.2f),
+            )
+            SoloTextField(
+              value = item.estGrams.roundToInt().toString(),
+              onValueChange = { raw ->
+                val g = raw.replace(",", ".").toDoubleOrNull() ?: return@SoloTextField
+                items = items.mapIndexed { i, it -> if (i == idx) rescaleItemByGrams(it, g) else it }
+              },
+              label = "Gramos",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f),
+            )
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SoloTextField(
+              value = item.kcal.roundToInt().toString(),
+              onValueChange = { raw ->
+                val v = raw.replace(",", ".").toDoubleOrNull() ?: 0.0
+                items = items.mapIndexed { i, it -> if (i == idx) it.copy(kcal = v) else it }
+              },
+              label = "kcal",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              modifier = Modifier.weight(1f),
+            )
+            SoloTextField(
+              value = item.proteinG.roundToInt().toString(),
+              onValueChange = { raw ->
+                val v = raw.replace(",", ".").toDoubleOrNull() ?: 0.0
+                items = items.mapIndexed { i, it -> if (i == idx) it.copy(proteinG = v) else it }
+              },
+              label = "Prot",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f),
+            )
+            SoloTextField(
+              value = item.carbsG.roundToInt().toString(),
+              onValueChange = { raw ->
+                val v = raw.replace(",", ".").toDoubleOrNull() ?: 0.0
+                items = items.mapIndexed { i, it -> if (i == idx) it.copy(carbsG = v) else it }
+              },
+              label = "Carb",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f),
+            )
+            SoloTextField(
+              value = item.fatG.roundToInt().toString(),
+              onValueChange = { raw ->
+                val v = raw.replace(",", ".").toDoubleOrNull() ?: 0.0
+                items = items.mapIndexed { i, it -> if (i == idx) it.copy(fatG = v) else it }
+              },
+              label = "Grasa",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      }
+
       Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = isClean, onCheckedChange = { isClean = it })
         Text("Comida limpia", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
@@ -963,19 +1372,31 @@ private fun MealPhotoDraftSheet(
         Checkbox(checked = oneThird, onCheckedChange = { oneThird = it })
         Text("Regla 1/3", style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
       }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = saveNewFoods, onCheckedChange = { saveNewFoods = it })
+        Text("Guardar alimentos nuevos en mi catálogo", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+      }
+
       SoloPrimaryButton(
         text = "Guardar comida",
         loading = saving,
+        enabled = items.isNotEmpty(),
         onClick = {
           onSave(
+            draft.copy(
+              mealLabel = label,
+              slot = slot,
+              items = items,
+              totalKcal = totals.kcal,
+              totalProteinG = totals.proteinG,
+              totalCarbsG = totals.carbsG,
+              totalFatG = totals.fatG,
+              isCleanMeal = isClean,
+              ruleOneThirdOk = oneThird,
+            ),
             slot,
-            label,
-            kcalStr.toDoubleOrNull() ?: 0.0,
-            pStr.toDoubleOrNull() ?: 0.0,
-            cStr.toDoubleOrNull() ?: 0.0,
-            fStr.toDoubleOrNull() ?: 0.0,
-            isClean,
-            oneThird,
+            entryMode,
+            saveNewFoods,
           )
         },
         modifier = Modifier.fillMaxWidth(),

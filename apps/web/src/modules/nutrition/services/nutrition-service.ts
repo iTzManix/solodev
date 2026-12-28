@@ -329,6 +329,63 @@ export async function parseMealPhotoApi(
   };
 }
 
+export async function parseMealAudioApi(
+  audioBlob: Blob,
+  slot?: MealSlot,
+): Promise<Result<{ draft: MealPhotoDraft; meta: { model: string; fallbackUsed: boolean } }>> {
+  const form = new FormData();
+  form.append('audio', audioBlob, 'meal.webm');
+  if (slot) form.append('slot', slot);
+
+  const res = await fetch('/api/nutrition/parse-meal', {
+    method: 'POST',
+    body: form,
+  });
+  const body = (await res.json().catch(() => null)) as {
+    draft?: MealPhotoDraft;
+    meta?: { model: string; fallbackUsed: boolean };
+    error?: { message?: string };
+  } | null;
+
+  if (!res.ok || !body?.draft) {
+    return { ok: false, error: body?.error?.message ?? 'No se pudo analizar el audio de la comida.' };
+  }
+  return {
+    ok: true,
+    data: {
+      draft: body.draft,
+      meta: body.meta ?? { model: 'ai', fallbackUsed: false },
+    },
+  };
+}
+
+export async function parseMealTextApi(
+  text: string,
+  slot?: MealSlot,
+): Promise<Result<{ draft: MealPhotoDraft; meta: { model: string; fallbackUsed: boolean } }>> {
+  const res = await fetch('/api/nutrition/parse-meal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, ...(slot ? { slot } : {}) }),
+  });
+  const body = (await res.json().catch(() => null)) as {
+    draft?: MealPhotoDraft;
+    meta?: { model: string; fallbackUsed: boolean };
+    error?: { message?: string };
+  } | null;
+
+  if (!res.ok || !body?.draft) {
+    return { ok: false, error: body?.error?.message ?? 'No se pudo interpretar la comida.' };
+  }
+  return {
+    ok: true,
+    data: {
+      draft: body.draft,
+      meta: body.meta ?? { model: 'ai', fallbackUsed: false },
+    },
+  };
+}
+
 export async function saveFoodToCatalog(
   input: FoodInput,
 ): Promise<Result<FoodRow>> {

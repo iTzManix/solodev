@@ -94,11 +94,12 @@ class QuickCaptureRepository(
           return ApiResult.Error("Escribe el nombre de la comida.")
         }
         val date = draft.localDate.ifBlank { today }
+        val totalGrams = draft.items.sumOf { it.estGrams.coerceAtLeast(0.0) }.takeIf { it > 0.0 }
         when (
           val res = nutritionRepository.saveMealLog(
             localDate = date,
             slot = draft.slot,
-            entryMode = if (draft.kcal != null) "ai_estimate" else "quick",
+            entryMode = if (draft.items.isNotEmpty()) "detailed" else "quick_clean",
             label = draft.label,
             kcal = draft.kcal ?: 0.0,
             proteinG = draft.proteinG ?: 0.0,
@@ -106,11 +107,19 @@ class QuickCaptureRepository(
             fatG = draft.fatG ?: 0.0,
             isCleanMeal = draft.isCleanMeal,
             ruleOneThirdOk = draft.ruleOneThirdOk,
+            grams = totalGrams,
+            aiItems = draft.items,
             notes = draft.notes,
           )
         ) {
           is ApiResult.Error -> res
-          is ApiResult.Success -> ApiResult.Success("Comida guardada: ${draft.label}.")
+          is ApiResult.Success -> ApiResult.Success(
+            if (draft.items.isNotEmpty()) {
+              "Comida guardada: ${draft.label} (${draft.items.size} alimentos)."
+            } else {
+              "Comida guardada: ${draft.label}."
+            },
+          )
         }
       }
 

@@ -144,20 +144,47 @@ export const foodSearchQuerySchema = z.object({
   source: z.enum(['all', 'local', 'usda', 'openfoodfacts']).default('all'),
 });
 
+export const MEAL_ITEM_SOURCES = [
+  'local_db',
+  'common_catalog',
+  'usda',
+  'openfoodfacts',
+  'web_search',
+  'ai_estimate',
+] as const;
+
+export const parseMealTextRequestSchema = z.object({
+  text: z.string().trim().min(2, 'Describe al menos un alimento.').max(1500),
+  slot: z.enum(MEAL_SLOTS).optional(),
+});
+
 export const mealPhotoItemRawSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  est_grams: z.coerce.number().finite().min(1).max(3000),
+  name: z.string().trim().min(1).max(160),
+  est_grams: z.coerce.number().finite().min(1).max(5000),
   kcal: z.coerce.number().finite().min(0).max(5000),
   protein_g: z.coerce.number().finite().min(0).max(400),
   carbs_g: z.coerce.number().finite().min(0).max(600),
   fat_g: z.coerce.number().finite().min(0).max(400),
+  quantity: z.coerce.number().finite().gt(0).max(100).optional(),
+  unit: z.string().trim().max(40).optional(),
+  portion_label: z.string().trim().max(120).optional(),
+  search_query_es: z.string().trim().max(120).optional(),
+  search_query_en: z.string().trim().max(120).optional(),
+  explicit_grams: z.boolean().optional(),
+  is_clean: z.boolean().optional(),
 });
+
+export const mealAiParsedItemRawSchema = mealPhotoItemRawSchema;
 
 export const mealPhotoAiRawSchema = z.object({
   meal_label: z.string().trim().min(1).max(160).default('Plato analizado'),
+  slot: z.enum(MEAL_SLOTS).optional(),
+  transcript: z.string().trim().max(2000).optional(),
   items: z.array(mealPhotoItemRawSchema).min(1).max(20),
   is_clean_meal: z.boolean().default(true),
   rule_one_third_ok: z.boolean().default(true),
   confidence: z.enum(['low', 'medium', 'high']).default('medium'),
   notes: z.string().trim().max(400).default(''),
 });
+
+export const mealAiRawSchema = mealPhotoAiRawSchema;

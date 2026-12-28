@@ -24,17 +24,34 @@ const transactionDraftSchema = z.object({
   notes: z.string().trim().max(1000).default(''),
 });
 
+const quickCaptureMealItemRawSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  quantity: z.coerce.number().finite().gt(0).max(100).optional(),
+  unit: z.string().trim().max(40).optional(),
+  portion_label: z.string().trim().max(120).optional(),
+  est_grams: z.coerce.number().finite().min(1).max(5000).default(100),
+  explicit_grams: z.boolean().optional(),
+  search_query_es: z.string().trim().max(120).optional(),
+  search_query_en: z.string().trim().max(120).optional(),
+  kcal: z.coerce.number().finite().min(0).max(5000).default(0),
+  protein_g: z.coerce.number().finite().min(0).max(400).default(0),
+  carbs_g: z.coerce.number().finite().min(0).max(600).default(0),
+  fat_g: z.coerce.number().finite().min(0).max(400).default(0),
+  is_clean: z.boolean().optional(),
+});
+
 const mealDraftSchema = z.object({
   kind: z.literal('meal'),
   slot: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).default('lunch'),
   label: z.string().trim().min(1).max(200),
   local_date: localDateSchema,
-  kcal: z.number().min(0).max(5000).nullable().default(null),
-  protein_g: z.number().min(0).max(500).nullable().default(null),
-  carbs_g: z.number().min(0).max(1000).nullable().default(null),
-  fat_g: z.number().min(0).max(500).nullable().default(null),
+  kcal: z.number().min(0).max(10000).nullable().default(null),
+  protein_g: z.number().min(0).max(1000).nullable().default(null),
+  carbs_g: z.number().min(0).max(2000).nullable().default(null),
+  fat_g: z.number().min(0).max(1000).nullable().default(null),
   is_clean_meal: z.boolean().default(true),
   rule_one_third_ok: z.boolean().default(false),
+  items: z.array(quickCaptureMealItemRawSchema).max(20).optional(),
   notes: z.string().trim().max(1000).default(''),
 });
 
@@ -102,8 +119,9 @@ Tipos permitidos en "draft":
    - Moneda por defecto: "BOB". Usa "USD" solo si menciona dólares, $, o USD.
    - Si no menciona fecha explícita, usa "${localDate}".
 2. Comida (si describe comida/bebida/alimento ingerido sin ser un gasto):
-   { "kind": "meal", "slot": "breakfast"|"lunch"|"dinner"|"snack", "label": "string", "local_date": "YYYY-MM-DD", "kcal": number|null, "protein_g": number|null, "carbs_g": number|null, "fat_g": number|null, "is_clean_meal": boolean, "rule_one_third_ok": boolean, "notes": "" }
-   - Estima kcal/macros razonables si es claro (ej. almuerzo casero, salteña, api, pollo con arroz, huevos), o null si no se puede estimar.
+   { "kind": "meal", "slot": "breakfast"|"lunch"|"dinner"|"snack", "label": "Resumen breve de la comida", "local_date": "YYYY-MM-DD", "kcal": number|null, "protein_g": number|null, "carbs_g": number|null, "fat_g": number|null, "is_clean_meal": boolean, "rule_one_third_ok": boolean, "items": [{ "name": "Pan marraqueta", "quantity": 2, "unit": "unidad", "portion_label": "2 unidades (140 g)", "est_grams": 140, "explicit_grams": false, "search_query_es": "pan marraqueta", "search_query_en": "white bread roll", "kcal": 381, "protein_g": 12.3, "carbs_g": 77.3, "fat_g": 2.0, "is_clean": false }], "notes": "" }
+   - REGLA CRÍTICA PARA COMIDAS: Desglosa ABSOLUTAMENTE TODOS los alimentos, bebidas y acompañamientos mencionados en "items" como entradas separadas (nunca colapses todo un desayuno en 1 solo ítem).
+   - Para cada ítem estima est_grams TOTAL para la cantidad indicada y kcal/macros iniciales razonables; si no menciona fecha explícita usa "${localDate}".
 3. Tarea (si es un pendiente por hacer):
    { "kind": "task", "title": "string", "planned_date": "YYYY-MM-DD"|null, "priority": 1|2|3|4, "estimate_min": number|null, "notes": "" }
 4. Bloque horario (si incluye hora de inicio o rango horario en un día):

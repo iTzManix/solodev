@@ -26,8 +26,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Checkbox
@@ -35,6 +37,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -72,9 +75,16 @@ import com.solodev.app.core.design.SoloTextField
 import com.solodev.app.core.design.SoloTimePickerField
 import com.solodev.app.core.network.ApiResult
 import com.solodev.app.core.time.LaPazTime
+import com.solodev.app.feature.nutrition.MealItemPer100g
+import com.solodev.app.feature.nutrition.MealPhotoItem
+import com.solodev.app.feature.nutrition.mealSourceBadge
+import com.solodev.app.feature.nutrition.recalculateMealDraftTotals
+import com.solodev.app.feature.nutrition.rescaleItemByGrams
+import com.solodev.app.feature.nutrition.rescaleItemByQuantity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -534,8 +544,7 @@ private fun DraftEditorForm(
     }
 
     is QuickCaptureDraft.Meal -> {
-      var kcalText by remember(draft.label) { mutableStateOf(draft.kcal?.toInt()?.toString().orEmpty()) }
-      var proteinText by remember(draft.label) { mutableStateOf(draft.proteinG?.toInt()?.toString().orEmpty()) }
+      val totals = if (draft.items.isNotEmpty()) recalculateMealDraftTotals(draft.items) else null
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ChipSelectorRow(
           options = listOf(
@@ -553,27 +562,177 @@ private fun DraftEditorForm(
           onValueChange = { onDraftChange(draft.copy(label = it)) },
           label = "Comida",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          SoloTextField(
-            value = kcalText,
-            onValueChange = { raw ->
-              kcalText = raw
-              onDraftChange(draft.copy(kcal = raw.replace(",", ".").toDoubleOrNull()))
-            },
-            label = "kcal",
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f),
-          )
-          SoloTextField(
-            value = proteinText,
-            onValueChange = { raw ->
-              proteinText = raw
-              onDraftChange(draft.copy(proteinG = raw.replace(",", ".").toDoubleOrNull()))
-            },
-            label = "Proteína (g)",
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f),
-          )
+        if (totals != null) {
+          Surface(
+            shape = RadiusSm,
+            color = colors.nutrition.background,
+            border = BorderStroke(1.dp, colors.nutrition.border),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = "${totals.kcal.roundToInt()} kcal · P ${totals.proteinG.roundToInt()}g · C ${totals.carbsG.roundToInt()}g · G ${totals.fatG.roundToInt()}g",
+              fontFamily = FontFamily.Monospace,
+              fontSize = 12.sp,
+              color = colors.textPrimary,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Alimentos detectados (${draft.items.size})",
+              style = MaterialTheme.typography.labelLarge,
+              color = colors.textSecondary,
+            )
+            Surface(
+              onClick = {
+                val added = draft.items + MealPhotoItem(
+                  name = "Nuevo alimento",
+                  estGrams = 100.0,
+                  quantity = 1.0,
+                  unit = "porción",
+                  per100g = MealItemPer100g(),
+                  gramsPerUnit = 100.0,
+                  source = "ai_estimate",
+                  sourceLabel = "Manual",
+                )
+                val t = recalculateMealDraftTotals(added)
+                onDraftChange(
+                  draft.copy(
+                    items = added,
+                    kcal = t.kcal,
+                    proteinG = t.proteinG,
+                    carbsG = t.carbsG,
+                    fatG = t.fatG,
+                  ),
+                )
+              },
+              shape = RadiusSm,
+              color = colors.controlBg,
+              border = BorderStroke(1.dp, colors.borderSubtle),
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, tint = colors.nutrition.icon, modifier = Modifier.size(14.dp))
+                Text("Agregar", style = MaterialTheme.typography.labelSmall, color = colors.textPrimary)
+              }
+            }
+          }
+          draft.items.forEachIndexed { idx, item ->
+            Surface(
+              shape = RadiusSm,
+              color = colors.controlBg,
+              border = BorderStroke(1.dp, colors.borderSubtle),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  SoloTextField(
+                    value = item.name,
+                    onValueChange = { newName ->
+                      val updated = draft.items.mapIndexed { i, it ->
+                        if (i == idx) it.copy(name = newName) else it
+                      }
+                      onDraftChange(draft.copy(items = updated))
+                    },
+                    label = "Alimento",
+                    modifier = Modifier.weight(1f),
+                  )
+                  IconButton(
+                    onClick = {
+                      val updated = draft.items.filterIndexed { i, _ -> i != idx }
+                      val t = recalculateMealDraftTotals(updated)
+                      onDraftChange(
+                        draft.copy(
+                          items = updated,
+                          kcal = t.kcal,
+                          proteinG = t.proteinG,
+                          carbsG = t.carbsG,
+                          fatG = t.fatG,
+                        ),
+                      )
+                    },
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Quitar", tint = colors.statusDanger, modifier = Modifier.size(16.dp))
+                  }
+                }
+                Text(
+                  text = "${item.sourceLabel.ifBlank { mealSourceBadge(item.source) }} · ${item.kcal.roundToInt()} kcal · P${item.proteinG.roundToInt()} C${item.carbsG.roundToInt()} G${item.fatG.roundToInt()}",
+                  fontFamily = FontFamily.Monospace,
+                  fontSize = 11.sp,
+                  color = colors.textMuted,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  SoloTextField(
+                    value = if (item.quantity % 1.0 == 0.0) item.quantity.toInt().toString() else item.quantity.toString(),
+                    onValueChange = { raw ->
+                      val q = raw.replace(",", ".").toDoubleOrNull() ?: return@SoloTextField
+                      val updated = draft.items.mapIndexed { i, it ->
+                        if (i == idx) rescaleItemByQuantity(it, q) else it
+                      }
+                      val t = recalculateMealDraftTotals(updated)
+                      onDraftChange(draft.copy(items = updated, kcal = t.kcal, proteinG = t.proteinG, carbsG = t.carbsG, fatG = t.fatG))
+                    },
+                    label = item.unit.ifBlank { "Cant." },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                  )
+                  SoloTextField(
+                    value = item.estGrams.roundToInt().toString(),
+                    onValueChange = { raw ->
+                      val g = raw.replace(",", ".").toDoubleOrNull() ?: return@SoloTextField
+                      val updated = draft.items.mapIndexed { i, it ->
+                        if (i == idx) rescaleItemByGrams(it, g) else it
+                      }
+                      val t = recalculateMealDraftTotals(updated)
+                      onDraftChange(draft.copy(items = updated, kcal = t.kcal, proteinG = t.proteinG, carbsG = t.carbsG, fatG = t.fatG))
+                    },
+                    label = "g",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f),
+                  )
+                }
+              }
+            }
+          }
+        } else {
+          var kcalText by remember(draft.label) { mutableStateOf(draft.kcal?.toInt()?.toString().orEmpty()) }
+          var proteinText by remember(draft.label) { mutableStateOf(draft.proteinG?.toInt()?.toString().orEmpty()) }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SoloTextField(
+              value = kcalText,
+              onValueChange = { raw ->
+                kcalText = raw
+                onDraftChange(draft.copy(kcal = raw.replace(",", ".").toDoubleOrNull()))
+              },
+              label = "kcal",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              modifier = Modifier.weight(1f),
+            )
+            SoloTextField(
+              value = proteinText,
+              onValueChange = { raw ->
+                proteinText = raw
+                onDraftChange(draft.copy(proteinG = raw.replace(",", ".").toDoubleOrNull()))
+              },
+              label = "Proteína (g)",
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              modifier = Modifier.weight(1f),
+            )
+          }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
           Checkbox(

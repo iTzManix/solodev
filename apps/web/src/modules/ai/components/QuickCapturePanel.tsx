@@ -2,14 +2,21 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Check, Loader2, Mic, Send, Sparkles, Square, X } from 'lucide-react';
+import { Check, Loader2, Mic, Plus, Send, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { DEFAULT_TIMEZONE, getLocalDateString } from '@/shared/lib/date';
 import { getCachedView, invalidateViewCache, setCachedView } from '@/shared/lib/view-cache';
 import { ensureMoneyBootstrap, saveTransaction } from '@/modules/money/services/money-service';
 import type { AccountRow, MoneyCategoryRow } from '@/modules/money/types';
 import { saveMealLog } from '@/modules/nutrition/services/nutrition-service';
-import { MEAL_SLOT_LABELS } from '@/modules/nutrition/lib/calculations';
+import {
+  MEAL_ITEM_SOURCE_LABELS,
+  MEAL_SLOT_LABELS,
+  rescaleMealItemByGrams,
+  rescaleMealItemByQuantity,
+  sumMealItemsMacros,
+} from '@/modules/nutrition/lib/calculations';
+import type { MealPhotoItem } from '@/modules/nutrition/types';
 import {
   createScheduleBlock,
   createTask,
@@ -220,23 +227,28 @@ export function QuickCapturePanel({ onSaved }: { onSaved?: () => void }) {
         invalidateViewCache('hoy:');
         toast('Guardado en Dinero', 'success');
       } else if (draft.kind === 'meal') {
+        const mealItems = draft.items ?? [];
+        const totalGrams =
+          mealItems.length > 0
+            ? mealItems.reduce((acc, i) => acc + (Number.isFinite(i.est_grams) ? i.est_grams : 0), 0)
+            : null;
         const res = await saveMealLog({
           local_date: draft.local_date,
           slot: draft.slot,
-          entry_mode: 'quick_clean',
+          entry_mode: mealItems.length > 0 ? 'detailed' : 'quick_clean',
           label: draft.label,
           recipe_id: null,
           food_id: null,
           serving_id: null,
           quantity: 1,
-          grams: null,
+          grams: totalGrams && totalGrams > 0 ? totalGrams : null,
           kcal: draft.kcal,
           protein_g: draft.protein_g,
           carbs_g: draft.carbs_g,
           fat_g: draft.fat_g,
           is_clean_meal: draft.is_clean_meal,
           rule_one_third_ok: draft.rule_one_third_ok,
-          ai_items: [],
+          ai_items: mealItems.map((item) => ({ ...item })),
           notes: draft.notes,
         });
         if (!res.ok) {
@@ -460,48 +472,269 @@ export function QuickCapturePanel({ onSaved }: { onSaved?: () => void }) {
               </Field>
             </div>
           ) : draft.kind === 'meal' ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <Field id="qc-m-slot" label="Momento">
-                <Select
-                  id="qc-m-slot"
-                  value={draft.slot}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      slot: e.target.value as 'breakfast' | 'lunch' | 'dinner' | 'snack',
-                    })
-                  }
-                >
-                  {(Object.keys(MEAL_SLOT_LABELS) as Array<keyof typeof MEAL_SLOT_LABELS>).map(
-                    (s) => (
-                      <option key={s} value={s}>
-                        {MEAL_SLOT_LABELS[s]}
-                      </option>
-                    ),
-                  )}
-                </Select>
-              </Field>
-              <Field id="qc-m-kcal" label="Kcal est.">
-                <Input
-                  id="qc-m-kcal"
-                  type="number"
-                  value={draft.kcal !== null ? String(draft.kcal) : ''}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      kcal: e.target.value.trim() ? Number.parseFloat(e.target.value) || 0 : null,
-                    })
-                  }
-                  className="font-mono"
-                />
-              </Field>
-              <Field id="qc-m-label" label="Comida" className="col-span-2">
-                <Input
-                  id="qc-m-label"
-                  value={draft.label}
-                  onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-                />
-              </Field>
+            <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <Field id="qc-m-slot" label="Momento">
+                  <Select
+                    id="qc-m-slot"
+                    value={draft.slot}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        slot: e.target.value as 'breakfast' | 'lunch' | 'dinner' | 'snack',
+                      })
+                    }
+                  >
+                    {(Object.keys(MEAL_SLOT_LABELS) as Array<keyof typeof MEAL_SLOT_LABELS>).map(
+                      (s) => (
+                        <option key={s} value={s}>
+                          {MEAL_SLOT_LABELS[s]}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                </Field>
+                <Field id="qc-m-kcal" label="Kcal total">
+                  <Input
+                    id="qc-m-kcal"
+                    type="number"
+                    value={draft.kcal !== null ? String(draft.kcal) : ''}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        kcal: e.target.value.trim() ? Number.parseFloat(e.target.value) || 0 : null,
+                      })
+                    }
+                    className="font-mono"
+                  />
+                </Field>
+                <Field id="qc-m-label" label="Comida" className="col-span-2">
+                  <Input
+                    id="qc-m-label"
+                    value={draft.label}
+                    onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+                  />
+                </Field>
+              </div>
+
+              {draft.items && draft.items.length > 0 ? (
+                <div className="flex flex-col gap-2 pt-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-text-muted">
+                    <span>
+                      Alimentos detectados ({draft.items.length}) · P{' '}
+                      {Math.round(draft.protein_g ?? 0)}g · C {Math.round(draft.carbs_g ?? 0)}g · F{' '}
+                      {Math.round(draft.fat_g ?? 0)}g
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextItems: MealPhotoItem[] = [
+                          ...(draft.items ?? []),
+                          {
+                            name: 'Nuevo alimento',
+                            quantity: 1,
+                            unit: 'porción',
+                            est_grams: 100,
+                            kcal: 0,
+                            protein_g: 0,
+                            carbs_g: 0,
+                            fat_g: 0,
+                            per_100g: { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
+                            grams_per_unit: 100,
+                            source: 'ai_estimate',
+                            source_label: 'Manual',
+                          },
+                        ];
+                        const totals = sumMealItemsMacros(nextItems);
+                        setDraft({
+                          ...draft,
+                          items: nextItems,
+                          kcal: totals.kcal,
+                          protein_g: totals.protein_g,
+                          carbs_g: totals.carbs_g,
+                          fat_g: totals.fat_g,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 text-text-secondary hover:text-text-primary cursor-pointer"
+                    >
+                      <Plus className="size-3" /> Añadir
+                    </button>
+                  </div>
+                  {draft.items.map((item, idx) => (
+                    <div
+                      key={`${idx}-${item.source ?? 'ai'}`}
+                      className="rounded-sm border border-border-subtle bg-surface-1 p-2 flex flex-col gap-1.5"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <Input
+                          value={item.name}
+                          onChange={(e) => {
+                            const nextItems = (draft.items ?? []).map((it, i) =>
+                              i === idx ? { ...it, name: e.target.value } : it,
+                            );
+                            setDraft({ ...draft, items: nextItems });
+                          }}
+                          className="flex-1 min-h-[32px] text-[12px]"
+                        />
+                        <span className="px-1.5 py-0.5 rounded-xs border border-border-subtle bg-surface-2 text-[10px] font-mono text-text-muted shrink-0">
+                          {item.source_label ??
+                            (item.source ? MEAL_ITEM_SOURCE_LABELS[item.source] : 'IA')}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Quitar alimento"
+                          onClick={() => {
+                            const nextItems = (draft.items ?? []).filter((_, i) => i !== idx);
+                            const totals = sumMealItemsMacros(nextItems);
+                            setDraft({
+                              ...draft,
+                              items: nextItems,
+                              kcal: totals.kcal,
+                              protein_g: totals.protein_g,
+                              carbs_g: totals.carbs_g,
+                              fat_g: totals.fat_g,
+                            });
+                          }}
+                          className="p-1 text-status-danger hover:opacity-80 cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1 text-[10px]">
+                        <label className="flex flex-col gap-0.5 text-text-muted">
+                          <span>Cant.</span>
+                          <Input
+                            type="number"
+                            step="0.5"
+                            value={String(item.quantity ?? 1)}
+                            onChange={(e) => {
+                              const nextItems = (draft.items ?? []).map((it, i) =>
+                                i === idx
+                                  ? rescaleMealItemByQuantity(
+                                      it,
+                                      Number.parseFloat(e.target.value) || 0,
+                                    )
+                                  : it,
+                              );
+                              const totals = sumMealItemsMacros(nextItems);
+                              setDraft({
+                                ...draft,
+                                items: nextItems,
+                                kcal: totals.kcal,
+                                protein_g: totals.protein_g,
+                                carbs_g: totals.carbs_g,
+                                fat_g: totals.fat_g,
+                              });
+                            }}
+                            className="min-h-[30px] px-1.5 font-mono text-[11px]"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-text-muted">
+                          <span>g</span>
+                          <Input
+                            type="number"
+                            value={String(item.est_grams)}
+                            onChange={(e) => {
+                              const nextItems = (draft.items ?? []).map((it, i) =>
+                                i === idx
+                                  ? rescaleMealItemByGrams(
+                                      it,
+                                      Number.parseFloat(e.target.value) || 0,
+                                    )
+                                  : it,
+                              );
+                              const totals = sumMealItemsMacros(nextItems);
+                              setDraft({
+                                ...draft,
+                                items: nextItems,
+                                kcal: totals.kcal,
+                                protein_g: totals.protein_g,
+                                carbs_g: totals.carbs_g,
+                                fat_g: totals.fat_g,
+                              });
+                            }}
+                            className="min-h-[30px] px-1.5 font-mono text-[11px]"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-text-muted">
+                          <span>kcal</span>
+                          <Input
+                            type="number"
+                            value={String(item.kcal)}
+                            onChange={(e) => {
+                              const nextItems = (draft.items ?? []).map((it, i) =>
+                                i === idx
+                                  ? { ...it, kcal: Number.parseFloat(e.target.value) || 0 }
+                                  : it,
+                              );
+                              const totals = sumMealItemsMacros(nextItems);
+                              setDraft({
+                                ...draft,
+                                items: nextItems,
+                                kcal: totals.kcal,
+                                protein_g: totals.protein_g,
+                                carbs_g: totals.carbs_g,
+                                fat_g: totals.fat_g,
+                              });
+                            }}
+                            className="min-h-[30px] px-1.5 font-mono text-[11px]"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-text-muted">
+                          <span>P</span>
+                          <Input
+                            type="number"
+                            step="0.1"
+                            value={String(item.protein_g)}
+                            onChange={(e) => {
+                              const nextItems = (draft.items ?? []).map((it, i) =>
+                                i === idx
+                                  ? { ...it, protein_g: Number.parseFloat(e.target.value) || 0 }
+                                  : it,
+                              );
+                              const totals = sumMealItemsMacros(nextItems);
+                              setDraft({
+                                ...draft,
+                                items: nextItems,
+                                kcal: totals.kcal,
+                                protein_g: totals.protein_g,
+                                carbs_g: totals.carbs_g,
+                                fat_g: totals.fat_g,
+                              });
+                            }}
+                            className="min-h-[30px] px-1.5 font-mono text-[11px]"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-0.5 text-text-muted">
+                          <span>C</span>
+                          <Input
+                            type="number"
+                            step="0.1"
+                            value={String(item.carbs_g)}
+                            onChange={(e) => {
+                              const nextItems = (draft.items ?? []).map((it, i) =>
+                                i === idx
+                                  ? { ...it, carbs_g: Number.parseFloat(e.target.value) || 0 }
+                                  : it,
+                              );
+                              const totals = sumMealItemsMacros(nextItems);
+                              setDraft({
+                                ...draft,
+                                items: nextItems,
+                                kcal: totals.kcal,
+                                protein_g: totals.protein_g,
+                                carbs_g: totals.carbs_g,
+                                fat_g: totals.fat_g,
+                              });
+                            }}
+                            className="min-h-[30px] px-1.5 font-mono text-[11px]"
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : draft.kind === 'task' ? (
             <div className="grid grid-cols-2 gap-2.5">

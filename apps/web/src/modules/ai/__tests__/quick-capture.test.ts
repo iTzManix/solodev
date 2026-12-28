@@ -178,4 +178,51 @@ describe('modules/ai/server/quick-capture & transcribe', () => {
     });
     expect(bad.ok).toBe(false);
   });
+
+  test('validates multi-item meal quick-capture drafts', () => {
+    const sample = {
+      transcript: '2 panes marraqueta con queso y un café con leche',
+      confidence: 'high',
+      draft: {
+        kind: 'meal',
+        slot: 'breakfast',
+        label: 'Desayuno con marraqueta',
+        local_date: '2026-12-28',
+        kcal: 708,
+        protein_g: 31.8,
+        carbs_g: 87,
+        fat_g: 24.7,
+        is_clean_meal: false,
+        rule_one_third_ok: false,
+        items: [
+          {
+            name: 'Pan marraqueta',
+            quantity: 2,
+            unit: 'unidad',
+            est_grams: 140,
+            kcal: 380.8,
+            protein_g: 12.3,
+            carbs_g: 77.3,
+            fat_g: 2.0,
+          },
+          {
+            name: 'Café con leche',
+            quantity: 1,
+            unit: 'taza',
+            est_grams: 240,
+            kcal: 91.2,
+            protein_g: 4.3,
+            carbs_g: 7.7,
+            fat_g: 4.3,
+          },
+        ],
+        notes: '',
+      },
+    };
+    const parsed = quickCaptureModelResponseSchema.safeParse(sample);
+    expect(parsed.success).toBe(true);
+    if (parsed.success && parsed.data.draft.kind === 'meal') {
+      expect(parsed.data.draft.items?.length).toBe(2);
+    }
+  });
 });

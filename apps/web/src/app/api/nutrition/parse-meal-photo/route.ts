@@ -9,9 +9,11 @@ import { logger } from '@/shared/lib/logger';
 import { recordAiRequest } from '@/modules/ai/server/audit';
 import { createAiProvider } from '@/modules/ai/server/provider-factory';
 import { AI_HOURLY_LIMIT, checkAiRateLimit } from '@/modules/ai/server/rate-limit';
+import { readNutritionEnv } from '@/shared/config/env';
 import { MAX_MEAL_PHOTO_BYTES } from '@/modules/nutrition/lib/calculations';
 import { MEAL_SLOTS } from '@/modules/nutrition/schemas';
 import { parseMealPhotoBuffer } from '@/modules/nutrition/server/parse-meal-photo';
+import { loadUserFoodsWithServings } from '@/modules/nutrition/server/user-foods-loader';
 import type { MealSlot } from '@/modules/nutrition/types';
 
 function isSameOrigin(originHeader: string | null, hostHeader: string | null): boolean {
@@ -144,12 +146,18 @@ export async function POST(request: Request) {
     );
   }
 
+  const [userFoods] = await Promise.all([loadUserFoodsWithServings(dbClient)]);
+  const nutritionEnv = readNutritionEnv();
   const provider = createAiProvider({ aiEnabled: true });
   const parsed = await parseMealPhotoBuffer({
     provider,
     imageBytes: bytes,
     mimeType: detectedMime,
     slot,
+    userFoods,
+    usdaApiKey: nutritionEnv.usdaApiKey,
+    enableExternal: true,
+    enableWebLookup: true,
   });
 
   if (!parsed.ok) {

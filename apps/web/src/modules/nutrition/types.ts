@@ -121,6 +121,21 @@ export type NutritionOverviewPayload = {
   food_swaps: FoodSwapWithMeta[];
 };
 
+export type MealItemSource =
+  | 'local_db'
+  | 'common_catalog'
+  | 'usda'
+  | 'openfoodfacts'
+  | 'web_search'
+  | 'ai_estimate';
+
+export type MealItemPer100g = {
+  kcal: number;
+  protein_g: number;
+  carbs_g: number;
+  fat_g: number;
+};
+
 export type MealPhotoItem = {
   name: string;
   est_grams: number;
@@ -128,10 +143,22 @@ export type MealPhotoItem = {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  quantity?: number;
+  unit?: string;
+  portion_label?: string;
+  per_100g?: MealItemPer100g;
+  grams_per_unit?: number | null;
+  source?: MealItemSource;
+  source_label?: string;
+  source_url?: string | null;
+  food_id?: string | null;
+  is_clean?: boolean;
 };
 
 export type MealPhotoDraft = {
   meal_label: string;
+  slot?: MealSlot;
+  transcript?: string;
   items: MealPhotoItem[];
   total_kcal: number;
   total_protein_g: number;
@@ -141,6 +168,7 @@ export type MealPhotoDraft = {
   rule_one_third_ok: boolean;
   confidence: 'low' | 'medium' | 'high';
   notes: string;
+  sources_used?: MealItemSource[];
 };
 
 export type MacroTotals = {
