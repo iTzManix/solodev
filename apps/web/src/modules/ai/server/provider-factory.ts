@@ -26,6 +26,7 @@ export function createAiProvider(options: {
       apiKey: env.GEMINI_API_KEY,
       primaryModel,
       fallbackModel,
+      minimalThinking: tier === 'fast',
       fetchImpl: options.fetchImpl,
     });
   }

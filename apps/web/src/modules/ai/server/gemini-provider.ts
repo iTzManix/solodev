@@ -9,7 +9,7 @@ import type {
 } from '@/modules/ai/types';
 
 const GEMINI_API_HOST = 'https://generativelanguage.googleapis.com/v1beta/models/';
-const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_TIMEOUT_MS = 18_000;
 const FALLBACK_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
 
 type GeminiResponsePayload = {
@@ -30,17 +30,30 @@ type GeminiPart =
   | { text: string }
   | { inlineData: { mimeType: string; data: string } };
 
+function unwrapSingleObjectArray(parsed: unknown): unknown {
+  if (
+    Array.isArray(parsed) &&
+    parsed.length === 1 &&
+    parsed[0] !== null &&
+    typeof parsed[0] === 'object' &&
+    !Array.isArray(parsed[0])
+  ) {
+    return parsed[0];
+  }
+  return parsed;
+}
+
 export function extractJsonFromModelText(rawText: string): unknown {
   const trimmed = rawText.trim();
   const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(trimmed);
   const candidate = fenced && fenced[1] ? fenced[1].trim() : trimmed;
   try {
-    return JSON.parse(candidate) as unknown;
+    return unwrapSingleObjectArray(JSON.parse(candidate) as unknown);
   } catch {
     const firstBrace = candidate.indexOf('{');
     const lastBrace = candidate.lastIndexOf('}');
     if (firstBrace >= 0 && lastBrace > firstBrace) {
-      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as unknown;
+      return unwrapSingleObjectArray(JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as unknown);
     }
     throw new SyntaxError('No valid JSON object found in model output');
   }
@@ -54,6 +67,7 @@ export class GeminiProvider implements AiProvider {
       apiKey: string;
       primaryModel: string;
       fallbackModel: string;
+      minimalThinking?: boolean;
       fetchImpl?: typeof fetch;
     },
   ) {}
@@ -116,6 +130,7 @@ export class GeminiProvider implements AiProvider {
     emptyMessage: string;
   }): Promise<AiJsonResult> {
     const startedAt = Date.now();
+    const deadline = startedAt + params.timeoutMs;
     const models = [this.options.primaryModel];
     if (
       this.options.fallbackModel &&
@@ -127,10 +142,24 @@ export class GeminiProvider implements AiProvider {
     let lastFailure: AiVisionJsonFailure | null = null;
 
     for (let i = 0; i < models.length; i += 1) {
+      const remainingMs = deadline - Date.now();
+      if (i > 0 && remainingMs < 2_500) {
+        break;
+      }
+      const attemptTimeoutMs =
+        i === 0 && models.length > 1
+          ? Math.min(11_000, Math.max(3_000, remainingMs))
+          : Math.max(3_000, remainingMs);
+
       const model = models[i] ?? this.options.primaryModel;
       const isFallback = i > 0;
 
-      const attempt = await this.callModel(model, params, startedAt, isFallback);
+      const attempt = await this.callModel(
+        model,
+        { ...params, timeoutMs: attemptTimeoutMs },
+        startedAt,
+        isFallback,
+      );
       if (attempt.ok) {
         return attempt;
       }
@@ -206,6 +235,9 @@ export class GeminiProvider implements AiProvider {
             temperature: params.temperature,
             responseMimeType: 'application/json',
             maxOutputTokens: params.maxOutputTokens,
+            ...(this.options.minimalThinking && model.startsWith('gemini-3')
+              ? { thinkingConfig: { thinkingLevel: 'minimal' } }
+              : {}),
           },
         }),
         signal: controller.signal,

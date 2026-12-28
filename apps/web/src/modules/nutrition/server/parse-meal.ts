@@ -1,6 +1,6 @@
 import type { AiProvider, AiVisionJsonFailure, AllowedAudioMime } from '@/modules/ai';
 import { sumMealItemsMacros } from '@/modules/nutrition/lib/calculations';
-import { mealAiRawSchema } from '@/modules/nutrition/schemas';
+import { mealAiRawSchema, sanitizeRawMealPayload } from '@/modules/nutrition/schemas';
 import { enrichMealItems } from '@/modules/nutrition/server/enrich-meal-items';
 import type { FoodWithServings, MealPhotoDraft, MealSlot } from '@/modules/nutrition/types';
 
@@ -62,8 +62,9 @@ async function finalizeMealDraft(params: {
   fetchImpl?: typeof fetch;
   enableExternal?: boolean;
   enableWebLookup?: boolean;
+  budgetMs?: number;
 }): Promise<ParseMealResult> {
-  const parsed = mealAiRawSchema.safeParse(params.rawData);
+  const parsed = mealAiRawSchema.safeParse(sanitizeRawMealPayload(params.rawData));
   if (!parsed.success) {
     return {
       ok: false,
@@ -89,6 +90,7 @@ async function finalizeMealDraft(params: {
     fetchImpl: params.fetchImpl,
     enableExternal: params.enableExternal,
     enableWebLookup: params.enableWebLookup,
+    budgetMs: params.budgetMs,
   });
 
   const totals = sumMealItemsMacros(enriched.items);
@@ -123,6 +125,7 @@ export async function parseMealFromText(options: {
   fetchImpl?: typeof fetch;
   enableExternal?: boolean;
   enableWebLookup?: boolean;
+  budgetMs?: number;
 }): Promise<ParseMealResult> {
   const result = await options.provider.generateTextJson({
     feature: 'nutrition_parse_meal_text',
@@ -130,7 +133,7 @@ export async function parseMealFromText(options: {
     userPrompt: `Comida descrita por el usuario:\n${options.text}`,
     maxOutputTokens: 2500,
     temperature: 0.1,
-    timeoutMs: 22_000,
+    timeoutMs: 15_000,
   });
 
   if (!result.ok) {
@@ -168,6 +171,7 @@ export async function parseMealFromAudio(options: {
   fetchImpl?: typeof fetch;
   enableExternal?: boolean;
   enableWebLookup?: boolean;
+  budgetMs?: number;
 }): Promise<ParseMealResult> {
   const audioBase64 = Buffer.from(options.audioBytes).toString('base64');
 
@@ -179,7 +183,7 @@ export async function parseMealFromAudio(options: {
     audioBase64,
     mimeType: options.mimeType,
     maxOutputTokens: 2500,
-    timeoutMs: 25_000,
+    timeoutMs: 15_000,
   });
 
   if (!result.ok) {

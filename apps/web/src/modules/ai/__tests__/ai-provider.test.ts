@@ -17,6 +17,44 @@ describe('modules/ai', () => {
     expect(extractJsonFromModelText('```json\n{"title":"Push"}\n```')).toEqual({
       title: 'Push',
     });
+    expect(extractJsonFromModelText('[{"ok":true}]')).toEqual({ ok: true });
+  });
+
+  test('GeminiProvider sends minimal thinkingConfig for fast Gemini 3 models', async () => {
+    let sentBody = '';
+    const mockFetch: typeof fetch = async (_input, init) => {
+      sentBody = String(init?.body ?? '');
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiProvider({
+      apiKey: 'test-gemini-key-12345',
+      primaryModel: 'gemini-3.1-flash-lite',
+      fallbackModel: 'gemini-3.5-flash-lite',
+      minimalThinking: true,
+      fetchImpl: mockFetch,
+    });
+
+    const result = await provider.generateAudioJson({
+      feature: 'nutrition_parse_meal_audio',
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+      audioBase64: 'AAAA',
+      mimeType: 'audio/wav',
+      timeoutMs: 15_000,
+    });
+
+    expect(result.ok).toBe(true);
+    const parsedBody = JSON.parse(sentBody) as {
+      generationConfig?: { thinkingConfig?: { thinkingLevel?: string } };
+    };
+    expect(parsedBody.generationConfig?.thinkingConfig?.thinkingLevel).toBe('minimal');
   });
 
   test('GeminiProvider calls primary model with x-goog-api-key header', async () => {

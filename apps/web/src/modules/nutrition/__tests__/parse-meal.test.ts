@@ -368,4 +368,85 @@ describe('nutrition/server multi-item meal parsing & enrichment', () => {
     expect(res.draft.items[0]?.source).toBe('common_catalog');
     expect(res.draft.items[0]?.kcal).toBe(190.4);
   });
+
+  test('sanitizes ml quantities > 100 and enriches user exact Bolivian breakfast from common catalog', async () => {
+    const provider = createStubProvider({
+      text: () => [
+        {
+          transcript: '2 vasos de 560 ml con api morado, 2 marraquetas, 1 sandwich de huevo',
+          meal_label: 'Desayuno boliviano',
+          slot: 'desayuno',
+          items: [
+            {
+              name: 'Api morado',
+              quantity: 1120,
+              unit: 'ml',
+              portion_label: '2 vasos de 560 ml',
+              est_grams: 1120,
+              explicit_grams: false,
+              search_query_es: 'api morado',
+              kcal: 1008,
+              protein_g: 4.5,
+              carbs_g: 246.4,
+              fat_g: 1.1,
+              is_clean: false,
+            },
+            {
+              name: 'Pan marraqueta',
+              quantity: 2,
+              unit: 'unidad',
+              est_grams: 140,
+              explicit_grams: false,
+              search_query_es: 'pan marraqueta',
+              kcal: 381,
+              protein_g: 12.3,
+              carbs_g: 77.3,
+              fat_g: 2,
+              is_clean: false,
+            },
+            {
+              name: 'Sandwich de huevo',
+              quantity: 1,
+              unit: 'unidad',
+              est_grams: 120,
+              explicit_grams: false,
+              search_query_es: 'sandwich de huevo',
+              kcal: 280,
+              protein_g: 12,
+              carbs_g: 28,
+              fat_g: 14,
+              is_clean: false,
+            },
+          ],
+          is_clean_meal: false,
+          rule_one_third_ok: null,
+          confidence: 'alta',
+          notes: null,
+        },
+      ],
+    });
+
+    const res = await parseMealFromText({
+      provider,
+      text: '2 vasos de 560 ml con api morado, 2 marraquetas, 1 sandwich de huevo',
+      enableExternal: false,
+      enableWebLookup: false,
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.draft.slot).toBe('breakfast');
+    expect(res.draft.items.length).toBe(3);
+
+    // Api morado preserves explicit 1120 ml/g with 1:1 grams_per_unit
+    expect(res.draft.items[0]?.source).toBe('common_catalog');
+    expect(res.draft.items[0]?.est_grams).toBe(1120);
+    expect(res.draft.items[0]?.grams_per_unit).toBe(1);
+
+    // Marraqueta and Sándwich de huevo both hit common_catalog
+    expect(res.draft.items[1]?.source).toBe('common_catalog');
+    expect(res.draft.items[1]?.est_grams).toBe(140);
+    expect(res.draft.items[2]?.source).toBe('common_catalog');
+    expect(res.draft.items[2]?.est_grams).toBe(140);
+  });
 });

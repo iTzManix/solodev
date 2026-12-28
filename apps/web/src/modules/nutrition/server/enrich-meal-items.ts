@@ -147,11 +147,14 @@ function buildEnrichedItem(params: {
   const grams = useServing
     ? roundOne(qty * (params.servingGrams as number))
     : roundOne(params.raw.est_grams > 0 ? params.raw.est_grams : 100);
-  const gramsPerUnit = useServing
-    ? roundOne(params.servingGrams as number)
-    : grams > 0 && qty > 0
-      ? roundOne(grams / qty)
-      : null;
+  const gramsPerUnit =
+    isGramUnit(unit) && Math.abs(qty - grams) <= 1
+      ? 1
+      : useServing
+        ? roundOne(params.servingGrams as number)
+        : grams > 0 && qty > 0
+          ? roundOne(grams / qty)
+          : null;
 
   const scaled = scaleFromPer100g(params.per100, grams);
   const portionLabel =
@@ -199,11 +202,13 @@ export async function enrichMealItems(params: {
   fetchImpl?: typeof fetch;
   enableExternal?: boolean;
   enableWebLookup?: boolean;
+  budgetMs?: number;
 }): Promise<{ items: MealPhotoItem[]; sourcesUsed: MealItemSource[] }> {
   const rawList = params.rawItems.slice(0, MAX_ITEMS_TO_ENRICH);
   const userFoods = params.userFoods ?? [];
   const enableExternal = params.enableExternal ?? Boolean(params.usdaApiKey || params.fetchImpl);
   const enableWebLookup = params.enableWebLookup ?? true;
+  const deadline = Date.now() + (params.budgetMs ?? 7_500);
 
   const resolved: Array<MealPhotoItem | null> = new Array(rawList.length).fill(null);
   const pendingExternal: number[] = [];
@@ -257,12 +262,14 @@ export async function enrichMealItems(params: {
     pendingExternal.push(i);
   }
 
-  // Layer 3: Open Food Facts & USDA (in parallel across unmatched items)
+  // Layer 3: Open Food Facts & USDA (in parallel across unmatched items, single fast call per source)
   const pendingWeb: number[] = [];
-  if (enableExternal && pendingExternal.length > 0) {
+  const extRemaining = deadline - Date.now();
+  if (enableExternal && pendingExternal.length > 0 && extRemaining >= 1_800) {
     const foodProvider = new CompositeFoodProvider({
       usdaApiKey: params.usdaApiKey ?? 'DEMO_KEY',
       fetchImpl: params.fetchImpl,
+      timeoutMs: Math.min(3_000, extRemaining),
     });
 
     await Promise.all(
@@ -272,7 +279,7 @@ export async function enrichMealItems(params: {
         const qEn = raw.search_query_en?.trim() || raw.name;
 
         const [offRes, usdaRes] = await Promise.allSettled([
-          foodProvider.searchExternal(qEs, 'openfoodfacts'),
+          foodProvider.searchExternal(qEs, 'openfoodfacts', { countryCode: null }),
           params.usdaApiKey
             ? foodProvider.searchExternal(qEn, 'usda')
             : Promise.resolve({ usda: [], off: [], warnings: [] }),
@@ -311,8 +318,11 @@ export async function enrichMealItems(params: {
     pendingWeb.push(...pendingExternal);
   }
 
-  // Layer 4: Free internet lookup (batched snippets -> 1 LLM extraction call)
-  if (enableWebLookup && pendingWeb.length > 0 && params.provider.name !== 'none') {
+  // Layer 4: Free internet lookup (batched snippets -> 1 LLM extraction call, bounded by remaining deadline)
+  const webRemaining = deadline - Date.now();
+  if (enableWebLookup && pendingWeb.length > 0 && params.provider.name !== 'none' && webRemaining >= 4_000) {
+    const snippetTimeoutMs = Math.min(2_200, Math.max(1_000, Math.floor(webRemaining * 0.4)));
+    const llmTimeoutMs = Math.min(4_500, Math.max(2_000, webRemaining - 2_000));
     const webMatches = await lookupFoodsOnWeb({
       items: pendingWeb.map((idx) => {
         const raw = rawList[idx]!;
@@ -326,6 +336,8 @@ export async function enrichMealItems(params: {
       }),
       provider: params.provider,
       fetchImpl: params.fetchImpl,
+      snippetTimeoutMs,
+      llmTimeoutMs,
     }).catch(() => new Map());
 
     for (const idx of pendingWeb) {

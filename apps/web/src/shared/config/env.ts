@@ -83,7 +83,7 @@ const aiEnvSchema = z.object({
   GEMINI_API_KEY: z.string().trim().min(10).optional(),
   GEMINI_MODEL_PRIMARY: modelIdSchema.default('gemini-3.1-flash-lite'),
   GEMINI_MODEL_REASONING: modelIdSchema.default('gemini-helium'),
-  GEMINI_MODEL_FALLBACK: modelIdSchema.default('gemini-helium'),
+  GEMINI_MODEL_FALLBACK: modelIdSchema.default('gemini-3.5-flash-lite'),
   OPENROUTER_API_KEY: z.string().trim().min(10).optional(),
   OPENROUTER_MODEL_VISION: modelIdSchema.default('google/gemma-3-27b-it:free'),
 });
@@ -111,7 +111,7 @@ export function readAiEnv(): AiEnv {
     GEMINI_API_KEY: undefined,
     GEMINI_MODEL_PRIMARY: 'gemini-3.1-flash-lite',
     GEMINI_MODEL_REASONING: 'gemini-helium',
-    GEMINI_MODEL_FALLBACK: 'gemini-helium',
+    GEMINI_MODEL_FALLBACK: 'gemini-3.5-flash-lite',
     OPENROUTER_API_KEY: undefined,
     OPENROUTER_MODEL_VISION: 'google/gemma-3-27b-it:free',
   };

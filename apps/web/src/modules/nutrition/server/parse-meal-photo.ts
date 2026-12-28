@@ -1,6 +1,6 @@
 import type { AiProvider, AiVisionJsonFailure, AllowedImageMime } from '@/modules/ai';
 import { sumMealItemsMacros } from '@/modules/nutrition/lib/calculations';
-import { mealPhotoAiRawSchema } from '@/modules/nutrition/schemas';
+import { mealPhotoAiRawSchema, sanitizeRawMealPayload } from '@/modules/nutrition/schemas';
 import { enrichMealItems } from '@/modules/nutrition/server/enrich-meal-items';
 import type { FoodWithServings, MealPhotoDraft, MealSlot } from '@/modules/nutrition/types';
 
@@ -50,6 +50,7 @@ export async function parseMealPhotoBuffer(options: {
   fetchImpl?: typeof fetch;
   enableExternal?: boolean;
   enableWebLookup?: boolean;
+  budgetMs?: number;
 }): Promise<ParseMealPhotoResult> {
   const base64 = Buffer.from(options.imageBytes).toString('base64');
 
@@ -60,14 +61,14 @@ export async function parseMealPhotoBuffer(options: {
     imageBase64: base64,
     mimeType: options.mimeType,
     maxOutputTokens: 2048,
-    timeoutMs: 22_000,
+    timeoutMs: 15_000,
   });
 
   if (!result.ok) {
     return { ok: false, failure: result };
   }
 
-  const parsed = mealPhotoAiRawSchema.safeParse(result.data);
+  const parsed = mealPhotoAiRawSchema.safeParse(sanitizeRawMealPayload(result.data));
   if (!parsed.success) {
     return {
       ok: false,
@@ -93,6 +94,7 @@ export async function parseMealPhotoBuffer(options: {
     fetchImpl: options.fetchImpl,
     enableExternal: options.enableExternal ?? Boolean(options.usdaApiKey || options.fetchImpl),
     enableWebLookup: options.enableWebLookup ?? Boolean(options.usdaApiKey || options.fetchImpl),
+    budgetMs: options.budgetMs,
   });
 
   const totals = sumMealItemsMacros(enriched.items);

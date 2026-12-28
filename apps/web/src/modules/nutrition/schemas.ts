@@ -165,7 +165,7 @@ export const mealPhotoItemRawSchema = z.object({
   protein_g: z.coerce.number().finite().min(0).max(400),
   carbs_g: z.coerce.number().finite().min(0).max(600),
   fat_g: z.coerce.number().finite().min(0).max(400),
-  quantity: z.coerce.number().finite().gt(0).max(100).optional(),
+  quantity: z.coerce.number().finite().gt(0).max(10000).optional(),
   unit: z.string().trim().max(40).optional(),
   portion_label: z.string().trim().max(120).optional(),
   search_query_es: z.string().trim().max(120).optional(),
@@ -188,3 +188,107 @@ export const mealPhotoAiRawSchema = z.object({
 });
 
 export const mealAiRawSchema = mealPhotoAiRawSchema;
+
+const SPANISH_SLOT_MAP: Record<string, (typeof MEAL_SLOTS)[number]> = {
+  breakfast: 'breakfast',
+  desayuno: 'breakfast',
+  lunch: 'lunch',
+  almuerzo: 'lunch',
+  comida: 'lunch',
+  dinner: 'dinner',
+  cena: 'dinner',
+  snack: 'snack',
+  merienda: 'snack',
+  colacion: 'snack',
+  'colación': 'snack',
+  'oncedía': 'snack',
+};
+
+const GRAM_OR_ML_UNITS = new Set(['g', 'gr', 'gramo', 'gramos', 'ml', 'cc']);
+
+function clampNum(val: unknown, min: number, max: number, fallback: number): number {
+  const num = typeof val === 'number' ? val : Number.parseFloat(String(val ?? ''));
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, num));
+}
+
+function cleanOptionalStr(val: unknown, maxLen: number): string | undefined {
+  if (val === null || val === undefined) return undefined;
+  const s = String(val).trim();
+  if (!s || s === 'null') return undefined;
+  return s.slice(0, maxLen);
+}
+
+/**
+ * Normalizes minor Gemini output quirks (array wrapper, null strings, Spanish slot labels,
+ * quantity in ml/g > 100, slightly out-of-range numbers) before strict Zod validation.
+ */
+export function sanitizeRawMealPayload(raw: unknown): unknown {
+  const root =
+    Array.isArray(raw) && raw.length > 0 && raw[0] && typeof raw[0] === 'object'
+      ? (raw[0] as Record<string, unknown>)
+      : raw && typeof raw === 'object'
+        ? (raw as Record<string, unknown>)
+        : raw;
+
+  if (!root || typeof root !== 'object') return root;
+  const obj = root as Record<string, unknown>;
+
+  const rawSlot = typeof obj.slot === 'string' ? obj.slot.trim().toLowerCase() : '';
+  const slot = SPANISH_SLOT_MAP[rawSlot];
+
+  const rawConf = typeof obj.confidence === 'string' ? obj.confidence.trim().toLowerCase() : '';
+  const confidence =
+    rawConf === 'high' || rawConf === 'alta'
+      ? 'high'
+      : rawConf === 'low' || rawConf === 'baja'
+        ? 'low'
+        : 'medium';
+
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const sanitizedItems = rawItems
+    .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    .slice(0, 20)
+    .map((item) => {
+      const unit = cleanOptionalStr(item.unit, 40) ?? 'porción';
+      const unitNorm = unit.toLowerCase();
+      const isGramOrMl = GRAM_OR_ML_UNITS.has(unitNorm);
+      const rawQty = item.quantity !== undefined && item.quantity !== null
+        ? clampNum(item.quantity, 0.01, 10000, 1)
+        : 1;
+      let estGrams = clampNum(item.est_grams, 1, 5000, 100);
+      let explicitGrams = typeof item.explicit_grams === 'boolean' ? item.explicit_grams : undefined;
+
+      if (isGramOrMl && rawQty > 1) {
+        explicitGrams = true;
+        estGrams = Math.min(5000, Math.max(estGrams, rawQty));
+      }
+
+      return {
+        name: cleanOptionalStr(item.name, 160) ?? 'Alimento',
+        est_grams: estGrams,
+        kcal: clampNum(item.kcal, 0, 5000, 0),
+        protein_g: clampNum(item.protein_g, 0, 400, 0),
+        carbs_g: clampNum(item.carbs_g, 0, 600, 0),
+        fat_g: clampNum(item.fat_g, 0, 400, 0),
+        quantity: rawQty,
+        unit,
+        portion_label: cleanOptionalStr(item.portion_label, 120),
+        search_query_es: cleanOptionalStr(item.search_query_es, 120),
+        search_query_en: cleanOptionalStr(item.search_query_en, 120),
+        explicit_grams: explicitGrams,
+        is_clean: typeof item.is_clean === 'boolean' ? item.is_clean : undefined,
+      };
+    });
+
+  return {
+    meal_label: cleanOptionalStr(obj.meal_label, 160) ?? 'Comida analizada',
+    ...(slot ? { slot } : {}),
+    transcript: cleanOptionalStr(obj.transcript, 2000) ?? '',
+    items: sanitizedItems,
+    is_clean_meal: typeof obj.is_clean_meal === 'boolean' ? obj.is_clean_meal : true,
+    rule_one_third_ok: typeof obj.rule_one_third_ok === 'boolean' ? obj.rule_one_third_ok : false,
+    confidence,
+    notes: cleanOptionalStr(obj.notes, 400) ?? '',
+  };
+}

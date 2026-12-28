@@ -83,6 +83,8 @@ object CommonFoodsCatalog {
     item("tostada", "Tostada de pan", "Pan", 313.0, 10.5, 58.0, 3.9, false, "1 rebanada (25g)", 25.0, "tostada pan tostado desayuno"),
     item("pan_integral", "Pan integral molde", "Pan", 247.0, 12.5, 41.3, 3.4, true, "2 rebanadas (60g)", 60.0, "tostada"),
     item("tortilla_trigo", "Tortilla de trigo", "Pan", 304.0, 8.0, 50.5, 7.6, false, "1 unidad (45g)", 45.0, "rap wrap"),
+    item("sandwich_huevo", "Sándwich de huevo", "Desayuno", 215.0, 10.5, 24.5, 8.2, false, "1 unidad (140g)", 140.0, "sandwich pan huevo marraqueta desayuno Bolivia"),
+    item("sandwich_queso", "Sándwich de queso", "Desayuno", 280.0, 12.5, 36.0, 9.2, false, "1 unidad (110g)", 110.0, "sandwich pan queso marraqueta desayuno Bolivia"),
     item("bunuelo", "Buñuelo", "Desayuno", 330.0, 6.2, 44.0, 14.5, false, "1 unidad (60g)", 60.0, "bunuelo Bolivia desayuno api miel"),
     item("api_morado", "Api morado", "Desayuno", 86.0, 0.9, 20.5, 0.2, false, "1 taza (280g)", 280.0, "api maiz morado Bolivia desayuno"),
     item("pastel_queso", "Pastel de queso boliviano", "Desayuno", 325.0, 8.5, 34.0, 17.5, false, "1 unidad (95g)", 95.0, "pastel frito queso Bolivia api"),

@@ -26,7 +26,7 @@ const transactionDraftSchema = z.object({
 
 const quickCaptureMealItemRawSchema = z.object({
   name: z.string().trim().min(1).max(160),
-  quantity: z.coerce.number().finite().gt(0).max(100).optional(),
+  quantity: z.coerce.number().finite().gt(0).max(10000).optional(),
   unit: z.string().trim().max(40).optional(),
   portion_label: z.string().trim().max(120).optional(),
   est_grams: z.coerce.number().finite().min(1).max(5000).default(100),
@@ -139,6 +139,57 @@ function bytesToBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64');
 }
 
+function sanitizeQuickCapturePayload(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const obj = raw as Record<string, unknown>;
+  const draft = obj.draft;
+  if (!draft || typeof draft !== 'object') return raw;
+  const d = draft as Record<string, unknown>;
+  if (d.kind !== 'meal') return raw;
+
+  const gramUnits = new Set(['g', 'gr', 'gramo', 'gramos', 'ml', 'cc']);
+  const items = Array.isArray(d.items)
+    ? d.items
+        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
+        .slice(0, 20)
+        .map((it) => {
+          const unit = typeof it.unit === 'string' && it.unit.trim() ? it.unit.trim().slice(0, 40) : 'porción';
+          const qtyNum = typeof it.quantity === 'number' ? it.quantity : Number.parseFloat(String(it.quantity ?? '1'));
+          const safeQty = Number.isFinite(qtyNum) && qtyNum > 0 ? Math.min(10000, qtyNum) : 1;
+          const gramsNum = typeof it.est_grams === 'number' ? it.est_grams : Number.parseFloat(String(it.est_grams ?? '100'));
+          let estGrams = Number.isFinite(gramsNum) && gramsNum >= 1 ? Math.min(5000, gramsNum) : 100;
+          let explicitGrams = typeof it.explicit_grams === 'boolean' ? it.explicit_grams : undefined;
+          if (gramUnits.has(unit.toLowerCase()) && safeQty > 1) {
+            explicitGrams = true;
+            estGrams = Math.min(5000, Math.max(estGrams, safeQty));
+          }
+          return {
+            name: typeof it.name === 'string' && it.name.trim() ? it.name.trim().slice(0, 160) : 'Alimento',
+            quantity: safeQty,
+            unit,
+            portion_label: typeof it.portion_label === 'string' ? it.portion_label.trim().slice(0, 120) : undefined,
+            est_grams: estGrams,
+            explicit_grams: explicitGrams,
+            search_query_es: typeof it.search_query_es === 'string' ? it.search_query_es.trim().slice(0, 120) : undefined,
+            search_query_en: typeof it.search_query_en === 'string' ? it.search_query_en.trim().slice(0, 120) : undefined,
+            kcal: Math.min(5000, Math.max(0, Number(it.kcal) || 0)),
+            protein_g: Math.min(400, Math.max(0, Number(it.protein_g) || 0)),
+            carbs_g: Math.min(600, Math.max(0, Number(it.carbs_g) || 0)),
+            fat_g: Math.min(400, Math.max(0, Number(it.fat_g) || 0)),
+            is_clean: typeof it.is_clean === 'boolean' ? it.is_clean : undefined,
+          };
+        })
+    : undefined;
+
+  return {
+    ...obj,
+    draft: {
+      ...d,
+      ...(items ? { items } : {}),
+    },
+  };
+}
+
 export async function parseQuickCaptureText(params: {
   provider: AiProvider;
   text: string;
@@ -164,11 +215,12 @@ export async function parseQuickCaptureText(params: {
     userPrompt: `Entrada del usuario:\n${params.text}`,
     maxOutputTokens: 1500,
     temperature: 0.1,
+    timeoutMs: 15_000,
   });
 
   if (!res.ok) return { ok: false, failure: res };
 
-  const validated = quickCaptureModelResponseSchema.safeParse(res.data);
+  const validated = quickCaptureModelResponseSchema.safeParse(sanitizeQuickCapturePayload(res.data));
   if (!validated.success) {
     return {
       ok: false,
@@ -227,11 +279,12 @@ export async function parseQuickCaptureAudio(params: {
     audioBase64: bytesToBase64(params.audioBytes),
     mimeType: params.mimeType,
     maxOutputTokens: 2048,
+    timeoutMs: 15_000,
   });
 
   if (!res.ok) return { ok: false, failure: res };
 
-  const validated = quickCaptureModelResponseSchema.safeParse(res.data);
+  const validated = quickCaptureModelResponseSchema.safeParse(sanitizeQuickCapturePayload(res.data));
   if (!validated.success) {
     return {
       ok: false,

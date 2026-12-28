@@ -39,9 +39,10 @@ async function fetchJsonWithTimeout(
   fetchImpl: typeof fetch,
   url: string,
   init: RequestInit = {},
+  timeoutMs = PROVIDER_TIMEOUT_MS,
 ): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, {
       ...init,
@@ -164,25 +165,32 @@ export class UsdaProvider implements FoodProvider {
   readonly source = 'usda' as const;
   private readonly apiKey: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
 
-  constructor(options: { apiKey: string; fetchImpl?: typeof fetch }) {
+  constructor(options: { apiKey: string; fetchImpl?: typeof fetch; timeoutMs?: number }) {
     this.apiKey = options.apiKey;
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
   }
 
   async search(query: string, limit = 10): Promise<NormalizedFoodCandidate[]> {
     const url = new URL(USDA_SEARCH_URL);
     url.searchParams.set('api_key', this.apiKey);
 
-    const payload = (await fetchJsonWithTimeout(this.fetchImpl, url.toString(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        query,
-        pageSize: Math.max(1, Math.min(20, limit)),
-        dataType: ['Foundation', 'SR Legacy', 'Survey (FNDDS)', 'Branded'],
-      }),
-    })) as { foods?: UsdaFoodRaw[] };
+    const payload = (await fetchJsonWithTimeout(
+      this.fetchImpl,
+      url.toString(),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query,
+          pageSize: Math.max(1, Math.min(20, limit)),
+          dataType: ['Foundation', 'SR Legacy', 'Survey (FNDDS)', 'Branded'],
+        }),
+      },
+      this.timeoutMs,
+    )) as { foods?: UsdaFoodRaw[] };
 
     const rawFoods = Array.isArray(payload.foods) ? payload.foods : [];
     const dataTypeRank = (dt?: string) => {
@@ -277,9 +285,11 @@ function normalizeOffProduct(raw: OffProductRaw): NormalizedFoodCandidate | null
 export class OpenFoodFactsProvider implements FoodProvider {
   readonly source = 'openfoodfacts' as const;
   private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
 
-  constructor(options: { fetchImpl?: typeof fetch } = {}) {
+  constructor(options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? PROVIDER_TIMEOUT_MS;
   }
 
   async search(
@@ -325,9 +335,14 @@ export class OpenFoodFactsProvider implements FoodProvider {
       'code,product_name,product_name_es,brands,categories,nutriscore_grade,serving_size,serving_quantity,nutriments',
     );
 
-    const payload = (await fetchJsonWithTimeout(this.fetchImpl, url.toString(), {
-      headers: { 'User-Agent': 'solodev-pwa/1.0 (personal productivity app)' },
-    })) as { products?: OffProductRaw[] };
+    const payload = (await fetchJsonWithTimeout(
+      this.fetchImpl,
+      url.toString(),
+      {
+        headers: { 'User-Agent': 'solodev-pwa/1.0 (personal productivity app)' },
+      },
+      this.timeoutMs,
+    )) as { products?: OffProductRaw[] };
 
     const products = Array.isArray(payload.products) ? payload.products : [];
     const results: NormalizedFoodCandidate[] = [];
@@ -357,14 +372,22 @@ export class CompositeFoodProvider {
   private readonly usda: UsdaProvider;
   private readonly off: OpenFoodFactsProvider;
 
-  constructor(options: { usdaApiKey: string; fetchImpl?: typeof fetch }) {
-    this.usda = new UsdaProvider({ apiKey: options.usdaApiKey, fetchImpl: options.fetchImpl });
-    this.off = new OpenFoodFactsProvider({ fetchImpl: options.fetchImpl });
+  constructor(options: { usdaApiKey: string; fetchImpl?: typeof fetch; timeoutMs?: number }) {
+    this.usda = new UsdaProvider({
+      apiKey: options.usdaApiKey,
+      fetchImpl: options.fetchImpl,
+      timeoutMs: options.timeoutMs,
+    });
+    this.off = new OpenFoodFactsProvider({
+      fetchImpl: options.fetchImpl,
+      timeoutMs: options.timeoutMs,
+    });
   }
 
   async searchExternal(
     query: string,
     source: 'all' | 'usda' | 'openfoodfacts' = 'all',
+    options?: { countryCode?: string | null },
   ): Promise<{
     usda: NormalizedFoodCandidate[];
     off: NormalizedFoodCandidate[];
@@ -380,7 +403,7 @@ export class CompositeFoodProvider {
     }
     if (source === 'all' || source === 'openfoodfacts') {
       tasks.push(
-        this.off.search(query, 8).then((items) => ({ kind: 'off', items })),
+        this.off.search(query, 8, options).then((items) => ({ kind: 'off', items })),
       );
     }
 

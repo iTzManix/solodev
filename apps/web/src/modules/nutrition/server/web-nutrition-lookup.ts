@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { AiProvider } from '@/modules/ai';
 import { sanitizeSafeUrl } from '@/shared/lib/security';
 
-const LOOKUP_TIMEOUT_MS = 4000;
+const DEFAULT_SNIPPET_TIMEOUT_MS = 2_500;
+const DEFAULT_LLM_TIMEOUT_MS = 5_000;
 const MAX_RESPONSE_BYTES = 350_000;
 const MAX_SNIPPETS_PER_ITEM = 3;
 
@@ -89,9 +90,10 @@ async function fetchTextWithTimeout(
   fetchImpl: typeof fetch,
   url: string,
   headers: Record<string, string> = {},
+  timeoutMs = DEFAULT_SNIPPET_TIMEOUT_MS,
 ): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetchImpl(url, {
       method: 'GET',
@@ -116,6 +118,7 @@ async function fetchWikipediaSnippets(
   fetchImpl: typeof fetch,
   lang: 'es' | 'en',
   query: string,
+  timeoutMs: number,
 ): Promise<WebSnippet[]> {
   const suffix = lang === 'es' ? ' calorias nutricion' : ' nutrition calories';
   const url = new URL(`https://${lang}.wikipedia.org/w/api.php`);
@@ -125,7 +128,7 @@ async function fetchWikipediaSnippets(
   url.searchParams.set('srlimit', '2');
   url.searchParams.set('format', 'json');
 
-  const raw = await fetchTextWithTimeout(fetchImpl, url.toString());
+  const raw = await fetchTextWithTimeout(fetchImpl, url.toString(), {}, timeoutMs);
   if (!raw) return [];
 
   try {
@@ -153,10 +156,11 @@ async function fetchWikipediaSnippets(
 async function fetchDuckDuckGoSnippets(
   fetchImpl: typeof fetch,
   query: string,
+  timeoutMs: number,
 ): Promise<WebSnippet[]> {
   const q = `${query} calorias proteinas carbohidratos grasas 100g`;
   const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
-  const html = await fetchTextWithTimeout(fetchImpl, url);
+  const html = await fetchTextWithTimeout(fetchImpl, url, {}, timeoutMs);
   if (!html) return [];
 
   // Skip gracefully if blocked or gated by anti-bot challenge
@@ -205,18 +209,24 @@ export async function lookupFoodsOnWeb(params: {
   items: WebNutritionQuery[];
   provider: AiProvider;
   fetchImpl?: typeof fetch;
+  snippetTimeoutMs?: number;
+  llmTimeoutMs?: number;
 }): Promise<Map<number, WebNutritionMatch>> {
   const result = new Map<number, WebNutritionMatch>();
   if (params.items.length === 0) return result;
 
   const fetchFn = params.fetchImpl ?? fetch;
+  const snippetTimeoutMs = params.snippetTimeoutMs ?? DEFAULT_SNIPPET_TIMEOUT_MS;
+  const llmTimeoutMs = params.llmTimeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
 
   const collected = await Promise.all(
     params.items.slice(0, 8).map(async (item) => {
       const [wikiEs, wikiEn, ddg] = await Promise.all([
-        fetchWikipediaSnippets(fetchFn, 'es', item.queryEs),
-        item.queryEn ? fetchWikipediaSnippets(fetchFn, 'en', item.queryEn) : Promise.resolve([]),
-        fetchDuckDuckGoSnippets(fetchFn, item.queryEs),
+        fetchWikipediaSnippets(fetchFn, 'es', item.queryEs, snippetTimeoutMs),
+        item.queryEn
+          ? fetchWikipediaSnippets(fetchFn, 'en', item.queryEn, snippetTimeoutMs)
+          : Promise.resolve([]),
+        fetchDuckDuckGoSnippets(fetchFn, item.queryEs, snippetTimeoutMs),
       ]);
       const merged: WebSnippet[] = [...ddg, ...wikiEs, ...wikiEn].slice(0, 4);
       return { item, snippets: merged };
@@ -251,7 +261,7 @@ export async function lookupFoodsOnWeb(params: {
     userPrompt: userLines.join('\n'),
     maxOutputTokens: 1500,
     temperature: 0.05,
-    timeoutMs: 12_000,
+    timeoutMs: llmTimeoutMs,
   });
 
   if (!llmRes.ok) return result;

@@ -25,6 +25,8 @@ function isSameOrigin(originHeader: string | null, hostHeader: string | null): b
 }
 
 export async function POST(request: Request) {
+  const routeStartedAt = Date.now();
+  const remainingBudgetMs = () => Math.max(0, 22_000 - (Date.now() - routeStartedAt));
   const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
   const host = headerStore.get('host');
   const origin = headerStore.get('origin');
@@ -170,6 +172,7 @@ export async function POST(request: Request) {
       usdaApiKey: nutritionEnv.usdaApiKey,
       enableExternal: true,
       enableWebLookup: true,
+      budgetMs: remainingBudgetMs(),
     });
   } else {
     const rawBody = await request.json().catch(() => null);
@@ -194,6 +197,7 @@ export async function POST(request: Request) {
       usdaApiKey: nutritionEnv.usdaApiKey,
       enableExternal: true,
       enableWebLookup: true,
+      budgetMs: remainingBudgetMs(),
     });
   }
 
