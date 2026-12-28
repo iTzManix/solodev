@@ -78,6 +78,9 @@ async function finalizeMealDraft(params: {
         latencyMs: params.meta.latencyMs,
         inputTokens: params.meta.inputTokens,
         outputTokens: params.meta.outputTokens,
+        debugIssues: parsed.error.issues
+          .slice(0, 6)
+          .map((issue) => `${issue.path.join('.') || '<root>'}:${issue.code}`),
       },
     };
   }

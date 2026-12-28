@@ -70,6 +70,7 @@ export type AiVisionJsonFailure = {
   latencyMs: number;
   inputTokens?: number;
   outputTokens?: number;
+  debugIssues?: string[];
 };
 
 export type AiVisionJsonResult = AiVisionJsonSuccess | AiVisionJsonFailure;

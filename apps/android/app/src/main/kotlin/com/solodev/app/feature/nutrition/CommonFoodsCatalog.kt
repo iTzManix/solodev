@@ -40,6 +40,12 @@ object CommonFoodsCatalog {
 
   val items: List<NormalizedFoodCandidate> = listOf(
     // --- Platos bolivianos y populares ---
+    item("aji_lenteja", "Ají de lenteja", "Plato típico", 138.0, 7.6, 18.8, 3.4, true, "1 plato (350g)", 350.0, "aji lenteja lentejas Bolivia almuerzo guiso"),
+    item("aji_fideo", "Ají de fideo", "Plato típico", 165.0, 6.5, 22.0, 5.4, false, "1 plato (360g)", 360.0, "aji fideo Bolivia almuerzo carne papa"),
+    item("aji_arveja", "Ají de arveja", "Plato típico", 132.0, 6.2, 17.5, 3.8, true, "1 plato (350g)", 350.0, "aji arveja Bolivia almuerzo guiso"),
+    item("picante_pollo", "Picante de pollo", "Plato típico", 178.0, 13.5, 16.0, 6.8, true, "1 plato (420g)", 420.0, "picante pollo Bolivia almuerzo chuno arroz"),
+    item("sopa_pollo", "Sopa de pollo", "Plato típico", 72.0, 6.5, 6.8, 2.1, true, "1 plato (350g)", 350.0, "sopa caldo pollo verduras almuerzo"),
+    item("sopa_verduras", "Sopa de verduras", "Plato típico", 45.0, 1.8, 7.5, 0.9, true, "1 plato (350g)", 350.0, "sopa verduras vegetales almuerzo"),
     item("pique_macho", "Pique macho", "Plato típico", 205.0, 11.5, 16.0, 10.5, false, "1 plato mediano (450g)", 450.0, "Cochabamba Bolivia carne papas salchicha"),
     item("silpancho", "Silpancho", "Plato típico", 215.0, 11.0, 21.0, 9.8, false, "1 plato (420g)", 420.0, "Cochabamba Bolivia arroz papa carne huevo"),
     item("saltena_carne", "Salteña de carne", "Plato típico", 268.0, 10.2, 31.0, 11.4, false, "1 unidad (130g)", 130.0, "Bolivia empanada jigote"),

@@ -225,4 +225,78 @@ describe('modules/ai/server/quick-capture & transcribe', () => {
       expect(parsed.data.draft.items?.length).toBe(2);
     }
   });
+
+  test('sanitizes messy Gemini audio responses (nulls, Spanish slot/kind, flat root, string numbers)', async () => {
+    const messyProvider = makeMockProvider({
+      transcript: 'Almuerzo, dos platos de ají de lenteja',
+      confidence: 'alta',
+      draft: {
+        kind: 'almuerzo',
+        slot: 'almuerzo',
+        meal_label: 'Ají de lenteja',
+        local_date: null,
+        kcal: '700',
+        protein_g: '36',
+        carbs_g: null,
+        fat_g: 12,
+        is_clean_meal: null,
+        rule_one_third_ok: null,
+        notes: null,
+        items: [
+          {
+            name: 'Ají de lenteja',
+            quantity: 2,
+            unit: 'plato',
+            est_grams: 700,
+            kcal: '700',
+            protein_g: 36,
+            carbs_g: 110,
+            fat_g: 12,
+            portion_label: null,
+            search_query_es: null,
+            search_query_en: null,
+          },
+        ],
+      },
+    });
+
+    const res = await parseQuickCaptureAudio({
+      provider: messyProvider,
+      audioBytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      mimeType: 'audio/wav',
+      localDate: '2026-12-28',
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok && res.parsed.draft.kind === 'meal') {
+      expect(res.parsed.confidence).toBe('high');
+      expect(res.parsed.draft.slot).toBe('lunch');
+      expect(res.parsed.draft.label).toBe('Ají de lenteja');
+      expect(res.parsed.draft.local_date).toBe('2026-12-28');
+      expect(res.parsed.draft.kcal).toBe(700);
+      expect(res.parsed.draft.carbs_g).toBeNull();
+      expect(res.parsed.draft.notes).toBe('');
+      expect(res.parsed.draft.is_clean_meal).toBe(true);
+      expect(res.parsed.draft.rule_one_third_ok).toBe(false);
+    }
+
+    // Also accepts root-level draft object without { draft } wrapper
+    const flatProvider = makeMockProvider({
+      kind: 'meal',
+      slot: 'lunch',
+      meal_label: 'Ají de lenteja',
+      notes: null,
+      items: [{ name: 'Ají de lenteja', quantity: 2, unit: 'plato', est_grams: 700, kcal: 700, protein_g: 36, carbs_g: 110, fat_g: 12 }],
+    });
+    const flatRes = await parseQuickCaptureAudio({
+      provider: flatProvider,
+      audioBytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      mimeType: 'audio/wav',
+      localDate: '2026-12-28',
+    });
+    expect(flatRes.ok).toBe(true);
+    if (flatRes.ok && flatRes.parsed.draft.kind === 'meal') {
+      expect(flatRes.parsed.draft.label).toBe('Ají de lenteja');
+      expect(flatRes.parsed.transcript.length).toBeGreaterThan(0);
+    }
+  });
 });

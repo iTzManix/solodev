@@ -132,6 +132,7 @@ Tipos permitidos en "draft":
 
 Reglas:
 - Responde siempre en español natural conservando términos técnicos en inglés (ej. Go, PR, Docker, API).
+- Nunca uses null en campos de texto como notes, description, merchant, location o title (usa "") ni en booleanos.
 - No inventes datos financieros ni personales que no estén en la entrada.`;
 }
 
@@ -139,54 +140,243 @@ function bytesToBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64');
 }
 
-function sanitizeQuickCapturePayload(raw: unknown): unknown {
-  if (!raw || typeof raw !== 'object') return raw;
-  const obj = raw as Record<string, unknown>;
-  const draft = obj.draft;
-  if (!draft || typeof draft !== 'object') return raw;
-  const d = draft as Record<string, unknown>;
-  if (d.kind !== 'meal') return raw;
+const DRAFT_KIND_ALIASES: Record<string, string> = {
+  transaction: 'transaction',
+  gasto: 'transaction',
+  ingreso: 'transaction',
+  transferencia: 'transaction',
+  transaccion: 'transaction',
+  dinero: 'transaction',
+  meal: 'meal',
+  comida: 'meal',
+  alimento: 'meal',
+  desayuno: 'meal',
+  almuerzo: 'meal',
+  cena: 'meal',
+  snack: 'meal',
+  merienda: 'meal',
+  task: 'task',
+  tarea: 'task',
+  pendiente: 'task',
+  schedule_block: 'schedule_block',
+  bloque: 'schedule_block',
+  horario: 'schedule_block',
+  evento: 'schedule_block',
+  journal_note: 'journal_note',
+  nota: 'journal_note',
+  diario: 'journal_note',
+};
 
-  const gramUnits = new Set(['g', 'gr', 'gramo', 'gramos', 'ml', 'cc']);
-  const items = Array.isArray(d.items)
-    ? d.items
-        .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
-        .slice(0, 20)
-        .map((it) => {
-          const unit = typeof it.unit === 'string' && it.unit.trim() ? it.unit.trim().slice(0, 40) : 'porción';
-          const qtyNum = typeof it.quantity === 'number' ? it.quantity : Number.parseFloat(String(it.quantity ?? '1'));
-          const safeQty = Number.isFinite(qtyNum) && qtyNum > 0 ? Math.min(10000, qtyNum) : 1;
-          const gramsNum = typeof it.est_grams === 'number' ? it.est_grams : Number.parseFloat(String(it.est_grams ?? '100'));
-          let estGrams = Number.isFinite(gramsNum) && gramsNum >= 1 ? Math.min(5000, gramsNum) : 100;
-          let explicitGrams = typeof it.explicit_grams === 'boolean' ? it.explicit_grams : undefined;
-          if (gramUnits.has(unit.toLowerCase()) && safeQty > 1) {
-            explicitGrams = true;
-            estGrams = Math.min(5000, Math.max(estGrams, safeQty));
-          }
-          return {
-            name: typeof it.name === 'string' && it.name.trim() ? it.name.trim().slice(0, 160) : 'Alimento',
-            quantity: safeQty,
-            unit,
-            portion_label: typeof it.portion_label === 'string' ? it.portion_label.trim().slice(0, 120) : undefined,
-            est_grams: estGrams,
-            explicit_grams: explicitGrams,
-            search_query_es: typeof it.search_query_es === 'string' ? it.search_query_es.trim().slice(0, 120) : undefined,
-            search_query_en: typeof it.search_query_en === 'string' ? it.search_query_en.trim().slice(0, 120) : undefined,
-            kcal: Math.min(5000, Math.max(0, Number(it.kcal) || 0)),
-            protein_g: Math.min(400, Math.max(0, Number(it.protein_g) || 0)),
-            carbs_g: Math.min(600, Math.max(0, Number(it.carbs_g) || 0)),
-            fat_g: Math.min(400, Math.max(0, Number(it.fat_g) || 0)),
-            is_clean: typeof it.is_clean === 'boolean' ? it.is_clean : undefined,
-          };
-        })
-    : undefined;
+const MEAL_SLOT_ALIASES: Record<string, 'breakfast' | 'lunch' | 'dinner' | 'snack'> = {
+  breakfast: 'breakfast',
+  desayuno: 'breakfast',
+  lunch: 'lunch',
+  almuerzo: 'lunch',
+  comida: 'lunch',
+  dinner: 'dinner',
+  cena: 'dinner',
+  snack: 'snack',
+  merienda: 'snack',
+  colacion: 'snack',
+  'colación': 'snack',
+};
+
+function asSafeString(val: unknown, maxLen: number): string {
+  if (val === null || val === undefined) return '';
+  const s = String(val).trim();
+  return s === 'null' ? '' : s.slice(0, maxLen);
+}
+
+function asNullableNumber(val: unknown, min: number, max: number): number | null {
+  if (val === null || val === undefined || val === '' || val === 'null') return null;
+  const num = typeof val === 'number' ? val : Number.parseFloat(String(val));
+  if (!Number.isFinite(num)) return null;
+  return Math.min(max, Math.max(min, num));
+}
+
+function asLocalDate(val: unknown, fallback: string): string {
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+    if (match && match[1]) return match[1];
+  }
+  return fallback;
+}
+
+function asHHMM(val: unknown, fallback: string): string {
+  if (typeof val === 'string') {
+    const match = /(\d{1,2}):(\d{2})/.exec(val.trim());
+    if (match && match[1] && match[2]) {
+      const h = Math.min(23, Math.max(0, Number.parseInt(match[1], 10)));
+      const m = Math.min(59, Math.max(0, Number.parseInt(match[2], 10)));
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+  }
+  return fallback;
+}
+
+function formatZodIssues(error: z.ZodError): string[] {
+  return error.issues.slice(0, 6).map((issue) => `${issue.path.join('.') || '<root>'}:${issue.code}`);
+}
+
+export function sanitizeQuickCapturePayload(raw: unknown, fallbackLocalDate: string): unknown {
+  let root: unknown = raw;
+  if (Array.isArray(root) && root.length > 0 && root[0] && typeof root[0] === 'object') {
+    root = root[0];
+  }
+  if (!root || typeof root !== 'object') return raw;
+  const obj = root as Record<string, unknown>;
+
+  let rawDraft: Record<string, unknown> | null =
+    obj.draft && typeof obj.draft === 'object' ? (obj.draft as Record<string, unknown>) : null;
+  if (!rawDraft && (typeof obj.kind === 'string' || Array.isArray(obj.items) || typeof obj.meal_label === 'string')) {
+    rawDraft = obj;
+  }
+  if (!rawDraft) return raw;
+
+  const rawKind = asSafeString(rawDraft.kind, 40).toLowerCase();
+  const normalizedKind =
+    DRAFT_KIND_ALIASES[rawKind] ??
+    (Array.isArray(rawDraft.items) || typeof rawDraft.meal_label === 'string' ? 'meal' : rawKind);
+
+  const rawConf = asSafeString(obj.confidence, 20).toLowerCase();
+  const confidence =
+    rawConf === 'high' || rawConf === 'alta'
+      ? 'high'
+      : rawConf === 'low' || rawConf === 'baja'
+        ? 'low'
+        : 'medium';
+
+  let sanitizedDraft: Record<string, unknown> = { ...rawDraft, kind: normalizedKind };
+
+  if (normalizedKind === 'meal') {
+    const gramUnits = new Set(['g', 'gr', 'gramo', 'gramos', 'ml', 'cc']);
+    const items = Array.isArray(rawDraft.items)
+      ? rawDraft.items
+          .filter((it): it is Record<string, unknown> => Boolean(it && typeof it === 'object'))
+          .slice(0, 20)
+          .map((it) => {
+            const unit = asSafeString(it.unit, 40) || 'porción';
+            const qtyNum = typeof it.quantity === 'number' ? it.quantity : Number.parseFloat(String(it.quantity ?? '1'));
+            const safeQty = Number.isFinite(qtyNum) && qtyNum > 0 ? Math.min(10000, qtyNum) : 1;
+            const gramsNum = typeof it.est_grams === 'number' ? it.est_grams : Number.parseFloat(String(it.est_grams ?? '100'));
+            let estGrams = Number.isFinite(gramsNum) && gramsNum >= 1 ? Math.min(5000, gramsNum) : 100;
+            let explicitGrams = typeof it.explicit_grams === 'boolean' ? it.explicit_grams : undefined;
+            if (gramUnits.has(unit.toLowerCase()) && safeQty > 1) {
+              explicitGrams = true;
+              estGrams = Math.min(5000, Math.max(estGrams, safeQty));
+            }
+            return {
+              name: asSafeString(it.name, 160) || 'Alimento',
+              quantity: safeQty,
+              unit,
+              portion_label: asSafeString(it.portion_label, 120) || undefined,
+              est_grams: estGrams,
+              explicit_grams: explicitGrams,
+              search_query_es: asSafeString(it.search_query_es, 120) || undefined,
+              search_query_en: asSafeString(it.search_query_en, 120) || undefined,
+              kcal: asNullableNumber(it.kcal, 0, 5000) ?? 0,
+              protein_g: asNullableNumber(it.protein_g, 0, 400) ?? 0,
+              carbs_g: asNullableNumber(it.carbs_g, 0, 600) ?? 0,
+              fat_g: asNullableNumber(it.fat_g, 0, 400) ?? 0,
+              is_clean: typeof it.is_clean === 'boolean' ? it.is_clean : undefined,
+            };
+          })
+      : undefined;
+
+    const rawSlot = asSafeString(rawDraft.slot, 40).toLowerCase();
+    const slot =
+      MEAL_SLOT_ALIASES[rawSlot] ??
+      MEAL_SLOT_ALIASES[rawKind] ??
+      'lunch';
+    const label =
+      asSafeString(rawDraft.label, 200) ||
+      asSafeString(rawDraft.meal_label, 200) ||
+      (items && items.length > 0 ? items.map((i) => i.name).join(', ').slice(0, 200) : '') ||
+      'Comida';
+
+    sanitizedDraft = {
+      kind: 'meal',
+      slot,
+      label,
+      local_date: asLocalDate(rawDraft.local_date, fallbackLocalDate),
+      kcal: asNullableNumber(rawDraft.kcal, 0, 10000),
+      protein_g: asNullableNumber(rawDraft.protein_g, 0, 1000),
+      carbs_g: asNullableNumber(rawDraft.carbs_g, 0, 2000),
+      fat_g: asNullableNumber(rawDraft.fat_g, 0, 1000),
+      is_clean_meal: typeof rawDraft.is_clean_meal === 'boolean' ? rawDraft.is_clean_meal : true,
+      rule_one_third_ok: typeof rawDraft.rule_one_third_ok === 'boolean' ? rawDraft.rule_one_third_ok : false,
+      ...(items ? { items } : {}),
+      notes: asSafeString(rawDraft.notes, 1000),
+    };
+  } else if (normalizedKind === 'transaction') {
+    const rawTxKind = asSafeString(rawDraft.tx_kind, 20).toLowerCase();
+    const txKind =
+      rawTxKind === 'income' || rawTxKind === 'ingreso' || rawKind === 'ingreso'
+        ? 'income'
+        : rawTxKind === 'transfer' || rawTxKind === 'transferencia' || rawKind === 'transferencia'
+          ? 'transfer'
+          : 'expense';
+    const rawCurr = asSafeString(rawDraft.currency, 10).toUpperCase();
+    const currency = rawCurr === 'USD' || rawCurr === '$' || rawCurr === 'DOLARES' || rawCurr === 'DÓLARES' ? 'USD' : 'BOB';
+    sanitizedDraft = {
+      kind: 'transaction',
+      tx_kind: txKind,
+      amount: asNullableNumber(rawDraft.amount, 0.01, 999_999_999) ?? rawDraft.amount,
+      currency,
+      local_date: asLocalDate(rawDraft.local_date, fallbackLocalDate),
+      description: asSafeString(rawDraft.description, 200),
+      merchant: asSafeString(rawDraft.merchant, 120),
+      notes: asSafeString(rawDraft.notes, 1000),
+    };
+  } else if (normalizedKind === 'task') {
+    const rawPrio = asNullableNumber(rawDraft.priority, 1, 4);
+    const est = asNullableNumber(rawDraft.estimate_min, 1, 1440);
+    sanitizedDraft = {
+      kind: 'task',
+      title: asSafeString(rawDraft.title, 200) || asSafeString(obj.transcript, 200),
+      planned_date: rawDraft.planned_date ? asLocalDate(rawDraft.planned_date, fallbackLocalDate) : null,
+      priority: rawPrio !== null ? Math.round(rawPrio) : 2,
+      estimate_min: est !== null ? Math.round(est) : null,
+      notes: asSafeString(rawDraft.notes, 2000),
+    };
+  } else if (normalizedKind === 'schedule_block') {
+    sanitizedDraft = {
+      kind: 'schedule_block',
+      title: asSafeString(rawDraft.title, 200) || asSafeString(obj.transcript, 200),
+      local_date: asLocalDate(rawDraft.local_date, fallbackLocalDate),
+      start_time: asHHMM(rawDraft.start_time, '09:00'),
+      end_time: asHHMM(rawDraft.end_time, '10:00'),
+      is_key_block: typeof rawDraft.is_key_block === 'boolean' ? rawDraft.is_key_block : false,
+      location: asSafeString(rawDraft.location, 200),
+      notes: asSafeString(rawDraft.notes, 1000),
+    };
+  } else if (normalizedKind === 'journal_note') {
+    const tags = Array.isArray(rawDraft.tags)
+      ? rawDraft.tags.map((t) => asSafeString(t, 32)).filter(Boolean).slice(0, 8)
+      : [];
+    const content = asSafeString(rawDraft.content_md, 5000) || asSafeString(obj.transcript, 5000);
+    sanitizedDraft = {
+      kind: 'journal_note',
+      local_date: asLocalDate(rawDraft.local_date, fallbackLocalDate),
+      title: asSafeString(rawDraft.title, 200),
+      content_md: content,
+      tags,
+    };
+  }
+
+  const transcript =
+    asSafeString(obj.transcript, 2000) ||
+    asSafeString(sanitizedDraft.label, 2000) ||
+    asSafeString(sanitizedDraft.title, 2000) ||
+    asSafeString(sanitizedDraft.description, 2000) ||
+    asSafeString(sanitizedDraft.content_md, 2000) ||
+    'Captura de voz';
 
   return {
-    ...obj,
-    draft: {
-      ...d,
-      ...(items ? { items } : {}),
-    },
+    transcript,
+    confidence,
+    draft: sanitizedDraft,
   };
 }
 
@@ -220,7 +410,9 @@ export async function parseQuickCaptureText(params: {
 
   if (!res.ok) return { ok: false, failure: res };
 
-  const validated = quickCaptureModelResponseSchema.safeParse(sanitizeQuickCapturePayload(res.data));
+  const validated = quickCaptureModelResponseSchema.safeParse(
+    sanitizeQuickCapturePayload(res.data, params.localDate),
+  );
   if (!validated.success) {
     return {
       ok: false,
@@ -234,6 +426,7 @@ export async function parseQuickCaptureText(params: {
         latencyMs: res.latencyMs,
         inputTokens: res.inputTokens,
         outputTokens: res.outputTokens,
+        debugIssues: formatZodIssues(validated.error),
       },
     };
   }
@@ -284,7 +477,9 @@ export async function parseQuickCaptureAudio(params: {
 
   if (!res.ok) return { ok: false, failure: res };
 
-  const validated = quickCaptureModelResponseSchema.safeParse(sanitizeQuickCapturePayload(res.data));
+  const validated = quickCaptureModelResponseSchema.safeParse(
+    sanitizeQuickCapturePayload(res.data, params.localDate),
+  );
   if (!validated.success) {
     return {
       ok: false,
@@ -298,6 +493,7 @@ export async function parseQuickCaptureAudio(params: {
         latencyMs: res.latencyMs,
         inputTokens: res.inputTokens,
         outputTokens: res.outputTokens,
+        debugIssues: formatZodIssues(validated.error),
       },
     };
   }

@@ -208,6 +208,7 @@ export async function POST(request: Request) {
       provider: parsed.failure.provider,
       model: parsed.failure.model,
       latencyMs: parsed.failure.latencyMs,
+      ...(parsed.failure.debugIssues ? { issues: parsed.failure.debugIssues } : {}),
     });
     await recordAiRequest(dbClient, {
       feature: featureName,

@@ -224,15 +224,20 @@ function cleanOptionalStr(val: unknown, maxLen: number): string | undefined {
  * quantity in ml/g > 100, slightly out-of-range numbers) before strict Zod validation.
  */
 export function sanitizeRawMealPayload(raw: unknown): unknown {
-  const root =
-    Array.isArray(raw) && raw.length > 0 && raw[0] && typeof raw[0] === 'object'
-      ? (raw[0] as Record<string, unknown>)
-      : raw && typeof raw === 'object'
-        ? (raw as Record<string, unknown>)
-        : raw;
-
+  let root: unknown = raw;
+  if (Array.isArray(root) && root.length > 0 && root[0] && typeof root[0] === 'object') {
+    root = root[0];
+  }
   if (!root || typeof root !== 'object') return root;
-  const obj = root as Record<string, unknown>;
+  let obj = root as Record<string, unknown>;
+  if (!Array.isArray(obj.items) && obj.draft && typeof obj.draft === 'object') {
+    const inner = obj.draft as Record<string, unknown>;
+    obj = {
+      ...inner,
+      transcript: obj.transcript ?? inner.transcript,
+      confidence: obj.confidence ?? inner.confidence,
+    };
+  }
 
   const rawSlot = typeof obj.slot === 'string' ? obj.slot.trim().toLowerCase() : '';
   const slot = SPANISH_SLOT_MAP[rawSlot];
@@ -281,8 +286,14 @@ export function sanitizeRawMealPayload(raw: unknown): unknown {
       };
     });
 
+  const fallbackMealLabel =
+    cleanOptionalStr(obj.meal_label, 160) ??
+    cleanOptionalStr(obj.label, 160) ??
+    sanitizedItems[0]?.name ??
+    'Comida analizada';
+
   return {
-    meal_label: cleanOptionalStr(obj.meal_label, 160) ?? 'Comida analizada',
+    meal_label: fallbackMealLabel,
     ...(slot ? { slot } : {}),
     transcript: cleanOptionalStr(obj.transcript, 2000) ?? '',
     items: sanitizedItems,
